@@ -74,6 +74,7 @@ namespace MonarkX.EditorTools
             lib.bosses = ImportBosses(report);
             lib.monsters = ImportMonsters(report);
             HookUpBosses(content, report);
+            HookUpMonsters(content, lib.monsters, report);
             EditorUtility.SetDirty(lib);
             content.art = lib;
             EditorUtility.SetDirty(content);
@@ -153,7 +154,7 @@ namespace MonarkX.EditorTools
                 var name = Path.GetFileName(folder);
                 var fbx = $"{ArtDir}/{name}/{name}.fbx";
                 if (NotMonsters.Contains(name) || BossModels.Contains(name) || !File.Exists(fbx)) continue;
-                var prefab = ImportAnimatedModel(fbx, name, MonsterClips, report);
+                var prefab = ImportAnimatedModel(fbx, name, MonsterClips, report, multiMaterial: true);
                 var timings = AssetDatabase.LoadAssetAtPath<TextAsset>($"{ArtDir}/{name}/README_timings.json");
                 if (!timings) report.AppendLine($"• {name}: no README_timings.json → its MonsterDefinition timings are used as they are.");
                 list.Add(new ArtLibrary.MonsterArt { name = name, prefab = prefab, timings = timings });
@@ -223,6 +224,87 @@ namespace MonarkX.EditorTools
             }
         }
 
+        /// <summary>
+        /// Remaps every FBX material slot to the PNG set whose name matches it best: M_Hask → T_Hask_*, Lychgate → Lychgate/T_Lychgate_*,
+        /// M_Vesk_Fur → T_Vesk_Fur.png (alpha-clipped, two-sided cards). Sets come from the folder and its subfolders.
+        /// </summary>
+        private static void RemapSlots(string fbx, ModelImporter imp, string dir, StringBuilder report)
+        {
+            var sets = new Dictionary<string, Material>();
+            foreach (var d in new[] { dir }.Concat(Directory.GetDirectories(dir).Select(x => x.Replace('\\', '/'))))
+            {
+                foreach (var kv in BuildMaterialSets(d, report, _ => 5f)) sets[kv.Key] = kv.Value;
+                foreach (var file in Directory.GetFiles(d, "*_Fur.png"))
+                {
+                    var tex = file.Replace('\\', '/');
+                    var key = Path.GetFileNameWithoutExtension(tex).Substring(2); // "Vesk_Fur"
+                    var fur = CreateLit(key, tex, null, null, null, null);
+                    fur.SetFloat("_AlphaClip", 1f);
+                    fur.SetFloat("_Cutoff", 0.5f);
+                    fur.EnableKeyword("_ALPHATEST_ON");
+                    fur.SetFloat("_Cull", 0f); // both sides
+                    fur.doubleSidedGI = true;
+                    var matPath = $"{d}/M_{key}.mat";
+                    var existing = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+                    if (existing) { existing.CopyPropertiesFromMaterial(fur); existing.shaderKeywords = fur.shaderKeywords; Object.DestroyImmediate(fur); fur = existing; }
+                    else AssetDatabase.CreateAsset(fur, matPath);
+                    sets[key] = fur;
+                }
+            }
+            bool changed = false;
+            foreach (var slot in AssetDatabase.LoadAllAssetsAtPath(fbx).OfType<Material>())
+            {
+                var match = MatchSet(sets, slot.name);
+                if (!match) { report.AppendLine($"• WARNING: {Path.GetFileName(fbx)} slot '{slot.name}' matched no PNG set."); continue; }
+                imp.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), slot.name), match);
+                changed = true;
+            }
+            if (changed) imp.SaveAndReimport();
+        }
+
+        /// <summary>Monster_&lt;Name&gt;.asset from &lt;Name&gt;.json + timings. Real monsters replace the Shardling stand-in in the hall.</summary>
+        private static void HookUpMonsters(GameContent content, ArtLibrary.MonsterArt[] arts, StringBuilder report)
+        {
+            var defs = new List<MonsterDefinition>();
+            foreach (var art in arts)
+            {
+                var dataJson = AssetDatabase.LoadAssetAtPath<TextAsset>($"{ArtDir}/{art.name}/{art.name}.json");
+                if (!art.prefab || !dataJson || !art.timings) continue;
+                var data = MiniJson.Parse(dataJson.text) as Dictionary<string, object>;
+                var stats = MiniJson.Obj(data, "stats");
+                var clips = MiniJson.Obj(MiniJson.Parse(art.timings.text), "clips");
+                float Len(string clip, float fb) => (float)MiniJson.Num(MiniJson.Obj(clips, clip), "length", fb);
+                float Speed(string clip, float fb) => (float)MiniJson.Num(MiniJson.Obj(clips, clip), "ground_speed", fb);
+
+                var m = LoadOrCreate($"{DataDir}/Monster_{art.name}.asset", MonsterDefinition.CreateShardling);
+                m.id = MiniJson.Str(data, "id") ?? art.name.ToLowerInvariant();
+                m.displayName = MiniJson.Str(data, "name") ?? art.name;
+                m.personality = MiniJson.Str(data, "personality") ?? m.personality;
+                m.backstory = MiniJson.Str(data, "backstory") ?? m.backstory;
+                m.modelName = art.name;
+                m.height = (float)MiniJson.Num(data, "height_m", m.height);
+                m.maxHp = (int)MiniJson.Num(stats, "maxHealth", MiniJson.Num(stats, "maxHp", m.maxHp));
+                m.defense = (int)MiniJson.Num(stats, "defense", m.defense);
+                m.poise = (float)MiniJson.Num(stats, "posture", MiniJson.Num(stats, "poise", m.poise));
+                m.xpReward = (int)MiniJson.Num(stats, "xp", m.xpReward);
+                m.aggroRadius = Mathf.Min(6f, (float)MiniJson.Num(stats, "aggroRadius", m.aggroRadius)); // one at a time in a 24 m hall
+                m.wanderSpeed = Speed("Wander", m.wanderSpeed);
+                m.moveSpeed = Speed("Chase", m.moveSpeed); // matches the paw cycle, so feet don't slide
+                m.alertSeconds = Len("Alert", m.alertSeconds);
+                m.staggerSeconds = Len("Stagger", m.staggerSeconds);
+                m.deathSeconds = Len("Death", m.deathSeconds);
+                m.attacks = AttackTimings.Apply(new BossAttack[0], art.timings.text);
+                foreach (var a in m.attacks) // in-place clips: slide by the clip's own forward travel
+                    a.lungeDistance = Mathf.Max(0f, (float)MiniJson.Num(MiniJson.Obj(MiniJson.Obj(clips, a.clip), "root_motion_forward"), "total", 0));
+                EditorUtility.SetDirty(m);
+                defs.Add(m);
+                report.AppendLine($"• {art.name}: Monster_{art.name}.asset ({m.attacks.Length} attacks) roams the hall.");
+            }
+            if (defs.Count == 0) return;
+            content.monsters = defs.ToArray();
+            EditorUtility.SetDirty(content);
+        }
+
         private static GameObject ImportAnimatedModel(string fbx, string name, string[] requiredClips, StringBuilder report, bool multiMaterial = false)
         {
             var dir = Path.GetDirectoryName(fbx)?.Replace('\\', '/');
@@ -233,7 +315,9 @@ namespace MonarkX.EditorTools
             imp.animationType = ModelImporterAnimationType.Generic;
             imp.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
             imp.importAnimation = true;
-            imp.materialImportMode = ModelImporterMaterialImportMode.None; // materials come from the PNGs below
+            // single-material models: materials come from the PNGs below. Multi-slot models (body + weapon, body + fur)
+            // keep their slot names so each slot can be remapped to the matching PNG set.
+            imp.materialImportMode = multiMaterial ? ModelImporterMaterialImportMode.ImportStandard : ModelImporterMaterialImportMode.None;
             var clips = imp.defaultClipAnimations;
             foreach (var c in clips)
             {
@@ -246,10 +330,7 @@ namespace MonarkX.EditorTools
 
             var controller = BuildController(fbx, $"{dir}/{name}.controller", requiredClips, report);
             var mat = multiMaterial ? null : BuildMaterial(dir, name, report);
-            var sets = multiMaterial ? new Dictionary<string, Material>() : null;
-            if (multiMaterial)
-                foreach (var d in new[] { dir }.Concat(Directory.GetDirectories(dir).Select(x => x.Replace('\\', '/'))))
-                    foreach (var kv in BuildMaterialSets(d, report, _ => 6f)) sets[kv.Key] = kv.Value;
+            if (multiMaterial) RemapSlots(fbx, imp, dir, report);
 
             var model = AssetDatabase.LoadAssetAtPath<GameObject>(fbx);
             var inst = (GameObject)PrefabUtility.InstantiatePrefab(model);
@@ -260,12 +341,6 @@ namespace MonarkX.EditorTools
             anim.applyRootMotion = false;
             anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             if (mat) ApplyMaterial(inst, mat);
-            if (sets != null)
-                foreach (var r in inst.GetComponentsInChildren<Renderer>(true))
-                {
-                    var m = MatchSet(sets, r.name) ?? MatchSet(sets, name); // weapon mesh "Lychgate" → M_Lychgate, body → M_Hask
-                    if (m) r.sharedMaterials = Enumerable.Repeat(m, r.sharedMaterials.Length).ToArray();
-                }
             var prefab = PrefabUtility.SaveAsPrefabAsset(inst, $"{dir}/{name}.prefab");
             Object.DestroyImmediate(inst);
             report.AppendLine($"• {name}: prefab, controller ({clips.Length} clips) and material built.");

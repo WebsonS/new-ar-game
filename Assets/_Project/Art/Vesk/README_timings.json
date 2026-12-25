@@ -1,0 +1,357 @@
+{
+ "notes": {
+  "units": "seconds and metres; range is measured from the origin at the start of the clip",
+  "hits": "a hit window is the span in which the striking point moves faster than 45% of its peak speed, measured on the exported keys",
+  "root_motion_forward": "clips are in place: move the monster forward by this curve (one value per frame) and planted paws stay put",
+  "ground_speed": "move at exactly this speed (scale the clip speed with it) and planted paws stay put"
+ },
+ "fps": 30,
+ "clips": {
+  "Idle": {
+   "length": 4.0,
+   "loop": true,
+   "hits": []
+  },
+  "Wander": {
+   "length": 1.333,
+   "loop": true,
+   "hits": [],
+   "ground_speed": 0.62
+  },
+  "Alert": {
+   "length": 1.0,
+   "loop": false,
+   "hits": []
+  },
+  "Chase": {
+   "length": 0.5,
+   "loop": true,
+   "hits": [],
+   "ground_speed": 5.6
+  },
+  "Attack_Lunge": {
+   "length": 3.467,
+   "loop": false,
+   "hits": [
+    [
+     1.533,
+     1.9
+    ]
+   ],
+   "zone": "line",
+   "range": 2.85,
+   "hit_details": [
+    {
+     "part": "head",
+     "peak_speed": 8.3,
+     "forward": 2.85,
+     "back": -0.87,
+     "side": 0.05,
+     "z": [
+      0.26,
+      0.69
+     ]
+    }
+   ],
+   "root_motion_forward": {
+    "total": 2.42,
+    "fps": 30,
+    "metres": [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0717,
+     0.2236,
+     0.3759,
+     0.5551,
+     0.7617,
+     0.9848,
+     1.2135,
+     1.4369,
+     1.6441,
+     1.8243,
+     1.9665,
+     2.066,
+     2.1512,
+     2.2243,
+     2.2817,
+     2.32,
+     2.3465,
+     2.3703,
+     2.3906,
+     2.4063,
+     2.4164,
+     2.42,
+     2.42,
+     2.42,
+     2.42,
+     2.42,
+     2.42,
+     2.42,
+     2.42,
+     2.42,
+     2.42,
+     2.42,
+     2.42,
+     2.42,
+     2.42,
+     2.42,
+     2.42,
+     2.42,
+     2.42,
+     2.42,
+     2.42,
+     2.42,
+     2.42,
+     2.42,
+     2.42,
+     2.42,
+     2.42,
+     2.42,
+     2.42,
+     2.42,
+     2.42,
+     2.42,
+     2.42,
+     2.42,
+     2.42,
+     2.42,
+     2.42,
+     2.42
+    ]
+   }
+  },
+  "Attack_Bite": {
+   "length": 2.467,
+   "loop": false,
+   "hits": [
+    [
+     0.467,
+     0.567
+    ],
+    [
+     1.1,
+     1.233
+    ]
+   ],
+   "zone": "arc",
+   "range": 1.3,
+   "hit_details": [
+    {
+     "part": "head",
+     "peak_speed": 7.6,
+     "forward": 1.3,
+     "back": -1.0,
+     "side": 0.12,
+     "z": [
+      0.39,
+      0.57
+     ]
+    },
+    {
+     "part": "shoulder",
+     "peak_speed": 7.9,
+     "forward": 1.27,
+     "back": -0.65,
+     "side": 0.27,
+     "z": [
+      0.43,
+      0.53
+     ]
+    }
+   ],
+   "root_motion_forward": {
+    "total": 0.9,
+    "fps": 30,
+    "metres": [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0509,
+     0.1641,
+     0.2802,
+     0.34,
+     0.3507,
+     0.3594,
+     0.3664,
+     0.3719,
+     0.3765,
+     0.3803,
+     0.3836,
+     0.387,
+     0.3906,
+     0.3948,
+     0.4,
+     0.4049,
+     0.4091,
+     0.4138,
+     0.4203,
+     0.43,
+     0.4957,
+     0.6278,
+     0.7634,
+     0.84,
+     0.8641,
+     0.8831,
+     0.8955,
+     0.9,
+     0.9,
+     0.9,
+     0.9,
+     0.9,
+     0.9,
+     0.9,
+     0.9,
+     0.9,
+     0.9,
+     0.9,
+     0.9,
+     0.9,
+     0.9,
+     0.9,
+     0.9,
+     0.9,
+     0.9,
+     0.9,
+     0.9,
+     0.9,
+     0.9,
+     0.9,
+     0.9,
+     0.9,
+     0.9,
+     0.9,
+     0.9,
+     0.9,
+     0.9,
+     0.9,
+     0.9,
+     0.9,
+     0.9
+    ]
+   }
+  },
+  "Attack_TailFlick": {
+   "length": 2.0,
+   "loop": false,
+   "hits": [
+    [
+     0.667,
+     0.867
+    ]
+   ],
+   "zone": "radial",
+   "range": 1.03,
+   "hit_details": [
+    {
+     "part": "tail",
+     "peak_speed": 9.0,
+     "forward": -0.68,
+     "back": 1.03,
+     "side": 0.56,
+     "z": [
+      0.58,
+      0.71
+     ]
+    }
+   ]
+  },
+  "Hit": {
+   "length": 0.667,
+   "loop": false,
+   "hits": [],
+   "root_motion_forward": {
+    "total": -0.05,
+    "fps": 30,
+    "metres": [
+     0.0,
+     -0.0163,
+     -0.0325,
+     -0.045,
+     -0.05,
+     -0.05,
+     -0.05,
+     -0.05,
+     -0.05,
+     -0.05,
+     -0.05,
+     -0.05,
+     -0.05,
+     -0.05,
+     -0.05,
+     -0.05,
+     -0.05,
+     -0.05,
+     -0.05,
+     -0.05,
+     -0.05
+    ]
+   }
+  },
+  "Stagger": {
+   "length": 2.8,
+   "loop": false,
+   "hits": []
+  },
+  "Death": {
+   "length": 3.333,
+   "loop": false,
+   "hits": []
+  }
+ }
+}
