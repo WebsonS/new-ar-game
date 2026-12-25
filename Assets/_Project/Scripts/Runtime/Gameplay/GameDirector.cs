@@ -224,7 +224,7 @@ namespace MonarkX.Gameplay
             _s.Player.RecalculateStats(true);
 
             if (_s.ArMode && _s.Placement.TryGetFloorHeight(out var latestFloor)) _floorY = latestFloor;
-            var pose = _s.Placement.ComputePortalPose(_floorY, 2f);
+            var pose = _s.Placement.ComputePortalPose(_floorY, 2.6f) /* farther so it does not fill a portrait view */;
             if (_portal) Destroy(_portal.gameObject);
             _portal = Portal.Create(pose, gate.portalColor, _s.Content.materials, gate.portalHeight);
             if (_s.ArMode && _s.AnchorManager) _portal.gameObject.AddComponent<ARAnchor>();

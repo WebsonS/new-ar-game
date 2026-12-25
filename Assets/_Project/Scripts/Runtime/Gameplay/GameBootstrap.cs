@@ -81,9 +81,9 @@ namespace MonarkX.Gameplay
             var safety = gameObject.AddComponent<SessionSafety>();
             safety.Init(arCamera, arMode);
 
-            // UI: separate canvases so draw order is fixed: HUD < modals < System window < intro.
+            // UI: separate canvases so draw order is fixed: HUD < System window < modals < reality break < intro.
             var hudCanvas = UIFactory.CreateCanvas("HUDCanvas", 10);
-            var modalCanvas = UIFactory.CreateCanvas("ModalCanvas", 20);
+            var modalCanvas = UIFactory.CreateCanvas("ModalCanvas", 33); // above the System window (30) so it never hides the stat rows
             var systemCanvas = UIFactory.CreateCanvas("SystemCanvas", 30);
             var introCanvas = UIFactory.CreateCanvas("IntroCanvas", 40);
             var hud = HudView.Build(hudCanvas.transform);

@@ -196,8 +196,12 @@ namespace MonarkX.Gameplay
             {
                 if (m == null || !m.IsAlive) continue;
                 var to = m.AimPoint - origin;
-                if (to.magnitude > _cfg.punchRange) continue;
-                float angle = Vector3.Angle(camT.forward, to);
+                // Judge aim on the floor plane only. A small monster right in front of you sits 40°+ below
+                // the screen centre when you hold the phone level, which a 3D cone would reject.
+                var flatTo = Vector3.ProjectOnPlane(to, Vector3.up);
+                var flatFwd = Vector3.ProjectOnPlane(camT.forward, Vector3.up);
+                if (flatTo.magnitude > _cfg.punchRange || flatFwd.sqrMagnitude < 0.0001f) continue;
+                float angle = Vector3.Angle(flatFwd, flatTo);
                 if (angle <= bestAngle)
                 {
                     bestAngle = angle;
