@@ -418,3 +418,166 @@ def grade(path, out, centre=(.5, .45), tint=(74, 86, 98), bloom=.4, fog=.5, seed
     c = c + bloom * sum(gaussian_filter(hot, (k * h / 1000, k * h / 1000, 0)) * v for k, v in ((5, .8), (20, 1.1), (60, 1.6)))
     c = c * (1 - .55 * np.clip(r - .35, 0, 1))[..., None] + g.normal(0, .008, (h, w, 1))
     Image.fromarray((np.clip(c, 0, 1) * 255).astype(np.uint8)).save(out)
+
+
+# ---------------------------------------------------------------- game mesh: decimate, unwrap, bake, export
+def tidy(V, F, weight=None, least=.004):
+    """Weld duplicate points and drop crumbs smaller than `least` of the faces; both stop a collapse early."""
+    from scipy.sparse.csgraph import connected_components
+    _, a, i = np.unique(np.round(np.asarray(V) / 2e-5).astype(np.int64), axis=0, return_index=True, return_inverse=True); V = V[a]; F = i.reshape(-1)[F]; weight = None if weight is None else weight[a]
+    F = F[(F[:, 0] != F[:, 1]) & (F[:, 1] != F[:, 2]) & (F[:, 0] != F[:, 2])]; n = len(V); _, c = connected_components(sparse.coo_matrix((np.ones(len(F) * 2), (F[:, [0, 1]].ravel(), F[:, [1, 2]].ravel())), (n, n)), directed=False)
+    k = c[F[:, 0]]; F = F[np.bincount(k)[k] > least * len(F)]; u, j = np.unique(F, return_inverse=True); return V[u], j.reshape(-1, 3).astype(np.int32), None if weight is None else weight[u]
+
+
+def decimate(V, F, tris, weight=None, factor=1.0, voxel=.0025):
+    """Collapse to about `tris` triangles. weight (0..1 per vertex) keeps more detail where it is high."""
+    import bpy
+    V, F, weight = tidy(V, F, weight)
+    if weight is not None and len(F) > 12 * tris: v, F = decimate(V, F, 8 * tris, voxel=0); weight = weight[cKDTree(V).query(v)[1]]; V = v
+    me = bpy.data.meshes.new('d'); me.vertices.add(len(V)); me.vertices.foreach_set('co', np.asarray(V, F32).ravel()); me.loops.add(F.size); me.loops.foreach_set('vertex_index', np.asarray(F, np.int32).ravel())
+    me.polygons.add(len(F)); me.polygons.foreach_set('loop_start', np.arange(0, F.size, 3, dtype=np.int32)); me.update(calc_edges=True); o = bpy.data.objects.new('d', me); bpy.context.scene.collection.objects.link(o)
+    m = o.modifiers.new('d', 'DECIMATE'); m.use_collapse_triangulate = True
+    if weight is not None:
+        g = o.vertex_groups.new(name='w'); q = np.round(np.clip(weight, 0, 1) * 8).astype(int)
+        for k in range(1, 9): g.add(np.flatnonzero(q == k).tolist(), k / 8, 'REPLACE')
+        m.vertex_group = 'w'; m.invert_vertex_group = True; m.vertex_group_factor = factor
+    r = tris / len(F)
+    for _ in range(4):                                                                         # weighted collapse misses its ratio, so correct it
+        m.ratio = min(r, 1); v, f = read_mesh(o)
+        if .93 * tris <= len(f) <= tris: break
+        r *= .985 * tris / max(len(f), 1)
+    if len(f) > 1.15 * tris and voxel:                                                          # tangled layers cannot collapse: fuse them first
+        o.modifiers.clear(); m = o.modifiers.new('r', 'REMESH'); m.mode = 'VOXEL'; m.voxel_size = voxel; v, f = read_mesh(o); bpy.data.objects.remove(o); return decimate(v, f, tris, voxel=0)
+    bpy.data.objects.remove(o); return v, f
+
+
+def outward(path):
+    """Field.mesh winds its triangles inwards. Turn a cached part inside out if its signed volume is negative, before baking."""
+    z = dict(np.load(path)); V = z['V'].astype(float) - z['V'].mean(0); F = z['F']
+    if (V[F[:, 0]] * np.cross(V[F[:, 1]], V[F[:, 2]])).sum() < 0: z['F'] = F[:, ::-1].copy(); np.savez(path, **z); return True
+
+
+def charts(V, F, spread=.42, least=8):
+    """Group triangles into large, gently curved patches (best-first region growing, then crumbs merged). Returns a chart id per face."""
+    import heapq
+    n = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]).astype(float); E = np.sort(F[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2), 1); o = np.lexsort(E.T); f = o // 3; same = (E[o][1:] == E[o][:-1]).all(1); adj = [[] for _ in F]
+    for a, b in zip(f[:-1][same], f[1:][same]): adj[a].append(b); adj[b].append(a)
+    sm = n.copy()
+    for _ in range(2): sm = np.array([sm[i] + sm[a].sum(0) for i, a in enumerate(adj)])
+    u = norm(sm); c = np.full(len(F), -1); k = 0
+    for seed in np.argsort(-np.linalg.norm(n, axis=1)):
+        if c[seed] >= 0: continue
+        mean = u[seed] * 0; h = [(0., int(seed))]
+        while h:
+            _, i = heapq.heappop(h)
+            if c[i] >= 0 or (mean.any() and u[i] @ norm(mean) < spread): continue
+            c[i] = k; mean = mean + n[i] + 1e-9 * u[i]; m = norm(mean)
+            for j in adj[i]:
+                if c[j] < 0: heapq.heappush(h, (1 - float(u[j] @ m), j))
+        k += 1
+    for _ in range(6):                                                                         # give crumbs to the neighbour that shares most edges
+        size = np.bincount(c, minlength=k)
+        for i in np.flatnonzero(size[c] < least):
+            q = [c[j] for j in adj[i] if c[j] != c[i] and size[c[j]] > size[c[i]]]
+            if q: c[i] = max(set(q), key=q.count)
+    return c
+
+
+def game_mesh(tmp, budget, weights=None, size=None, margin=.0015):
+    """Low-poly version of the cached parts. budget = {part: tris}; weights = {part: fn(V) -> 0..1};
+    size = {part: relative texel density}. Returns {part: (V, F, corner UVs)} sharing one atlas."""
+    import bpy
+    reset(); out, Vs, Fs, ids, n = {}, [], [], [], 0
+    for k, (p, t) in enumerate(budget.items()):
+        c = f'{tmp}/low_{p}.npz'; src = f'{tmp}/{p}.npz'
+        if os.path.exists(c) and os.path.getmtime(c) > os.path.getmtime(src) and int(np.load(c)['t']) == t: z = np.load(c); v, f = z['V'], z['F']
+        else: z = np.load(src); V, F = z['V'], z['F']; w = weights[p](V) if weights and p in weights else None; v, f = decimate(V, F, t, w); np.savez(c, V=v, F=f, t=t)
+        out[p] = [v, f]; Vs.append(v * (size or {}).get(p, 1)); Fs.append(f + n); ids += [k] * len(f); n += len(v); print(' low', p, len(f), flush=True)
+    V, F = np.vstack(Vs), np.vstack(Fs); o = add_mesh('atlas', V, F); bpy.context.view_layer.objects.active = o; o.select_set(True); o.data.uv_layers.new(name='UVMap'); c = charts(V, F)
+    E = np.sort(F[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2), 1); q = np.lexsort(E.T); same = (E[q][1:] == E[q][:-1]).all(1); a, b = q[:-1][same], q[1:][same]
+    ev = np.empty(len(o.data.edges) * 2, np.int32); o.data.edges.foreach_get('vertices', ev); ev = np.sort(ev.reshape(-1, 2), 1).astype(np.int64) @ (1 << 32, 1); ids = np.array(ids)
+    def read():
+        uv = np.empty(len(o.data.loops) * 2, F32); o.data.uv_layers[0].data.foreach_get('uv', uv); uv = uv.reshape(-1, 3, 2); d = uv[:, 1:] - uv[:, :1]; return uv, (d[:, 0, 0] * d[:, 1, 1] - d[:, 0, 1] * d[:, 1, 0]) / 2
+    for spread in (.75, .92, None):                                                            # charts that fold or fail to flatten are split into flatter ones
+        o.data.edges.foreach_set('use_seam', np.isin(ev, E[a[c[a // 3] != c[b // 3]]].astype(np.int64) @ (1 << 32, 1)))
+        bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.unwrap(method='ANGLE_BASED', margin=0); bpy.ops.object.mode_set(mode='OBJECT')
+        if spread: bad = np.isin(c, np.unique(c[read()[1] <= 1e-9])); c = np.where(bad, 0, c); c[bad] = c.max() + 1 + charts(V, F[bad], spread, 4)
+    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.average_islands_scale(); bpy.ops.uv.pack_islands(rotate=True, margin_method='FRACTION', margin=margin, shape_method='CONCAVE'); bpy.ops.object.mode_set(mode='OBJECT')
+    uv, ar = read()
+    for k, p in enumerate(budget): out[p].append(uv[ids == k])
+    print(' uv', len(np.unique(c)), 'charts, cover', round(float(np.abs(ar).sum()), 3), 'bad tris', int((ar <= 1e-10).sum()), {p: round(float(np.abs(ar[ids == k]).sum()), 3) for k, p in enumerate(budget)}, flush=True); bpy.data.objects.remove(o); return out
+
+
+def uv_object(name, V, F, UV):
+    o = add_mesh(name, V, F); l = o.data.uv_layers.new(name='UVMap'); l.data.foreach_set('uv', np.asarray(UV, F32).ravel()); o.data.polygons.foreach_set('use_smooth', np.ones(len(F), bool)); return o
+
+
+def join_low(low, name):
+    n = np.cumsum([0] + [len(l[0]) for l in low]); return uv_object(name, np.vstack([l[0] for l in low]), np.vstack([l[1] + a for l, a in zip(low, n)]), np.vstack([l[2] for l in low]))
+
+
+def bake_maps(low, groups, load_high, size=2048, cage=.007, emi_scale=1.0, cache=None, ao_dist=0):
+    """Cycles selected-to-active bake. groups = lists of parts that do not touch each other, so that a part never
+    picks up its neighbour; load_high(parts) must build the scene and return the high-poly objects.
+    ao_dist > 0 traces ambient occlusion over that distance (needs outward normals, see outward) instead of reading the painted layer.
+    cache = folder: finished groups are kept there, so an interrupted bake resumes (delete bake_*.npz to start again).
+    Returns float arrays: base (linear), normal (OpenGL Y+), orm (AO, roughness, metallic), emission (linear / emi_scale)."""
+    import bpy
+    from scipy.ndimage import distance_transform_edt
+    def q_ao(t, c):
+        if ao_dist: n = t.nodes.new('ShaderNodeAmbientOcclusion'); n.samples = 16; n.inputs['Distance'].default_value = ao_dist; t.links.new(n.outputs['AO'], c.inputs[0])
+    maps = {k: np.full((size * size, 4), -9, F32) for k in ('base', 'normal', 'orm', 'emission')}
+    for ps in groups:
+        part = f'{cache}/bake_{ps[0]}.npz'
+        if cache and os.path.exists(part):
+            z = np.load(part)
+            for k, a in maps.items(): a[z['i_' + k]] = z[k]
+            continue
+        keep = {}; high = load_high(ps); S = bpy.context.scene; S.cycles.samples = 1; S.cycles.use_denoising = False; o = join_low([low[p] for p in ps], 'low'); m = bpy.data.materials.new('target'); m.use_nodes = True; N = m.node_tree.nodes; o.data.materials.append(m)
+        tex = N.new('ShaderNodeTexImage'); N.active = tex; mats = {h.data.materials[0].name: h.data.materials[0] for h in high}.values()
+        for ob in S.objects: ob.select_set(ob in high)
+        o.select_set(True); bpy.context.view_layer.objects.active = o
+        for k, a in maps.items():
+            for q in mats:
+                if k == 'normal': continue
+                t = q.node_tree; b = t.nodes['Principled BSDF']; e = t.nodes.get('bake') or t.nodes.new('ShaderNodeEmission'); e.name = 'bake'; src = lambda s: b.inputs[s].links[0].from_socket
+                if k == 'orm':
+                    c = t.nodes.new('ShaderNodeCombineColor'); x = t.nodes.new('ShaderNodeSeparateXYZ'); t.links.new(t.nodes['orm'].outputs['Vector'], x.inputs[0]); t.links.new(x.outputs[0], c.inputs[0]); q_ao(t, c); t.links.new(src('Roughness'), c.inputs[1]); t.links.new(src('Metallic'), c.inputs[2]); t.links.new(c.outputs[0], e.inputs[0])
+                else: t.links.new(src('Base Color' if k == 'base' else 'Emission Color'), e.inputs[0])
+                e.inputs[1].default_value = 1 / emi_scale if k == 'emission' else 1; t.links.new(e.outputs[0], next(n for n in t.nodes if n.type == 'OUTPUT_MATERIAL').inputs[0])
+            if k == 'normal':
+                for q in mats: t = q.node_tree; t.links.new(t.nodes['Principled BSDF'].outputs[0], next(n for n in t.nodes if n.type == 'OUTPUT_MATERIAL').inputs[0])
+            im = bpy.data.images.new(k, size, size, alpha=True, float_buffer=True); im.colorspace_settings.name = 'Non-Color'; im.pixels.foreach_set(np.full(size * size * 4, -9, F32)); tex.image = im
+            S.cycles.samples = 4 if k == 'normal' else 1
+            bpy.ops.object.bake(type='NORMAL' if k == 'normal' else 'EMIT', use_selected_to_active=True, cage_extrusion=cage, max_ray_distance=cage * 2.5, margin=0, use_clear=False, normal_space='TANGENT', normal_r='POS_X', normal_g='POS_Y', normal_b='POS_Z')
+            v = np.empty(size * size * 4, F32); im.pixels.foreach_get(v); v = v.reshape(-1, 4); hit = (v[:, 0] > -8) & (v[:, 3] > .5); a[hit] = v[hit]; keep['i_' + k] = np.flatnonzero(hit); keep[k] = v[hit].astype(np.float16); bpy.data.images.remove(im)
+        if cache: np.savez(part, **keep)
+        print(' baked', ps, int(hit.sum()), 'texels', flush=True)
+    hole = (maps['base'][:, :3].max(1) <= 0).reshape(size, size); d, i = distance_transform_edt(hole, return_indices=True)                     # pad every island (and any missed ray) from its nearest texel
+    return {k: v[:, :3].reshape(size, size, 3)[i[0], i[1]] for k, v in maps.items()}, float(1 - hole.mean())
+
+
+def save_maps(maps, folder, name):
+    """PNG set for Unity: base colour and emission in sRGB, normal and ORM linear."""
+    from PIL import Image
+    os.makedirs(folder, exist_ok=True); enc = lambda x: np.where(x < .0031308, x * 12.92, 1.055 * np.clip(x, 1e-6, None) ** (1 / 2.4) - .055); P = {}
+    for k, f, c in (('base', 'BaseColor', 1), ('normal', 'Normal', 0), ('orm', 'ORM', 0), ('emission', 'Emission', 1)):
+        a = np.clip(maps[k], 0, 1); a = enc(a) if c else a; P[k] = f'{folder}/{name}_{f}.png'; Image.fromarray((np.clip(a[::-1], 0, 1) * 255 + .5).astype(np.uint8)).save(P[k])
+    return P
+
+
+def game_material(name, P, emi_strength=1.0, ao=True):
+    """Principled BSDF that reads the baked PNG set, as the game will."""
+    import bpy
+    m = bpy.data.materials.new(name); m.use_nodes = True; t = m.node_tree; N, L = t.nodes, t.links; b = N['Principled BSDF']; T = {}
+    for k, f in P.items(): T[k] = N.new('ShaderNodeTexImage'); T[k].image = bpy.data.images.load(f, check_existing=True); T[k].image.colorspace_settings.name = 'sRGB' if k in ('base', 'emission') else 'Non-Color'
+    x = N.new('ShaderNodeSeparateColor'); L.new(T['orm'].outputs[0], x.inputs[0]); L.new(x.outputs[1], b.inputs['Roughness']); L.new(x.outputs[2], b.inputs['Metallic']); L.new(T['base'].outputs[0], b.inputs['Base Color'])
+    n = N.new('ShaderNodeNormalMap'); L.new(T['normal'].outputs[0], n.inputs['Color']); L.new(n.outputs[0], b.inputs['Normal']); L.new(T['emission'].outputs[0], b.inputs['Emission Color']); b.inputs['Emission Strength'].default_value = emi_strength; return m
+
+
+def export_fbx(objects, path):
+    """FBX for Unity: forward -Z, up Y, import scale 1, no leftover rotation."""
+    import bpy
+    for o in bpy.context.scene.objects: o.select_set(o in objects)
+    bpy.context.view_layer.objects.active = objects[0]
+    bpy.ops.export_scene.fbx(filepath=path, use_selection=True, object_types={'MESH', 'ARMATURE'}, axis_forward='-Z', axis_up='Y', global_scale=1, apply_scale_options='FBX_SCALE_ALL', bake_space_transform=True, mesh_smooth_type='FACE', add_leaf_bones=False, path_mode='RELATIVE')

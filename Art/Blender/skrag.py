@@ -206,12 +206,26 @@ def body(f, claws):
 
 
 CRY = A(.188, -.045, .755)
-def crystal_field():
-    f = Field(); g = np.random.default_rng(5)
-    rows = [((.0, .05, .0), (.055, .10, .245), .038), ((.04, .03, -.02), (.150, .05, .165), .033), ((.05, -.01, -.02), (.165, -.035, .075), .029), ((.02, -.04, -.01), (.085, -.105, .095), .023), ((.06, .0, -.06), (.140, -.04, -.03), .020),
-            ((-.02, .07, .0), (-.04, .14, .16), .027), ((.04, -.045, -.05), (.085, -.105, -.005), .015), ((.0, -.05, .01), (.005, -.095, .07), .014), ((.05, .06, -.04), (.13, .12, .04), .024)]
-    for i, (a, b, r) in enumerate(rows): f.add(shard(CRY + A(*a) - norm(A(*b) - A(*a)) * .02, CRY + A(*b), r, 20 + i, 5 + i % 3), .004)
+def chunk(c, R, half, seed, n=11):
+    """Convex broken plate: random half-spaces inside a flattened box."""
+    g = np.random.default_rng(seed); N = norm(g.normal(0, 1, (n, 3))); N = np.vstack([N, [(0, 0, 1), (0, 0, -1)]]).astype(F32); D = np.append(g.uniform(.72, 1.0, n), [.8, 1]).astype(F32); h = A(*half); L = 1 / np.linalg.norm(N / h, axis=1)
+    return lambda p: (((p - c) @ R / h @ N.T - D) * L).max(-1)
+
+
+def crystal_field(bf):
+    """Overlapping obsidian plates over the deltoid with a few big shards breaking out of them."""
+    f = Field(); g = np.random.default_rng(12); sh, el = A(*SH[1][0]), A(*SH[1][1]); ax = norm(el - sh)
+    for i, (t, a, w) in enumerate([(-.10, 40, 1.15), (.02, -35, 1.1), (.04, 95, 1.0), (.16, 15, 1.2), (.20, -75, .9), (.30, 60, .95), (.34, -25, 1.0), (.46, 25, .75), (.12, 150, .8), (.52, -50, .5), (.60, 50, .45)]):
+        up = norm(A(.55, -.1, 1) - ax * (A(.55, -.1, 1) @ ax)); sd = np.cross(ax, up); d = up * np.cos(np.radians(a)) - sd * np.sin(np.radians(a)); o = sh + ax * t * .235
+        q = bf.raycast(o + d * .2, -d)[0]; R = axes(norm(d + g.normal(0, .22, 3)), ax); f.add(chunk(q + d * .003, R, A(.036, .046, .019) * w, 40 + i), .0006)
+    for i, (a, b, r) in enumerate([((.0, .03, -.01), (.045, .10, .235), .034), ((.03, .02, -.03), (.165, .065, .140), .031), ((.04, -.02, -.04), (.150, -.060, .045), .024), ((.0, -.03, -.01), (.070, -.085, .115), .022), ((-.03, .05, -.01), (-.045, .115, .130), .021), ((.05, .03, -.08), (.150, .070, -.010), .018)]):
+        a, b = CRY + A(*a), CRY + A(*b); z = norm(b - a); h = shard(a, b, r, 20 + i, 5 + i % 2); f.add(lambda p, h=h, a=a, z=z: np.maximum(h(p), -((p - a) @ z) - .02), .0006)
     return f
+
+
+def shard_cracks(V):
+    """The same crack network on flesh and crystal: distance-based line strength 0..1, only in a few places."""
+    W = V + np.stack([noise(V + 9 * i, 38, 2) for i in range(3)], 1) * .009; a1, a2, i = voronoi(W, .046, 3); return np.exp(-((a2 - a1) / .0009) ** 2) * sstep(.20, .50, noise(V + 2, 13)), i
 
 
 def flesh_field():
@@ -266,43 +280,50 @@ def wrinkle_lines(f):
 
 def build_flesh():
     f, claws = flesh_field(); lo, hi = (-.45, -.42, -.01), (.45, .30, 1.12); global rng
-    np.savez(TMP + '/claws.npz', P=np.array([c[0] for c in claws]), R=np.array([c[1] for c in claws]), U=np.array([c[2] for c in claws]))
+    np.savez(TMP + '/clawpts.npz', P=np.array([c[0] for c in claws]), R=np.array([c[1] for c in claws]), U=np.array([c[2] for c in claws]))
     deep, fine, veins = wrinkle_lines(f); print('lines', round(time.time() - t0)); g = np.random.default_rng(4); warts = None
     for name, h in (('body', .0014), ('head', .0009)):
-        s = f.mesh(lo, hi, h * Q); s = s.keep(IN_HEAD(s.V) > -.02 if name == 'head' else IN_HEAD(s.V) < .02); s.relax(1); V = s.V.copy(); print('meshed', len(V), round(time.time() - t0), flush=True)
-        if warts is None:
+        if os.environ.get('ONLY', name) != name: continue
+        raw = f'{TMP}/raw_{name}.npz'                                       # delete raw_*.npz after changing the body or head field
+        if os.path.exists(raw): z = np.load(raw); s = Sculpt(z['V'], z['F'])
+        else: s = f.mesh(lo, hi, h * Q); s = s.keep(IN_HEAD(s.V) > -.02 if name == 'head' else IN_HEAD(s.V) < .02); s.relax(1); np.savez(raw, V=s.V, F=s.F)
+        V = s.V.copy(); print('meshed', len(V), round(time.time() - t0), flush=True)
+        if True:                                                                                    # same warts on both meshes
+            g = np.random.default_rng(4)
             warts = np.vstack([g.uniform((-.3, -.3, .1), (.3, .2, .8), (260, 3)), A(*HO) + g.normal(0, 1, (170, 3)) * HS * (1.0, 1.0, .9)]); wr = g.uniform(.0012, .0032, len(warts)); wh = wr * g.uniform(.3, .7, len(warts))
             T = cKDTree(f.mesh(lo, hi, .003).V); warts = T.data[T.query(warts)[1]]
         c1, c2, cid = voronoi(V + noise(V, 30)[:, None] * .004, .0034, 1); vein = s.strokes(veins, .0014, 1, 0)
         d = s.strokes(deep, .0021, -.0030) + s.strokes(fine, .0011, -.0013) + vein * .0011 + s.dabs(warts, wr, wh) * (IN_HEAD(V) * 0 + 1)
         d += .0011 * noise(V, 38, 2) + .00045 * noise(V * (1, 1, .45), 190, 2) + .00035 * sstep(0, .0012, c2 - c1)
         # skin turning to obsidian plates round the left shoulder
-        r = np.linalg.norm((V - CRY) * (1, 1, .85), axis=1) + .030 * noise(V, 20, 2); m = sstep(.122, .095, r); far = sstep(.185, .10, r)
-        W = V + np.stack([noise(V + 9 * i, 45) for i in range(3)], 1) * .006; a1, a2, aid = voronoi(W, .026, 3); crack = np.exp(-((a2 - a1) / .0013) ** 2) * far
-        b1, b2, bid = voronoi(W, .011, 8); tilt = np.random.default_rng(1).normal(0, 1, (aid.max() + 1, 3)); ph = (V * tilt[aid]).sum(1); ph -= np.bincount(aid, ph)[aid] / np.maximum(np.bincount(aid), 1)[aid]
-        d = d * (1 - m) + m * (.004 + ph * .28 - .0012 * np.exp(-((b2 - b1) / .0011) ** 2)) - crack * .0032
+        r = np.linalg.norm((V - CRY) * (1, 1, .85), axis=1); crack, _ = shard_cracks(V); W = V + np.stack([noise(V + 9 * i, 45, 2) for i in range(3)], 1) * .007
+        a1, a2, aid = voronoi(W, .021, 8); rc = np.bincount(aid, r)[aid] / np.maximum(np.bincount(aid), 1)[aid] + .040 * np.random.default_rng(6).normal(0, .55, aid.max() + 1)[aid]              # whole plates turn, so the border is broken and angular
+        gone = rc < .105; edge = np.where(gone, sstep(0, .0016, a2 - a1), 0); m = edge * (r < .19); far = sstep(.21, .10, r + .03 * noise(V, 24, 2)); crack = crack * sstep(.15, .11, r)
+        tilt = np.random.default_rng(1).normal(0, 1, (aid.max() + 1, 3)); ph = (V * tilt[aid]).sum(1); ph -= np.bincount(aid, ph)[aid] / np.maximum(np.bincount(aid), 1)[aid]
+        rot = far * (1 - m); rveins = np.exp(-((lambda b: (b[1] - b[0]) / .0011)(voronoi(W + noise(V, 70)[:, None] * .004, .017, 5))) ** 2) * rot
+        d = d * (1 - m) + m * (.0035 + ph.clip(-.02, .02) * .22) - crack * .0022 * m + rveins * .0012 - np.where(gone & (r < .19), .0022 * (1 - edge), 0)
         s.push(d); N = s.normals(); c0, c1_ = s.cavity(); ao = s.ao(f)
         print('sculpted', round(time.time() - t0), flush=True)
         # ---- painting
         n1, n2, n3 = noise(V, 9, 3), noise(V + 5, 26, 3), noise(V + 9, 120, 2); q = (V - A(*HO)) @ HR / HS; hd = name == 'head'
-        col = mix(srgb(104, 112, 86), srgb(66, 82, 74), sstep(-.35, .45, n1)); col = mix(col, srgb(146, 134, 96), .55 * sstep(.05, .7, n2))
+        col = mix(srgb(104, 112, 86), srgb(66, 82, 74), sstep(-.35, .45, n1)); col = mix(col, srgb(146, 134, 96), .38 * sstep(.05, .7, n2)); col = mix(col, srgb(84, 104, 100), .45 * sstep(.0, .6, noise(V + 21, 15, 2)))
         under = sstep(.2, -.8, N[:, 2]) * .4 + (sstep(.09, .03, np.linalg.norm(V[:, None] - np.stack([SH[1][2], SH[-1][2]]).astype(F32) - A(0, -.05, -.02), axis=2).min(1))) * .35; col = mix(col, srgb(150, 132, 104), np.clip(under, 0, .6))
         red = s.dabs(np.array([j[0] for j in JOINTS]), .011, .55)
         if hd:
             red = np.maximum.reduce([red, .45 * np.exp(-(np.linalg.norm(q - A(0, -1.25, -.25), axis=1) / .28) ** 2), .8 * np.exp(-(np.linalg.norm(np.abs(q) * (1, 0, 0) + q * (0, 1, 1) - A(.37, -.75, -.02), axis=1) / .24) ** 2),
-                     .38 * np.exp(-(np.abs(q[:, 2] - mouth_z(np.abs(q[:, 0]))) - mouth_h(np.abs(q[:, 0])) - .03).clip(0) ** 2 / .003) * (np.abs(q[:, 0]) < .6) * (q[:, 1] < -.25), .28 * sstep(.95, 1.5, np.abs(q[:, 0]))])
-        col = mix(col, srgb(122, 58, 56), np.clip(red * (1 + .5 * n2), 0, .85)); col = mix(col, srgb(58, 74, 84), .55 * vein)
-        spots = sstep(.012, .007, voronoi(V + noise(V, 60)[:, None] * .006, .026, 6)[0] + .004 * noise(V, 200)) * sstep(.0, .5, N[:, 2] + .3 + n1); col = mix(col, srgb(44, 46, 38), .6 * spots)
-        col = col * (1 + .28 * n3)[:, None] * (.55 + .45 * sstep(0, .25, V[:, 2]))[:, None]                                        # grime towards the feet
-        cav = np.clip(-c0 * 1.1, 0, 1) * .75 + np.clip(-c1_, 0, 1) * .5; col = mix(col, col * srgb(120, 70, 62) * 1.2, np.clip(cav, 0, .95)); col = mix(col, col * 1.45 + .01, np.clip(c0, 0, 1) * .5)
-        rough = .52 + .12 * n2 + .22 * np.clip(cav, 0, 1) - .10 * np.clip(c0, 0, 1); emi = np.zeros((len(V), 3))
+                     .38 * np.exp(-(np.abs(q[:, 2] - mouth_z(np.abs(q[:, 0]))) - mouth_h(np.abs(q[:, 0])) - .03).clip(0) ** 2 / .003) * (np.abs(q[:, 0]) < .6) * (q[:, 1] < -.25), .12 * sstep(.95, 1.5, np.abs(q[:, 0]))])
+        col = mix(col, srgb(134, 74, 70), np.clip(red * .62 * (1 + .5 * n2), 0, .6)); col = mix(col, srgb(58, 74, 84), .55 * vein)
+        spots = sstep(.012, .007, voronoi(V + noise(V, 60)[:, None] * .006, .026, 6)[0] + .004 * noise(V, 200)) * sstep(.0, .5, N[:, 2] + .3 + n1); col = mix(col, srgb(50, 58, 48), .35 * spots)
+        col = col * (1 + .16 * n3 + .10 * noise(V, 330))[:, None] * (.55 + .45 * sstep(0, .25, V[:, 2]))[:, None]                                        # grime towards the feet
+        cav = np.clip(-c0 * 1.1, 0, 1) * .75 + np.clip(-c1_, 0, 1) * .5; col = mix(col, col * srgb(122, 98, 92) * 1.1, np.clip(cav, 0, .9)); col = mix(col, col * 1.45 + .01, np.clip(c0, 0, 1) * .5)
+        rough = .50 + .13 * n2 + .14 * noise(V + 3, 70, 2) + .12 * noise(V + 1, 300, 2) + .20 * np.clip(cav, 0, 1) - .13 * np.clip(c0, 0, 1) - .10 * sstep(.1, .5, noise(V + 8, 11, 2)); emi = np.zeros((len(V), 3))
         if hd:
             mouth = (np.abs(q[:, 2] - mouth_z(np.abs(q[:, 0]))) < mouth_h(np.abs(q[:, 0])) + .06) & (q[:, 1] > -.86 + .8 * q[:, 0] ** 2) & (np.abs(q[:, 0]) < .5) & (q[:, 1] < .3)
             col[mouth] = srgb(96, 34, 36) * (1 + .3 * n2[mouth])[:, None]; rough[mouth] = .22; rough -= .12 * np.exp(-(np.linalg.norm(q - A(0, -1.25, -.25), axis=1) / .3) ** 2)
-            thin = sstep(1.0, 1.5, np.abs(q[:, 0])) * sstep(-.2, .3, q[:, 2]); emi += (thin * (.6 + .6 * n2) * (1 - .75 * vein))[:, None] * srgb(190, 62, 34) * .05
-        ob = srgb(20, 22, 27) * (1 + .8 * n2 + .5 * np.clip(c0, 0, 1) * 3)[:, None]; col = mix(col, np.clip(ob, .002, 1), m); rough = rough * (1 - m) + m * (.24 + .15 * n2 + .2 * np.clip(c0, 0, 1))
-        live = np.clip(crack * 1.3 - .25, 0, 1) * sstep(-.2, .45, noise(V, 16, 2)); emi += (live ** 1.5)[:, None] * srgb(50, 200, 255) * 2.6
-        col = mix(col, srgb(24, 40, 46), .6 * far * (1 - m)); save_part(f'{TMP}/{name}.npz', s, col, np.column_stack([ao, np.clip(rough, .12, 1), m * 0]), emi)
+            thin = sstep(1.0, 1.5, np.abs(q[:, 0])) * sstep(-.2, .3, q[:, 2]); emi += (thin * (.6 + .6 * n2) * (1 - .75 * vein))[:, None] * srgb(190, 70, 44) * .022
+        ob = srgb(17, 19, 24) * (1 + .5 * n2 + 1.6 * np.clip(c0, 0, 1))[:, None]; col = mix(col, np.clip(ob, .002, 1), m); rough = rough * (1 - m) + m * (.20 + .10 * n2 + .2 * np.clip(c0, 0, 1))
+        emi += (np.clip(crack * m * 1.3 - .25, 0, 1) ** 1.5)[:, None] * srgb(50, 200, 255) * 1.2
+        col = mix(col, srgb(40, 48, 58), .55 * rot); col = mix(col, srgb(16, 18, 24), .85 * rveins); save_part(f'{TMP}/{name}.npz', s, col, np.column_stack([ao, np.clip(rough, .12, 1), m * 0]), emi)
         print(name, len(V))
 
 
@@ -337,52 +358,86 @@ def build_small():
             y = -.86 + .80 * x * x + (.055 if up > 0 else .015); z = mouth_z(x) + up * (mouth_h(x) + .05); j = g.normal(0, .014, 3); d = -up
             f.add(tube([(x, y + .04, z), (x + j[0], y - .01, z + d * L * .5), (x * (1 - .06 * d) + j[1], y + (.035 if up > 0 else -.015), z + d * L)], [r, r * .85, .008], squash=((0, 1, 0), .8)), .012)
     c = A(*HO); s = bits('teeth', f, c - .13, c + .1, .0006, (214, 196, 150), (176, 146, 96), (70, 44, 30), .28, sc=60)
-    f = Field(); z = np.load(TMP + '/claws.npz')
+    f = Field(); z = np.load(TMP + '/clawpts.npz')
     for P, R, U in zip(z['P'], z['R'], z['U']): f.add(tube(P, R, 5, squash=(U, .75)), .0005)
     bits('claws', f, (-.42, -.42, -.02), (.42, .1, .7), .0009, (62, 54, 44), (28, 25, 24), (18, 14, 12), .32, wear=(140, 124, 96), sc=80)
-    f = crystal_field(); s = f.mesh((.05, -.20, .62), (.42, .16, 1.08), .0011 * Q); V = s.V.copy(); a1, a2, i = voronoi(V + noise(V, 40)[:, None] * .008, .021, 2, (1, 1, .6)); crack = np.exp(-((a2 - a1) / .0009) ** 2) * sstep(-.15, .25, noise(V, 28, 2))
-    s.push(noise(V, 45, 2) * .0016 - crack * .0022 - .0012 * np.abs(noise(V * (1, 1, .5), 110, 2))); c0, c1 = s.cavity((.0015, .004)); n = noise(V, 50, 3); r = np.linalg.norm(V - CRY, axis=1)
-    col = np.clip(srgb(18, 21, 27) * (1 + 1.0 * n)[:, None], .001, 1); col = mix(col, srgb(92, 122, 138), np.clip(c0 * 1.3, 0, 1) * .8)
-    e = ((np.clip(crack * 1.3 - .2, 0, 1) ** 1.5) * 2.6 + .015 * sstep(.085, .03, r))[:, None] * srgb(70, 215, 255); save_part(TMP + '/crystal.npz', s, col, np.column_stack([s.ao(f), .16 + .2 * np.clip(n, 0, 1) + .2 * np.clip(c0, 0, 1), n * 0]), e); print('crystal', len(V))
+
+
+def build_crystal():
+    bf = Field(); body(bf, []); f = crystal_field(bf); s = f.mesh((.04, -.20, .54), (.42, .20, 1.03), .0010 * Q); V = s.V.copy(); crack, _ = shard_cracks(V); s.relax(1); n = noise(V, 50, 3)
+    chip = np.clip(noise(V * (1, 1, .6), 75, 2) - .35, 0, 1) * .0006; s.push(-crack * .0018 - chip + .0003 * noise(V, 220)); c0, c1 = s.cavity((.0015, .004)); r = np.linalg.norm(V - CRY, axis=1); e = np.clip(c0 * 1.4 - .1, 0, 1)
+    col = np.clip(srgb(16, 18, 23) * (1 + .7 * n)[:, None], .001, 1); col = mix(col, srgb(84, 104, 118), e * .7)
+    em = (np.clip(crack * 1.3 - .25, 0, 1) ** 1.5 * 1.2)[:, None] * srgb(60, 208, 255); save_part(TMP + '/crystal.npz', s, col, np.column_stack([s.ao(f), .13 + .16 * np.clip(noise(V, 24, 3), 0, 1) + .25 * e, n * 0]), em); print('crystal', len(V))
 
 
 def cloth_paint(s, field, base, alt, sc=22):
-    c, o = simple(s, field, base, alt, (12, 11, 10), .88, sc=sc); st = sstep(.15, .6, noise(s.V + 7, 14, 3)); c = mix(c, c * .45, st); return c * (.6 + .4 * sstep(.1, .5, s.V[:, 2]))[:, None], o
+    c, o = simple(s, field, base, alt, (12, 11, 10), .88, sc=sc); st = sstep(.15, .6, noise(s.V + 7, 14, 3)); c = mix(c, c * .66, st * .7) * (1 + .18 * noise(s.V, 190, 2))[:, None]; return c * (.6 + .4 * sstep(.1, .5, s.V[:, 2]))[:, None], o
+
+
+def thick(P, dead, t):
+    """Grid sheet (n,m,3) without its dead quads -> closed shell of thickness t (scalar or per vertex)."""
+    n, m = P.shape[:2]; i = np.arange(n * m).reshape(n, m); Fq = np.stack([i[:-1, :-1], i[1:, :-1], i[1:, 1:], i[:-1, 1:]], -1)[~dead]; T = np.vstack([Fq[:, [0, 1, 2]], Fq[:, [0, 2, 3]]])
+    u, T = np.unique(T, return_inverse=True); T = T.reshape(-1, 3).astype(np.int32); V = P.reshape(-1, 3)[u].astype(F32); N = Sculpt(V, T).normals() * (np.broadcast_to(t, (n, m)).ravel()[u] / 2)[:, None]
+    E = T[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2); k = E.min(1).astype(np.int64) * len(V) + E.max(1); _, inv, c = np.unique(k, return_inverse=True, return_counts=True); B = E[c[inv] == 1]; q = len(V)
+    return np.vstack([V + N, V - N]).astype(F32), np.vstack([T, T[:, ::-1] + q, np.column_stack([B[:, 1], B[:, 0], B[:, 0] + q]), np.column_stack([B[:, 1], B[:, 0] + q, B[:, 1] + q])]).astype(np.int32)
+
+
+def rays(bf, o, d, step=5):
+    """Ray-cast a smooth (n,m,3) grid of origins at a fraction of its resolution."""
+    from scipy.ndimage import zoom
+    n, m = o.shape[:2]; i, j = np.unique(np.append(np.arange(0, n, step), n - 1)), np.unique(np.append(np.arange(0, m, step), m - 1)); q = o[np.ix_(i, j)].reshape(-1, 3); a = int(np.argmax(np.abs(d)))
+    h = np.concatenate(pmap(lambda c: bf.raycast(c, np.tile(A(*d), (len(c), 1)), 45)[:, a], np.array_split(q, 12))).reshape(len(i), len(j)); h = np.stack([np.interp(np.arange(n), i, h[:, k]) for k in range(len(j))], 1); return np.stack([np.interp(np.arange(m), j, r) for r in h])
+
+
+def hang(H, ds, slope):
+    """Cloth can only fall back towards the body at a limited slope: running maximum down the sheet."""
+    H = H.copy()
+    for i in range(1, len(H)): H[i] = np.maximum(H[i], H[i - 1] - slope * ds)
+    return H
+
+
+def ragged(n, m, base, amp, seed, wrap=False):
+    """Torn hem as a cut row for every column: broad waves, a few long rips and a fringe of loose threads."""
+    g = np.random.default_rng(seed); x = np.linspace(0, 1, m); L = base + 0 * x
+    for k, a in ((3, .5), (7, .35), (17, .22), (43, .12)): L += amp * a * np.sin(2 * np.pi * k * x + g.uniform(0, 6.28))
+    for c in g.uniform(.05, .95, 5): L -= g.uniform(.10, .26) * np.clip(1 - np.abs(x - c) / g.uniform(.006, .016), 0, 1)
+    L += amp * .5 * (g.random(m) - .5) + np.where(g.random(m) < .16, .035, 0); return np.arange(n - 1)[:, None] > (L * n)[None, :-1]
 
 
 def build_cloth():
-    """Rag hood and cowl (sculpted), cape and loincloth (cloth simulation), bandages."""
-    f = Field(); body_f, _ = flesh_field()
-    hem = lambda a, b: 1 + .05 * np.sin(3 * a + b) + .03 * np.sin(7 * a + 2 * b); f.frame()
-    a = np.linspace(0, 2 * np.pi, 22, endpoint=False)
-    for i, (rx, ry, dz, r) in enumerate([(.082, .090, .012, .019), (.098, .104, -.008, .021), (.112, .112, -.030, .020), (.122, .116, -.052, .016)]):
-        q = np.column_stack([rx * hem(a, i) * np.cos(a), -.052 + ry * hem(a, i + 2) * np.sin(a), .782 + dz + .042 * np.sin(a) + .010 * np.sin(2 * a + i * 2)]); f.add(tube(q, r * (1 + .25 * np.sin(3 * a + i * 1.7)), 3, True, ((0, .35, 1), .75)), .012)
-    s = f.mesh((-.32, -.42, .60), (.32, .16, .95), .0011 * Q); s.relax(2); V = s.V.copy(); an = np.arctan2(V[:, 0], -.05 - V[:, 1])
-    s.push(.0022 * np.sin(V[:, 2] * 330 + an * 5 + 6 * noise(V, 18, 2)) * sstep(.84, .80, V[:, 2]) + .0016 * noise(V * (1, 1, 1.6), 60, 3)); save_part(TMP + '/hood.npz', s, *cloth_paint(s, f, (118, 88, 68), (86, 68, 58))); print('hood', len(s.V))
+    """Rag cowl with its thrown-back hood, short mantle and loincloth: folds sculpted on sheets laid over the body."""
+    from scipy.ndimage import gaussian_filter as blur
+    bf = Field(); body(bf, []); out = []
+    # mantle: a height field over the shoulders in polar coordinates round the neck
+    n, m = 170, 1000; C = A(0, -.040, 0); an = np.linspace(0, 2 * np.pi, m); u = np.linspace(0, 1, n); reach = .172 + .045 * np.sin(an) + .040 * np.abs(np.cos(an)) ** 2; r = .052 + u[:, None] * reach
+    x, y = C[0] + r * np.cos(an) * 1.05, C[1] + r * np.sin(an); o = np.stack([x, y, 0 * x + 1.0], -1)
+    z = rays(bf, o, (0, 0, -1)); z = np.clip(z, .40, .85); z = np.minimum(z, .80 + .05 * np.abs(np.cos(an)) - .055 * np.clip(-np.sin(an), 0, 1) + .02 * np.clip(np.sin(an), 0, 1)); z = hang(z, r[1] - r[0], 2.2); z = np.maximum(z, blur(z, (6, 16), mode=('nearest', 'wrap'))) + .007; z = blur(z, (3, 6), mode=('nearest', 'wrap'))
+    w = 1.3 * np.sin(2 * an + .7) + .8 * np.sin(3 * an + 2); rd = lambda x: 1.7 * np.sqrt(np.abs(np.sin(x)) + .02) - 1.2; gg = u[:, None]; fold = rd(4.5 * an + 1.4 * w + .5 * np.sin(5 * gg)) * .62 + rd(8 * an + 2 * w + 1 + .8 * gg) * .38 * gg; swag = np.sin(u[:, None] * 17 - 3.2 * np.abs(np.sin(an + .3)) + .8 * w)
+    g = u[:, None]; amp = .004 + .017 * g ** 1.1; P = np.stack([x, y, z], -1); G = np.stack([np.cos(an) * np.ones((n, 1)), np.sin(an) * np.ones((n, 1)), .9 + 0 * r], -1); G /= np.linalg.norm(G, axis=2, keepdims=True)
+    P = P + G * (amp * (fold + .75) + .0035 * swag * (1 - g) + .0016 * noise(np.column_stack([np.cos(an) * 1, np.sin(an) * 1, 0 * an])[None].repeat(n, 0).reshape(-1, 3) * 1.0 + np.repeat(u, m)[:, None] * .5, 12, 3).reshape(n, m))[..., None]; q = P[:-1, :-1].reshape(-1, 3)
+    dead = ragged(n, m, .86, .10, 3) | (np.linalg.norm((q - CRY - A(.035, 0, -.02)) * (1, 1, .8), axis=1) + .022 * noise(q, 26, 2) + .006 * noise(q, 150) < .098).reshape(n - 1, m - 1) | ((noise(q, 30) + .12 * noise(q, 160)).reshape(n - 1, m - 1) > .74 - .12 * g[:-1])
+    out.append(thick(P.astype(F32), dead, .0032))
+    # loincloth, front and back: height field away from the body, falling from the belt
+    n, m = 230, 380
+    for yy, L, wd, sd in ((-1, .235, .083, 5), (1, .265, .092, 9)):
+        s_, t = np.linspace(-1, 1, m), np.linspace(0, 1, n)[:, None]; x = .012 + s_ * wd * (1 + .16 * t) - .018 * t ** 2 * yy; z = .497 - t * L * np.ones(m) - .008 * s_ ** 2; o = np.stack([x, 0 * x + yy * .5, z], -1)
+        H = rays(bf, o, (0, -yy, 0)) * yy; H = np.clip(H, -.05, .30); H = hang(H, L / n, .45); H = blur(H, (7, 12), mode='nearest') + .009
+        rd = lambda x: 1.7 * np.sqrt(np.abs(np.sin(x)) + .02) - 1.2; f1 = .75 * rd(s_ * 4.6 + .7 * np.sin(t * 2.4 + sd) + sd) + .4 * np.sin(s_ * 7.5 + 1.1 * np.sin(t * 2.4 + sd) + sd) * .62 + np.sin(s_ * 15 + 1.5 * t + .5 * sd) * .28; H = H + (.0025 + .015 * t ** .8) * (f1 * 1.25 + .7) + .0025 * np.sin(t * 9 + 2.5 * s_ ** 2 * 3) * (1 - t)
+        P = np.stack([x + .004 * np.cos(s_ * 11 + sd) * t, H * yy, z], -1).astype(F32); q = P[:-1, :-1].reshape(-1, 3); dead = ragged(n, m, .87, .12, sd) | ((noise(q, 34) + .12 * noise(q, 170)).reshape(n - 1, m - 1) > .80 - .12 * t[:-1])
+        side = np.abs(s_[:-1])[None] + .035 * noise(np.column_stack([t[:-1, 0] * 9, 0 * t[:-1, 0], 0 * t[:-1, 0] + sd]), 1.3, 3)[:, None] > .955; V, F = thick(P, dead | side, .0030); out.append((V, F if yy < 0 else F))
+    k = np.cumsum([0] + [len(v) for v, _ in out]); s = Sculpt(np.vstack([v for v, _ in out]), np.vstack([f + a for (_, f), a in zip(out, k)]).astype(np.int32)); save_part(TMP + '/drapes.npz', s, *cloth_paint(s, bf, (150, 141, 127), (108, 101, 92))); print('drapes', len(s.V))
+    # cowl: one slumped roll round the neck, small under the chin, falling into an empty hood behind
+    n, m = 220, 900; a = np.linspace(0, 2 * np.pi, m, endpoint=False)[:, None]; p = np.linspace(0, 2 * np.pi, n, endpoint=False)[None]; bk = sstep(-.2, 1, np.sin(a)); w = np.sin(2 * a + .4) + .7 * np.sin(3 * a + 1.9)
+    rt = .031 + .020 * bk + .003 * np.sin(5 * a + w); ring = np.stack([.104 * np.cos(a) * (1 + .03 * w), -.050 + .092 * np.sin(a) + .020 * bk, .786 + .046 * np.sin(a) - .012 * bk + .032 * np.cos(a) ** 2 + .010 * bk], -1)
+    e1 = np.stack([np.cos(a), np.sin(a), 0 * a], -1); cr, sr = np.cos(p), np.sin(p); drop = 1 + .55 * bk * np.clip(-sr, 0, 1) + .2 * bk * cr.clip(0)
+    ph = p * 2 + 1.5 * w + .7 * np.sin(4 * a + 2 * p); f1 = 1 - np.abs(np.sin(ph / 1.0 + .35 * np.sin(6 * a))) ** .7 * 1.0; f2 = np.sin(3 * p - 2.3 * w + 5 * a); R_ = rt * drop * (1 - .26 * f1 + .07 * f2)
+    P = (ring + e1 * (R_ * cr)[..., None] + A(0, 0, 1) * (R_ * sr * (.95 + .1 * bk))[..., None]).reshape(-1, 3).astype(F32); i = np.arange(m)[:, None] * n + np.arange(n)[None]; i2, j2 = np.roll(i, -1, 0), np.roll(i, -1, 1); k2 = np.roll(i2, -1, 1)
+    F = np.vstack([np.stack([i, i2, k2], -1).reshape(-1, 3), np.stack([i, k2, j2], -1).reshape(-1, 3)]).astype(np.int32); s = Sculpt(P, F); s.push(.0011 * noise(P, 55, 3)); save_part(TMP + '/hood.npz', s, *cloth_paint(s, bf, (134, 123, 109), (96, 88, 80))); print('hood', len(P))
 
-    def sheet(P, hole):
-        n, m = P.shape[:2]; i = np.arange(n * m).reshape(n, m); Fq = np.stack([i[:-1, :-1], i[1:, :-1], i[1:, 1:], i[:-1, 1:]], -1); Fq = Fq[~hole].reshape(-1, 4)
-        u, j = np.unique(Fq, return_inverse=True); return P.reshape(-1, 3)[u], j.reshape(-1, 4), np.flatnonzero(u < m)
-    g = np.random.default_rng(2)
-    def torn(n, m, base, amp):                                                                # ragged hem: each column is cut at its own length, with a few long tears
-        L = base + amp * np.convolve(g.normal(0, 1, m + 8), np.ones(4) / 2, 'same')[4:-4]; L = np.where(g.random(m) < .13, L * g.uniform(.45, .8, m), L); return np.arange(n)[:, None] > L * n
-    r = np.linspace(.105, .41, 44)[:, None]; an = np.linspace(np.radians(62), np.radians(335), 150)[None]                                     # angle 0 = his left, where the crystal broke through
-    cx = np.stack([r * np.cos(an), -.045 + r * np.sin(an) * .95, .795 + .045 * np.sin(an) + .050 * sstep(.1, .19, r) - .1 * (r - .19).clip(0) + .012 * np.sin(an * 11) * (r - .1) / .2], -1)
-    cut = torn(43, 149, .82, .05); front = np.exp(-((np.degrees(an[0, :-1]) - 270) / 45) ** 2); cut |= np.arange(43)[:, None] > 43 * (1 - .38 * front)
-    sheets = [sheet(cx, cut)]
-    # hood: arches from neck to neck, swept from the brim to a sewn, drooping back seam; the ears come through slits
-    v = np.linspace(0, 1, 70)[:, None]; u = np.linspace(-1, 1, 120)[None]; th = u * 2.45; wx = 1.17 * (1 - v ** 5) + .02; top = 1.28 + .12 * np.sin(v * 3) - .75 * v ** 4; y = -.80 + 2.25 * v - .25 * np.abs(u) ** 3 * (1 - v)
-    Hx = wx * np.sin(th) * (1 - .25 * sstep(.75, 1, np.abs(u))); Hz = .12 + np.where(np.cos(th) > 0, (top - .12) * np.cos(th), 1.32 * np.cos(th)); HP = np.stack([Hx, y + 0 * u + .06 * np.sin(u * 9) * (1 - v), Hz], -1)
-    hq = (HP[:-1, :-1] + HP[1:, 1:]) / 2; slit = np.zeros((69, 119), bool)
-    for sd in (1, -1): o, R = ear_frame(sd); e = (hq - o) @ R; slit |= (np.hypot(e[..., 1] / .60, e[..., 2] / .40) < 1) & (e[..., 0] > -.2)
-    fray = np.arange(69)[:, None] < np.where(g.random(119) < .1, 5, 1.2 + g.random(119) * 1.6)[None]; hv, hf, _ = sheet((A(*HO) + HP @ HR.T * HS).astype(F32), slit | fray); hu = np.linalg.norm(hv[:, None] - np.stack([(A(*HO) + HP[:, i] @ HR.T * HS) for i in (0, -1)]).reshape(1, -1, 3), axis=2).min(1)
-    sheets.append((hv, hf, np.flatnonzero(hu < 1e-5)))
-    for yy, z0, L, wd in ((-1, .462, .31, .105), (1, .466, .27, .105)):
-        x = np.linspace(-1, 1, 46); hit = body_f.raycast(np.column_stack([x * wd * .8 + .012, np.full(46, yy * .3 + .08), np.full(46, z0)]), np.tile(A(0, -yy, 0), (46, 1))); t = np.linspace(0, 1, 56)[:, None]
-        P = np.stack([.012 + (hit[None, :, 0] - .012) * (1.05 + .25 * t), hit[None, :, 1] + yy * (.016 + .05 * t + .004 * np.sin(x * 17)), np.repeat(z0 - t * L, 46, 1)], -1); sheets.append(sheet(P, torn(55, 45, .84, .06)))
-    col = body_f.mesh((-.45, -.42, -.01), (.45, .30, 1.0), .004); s = drape(sheets, col); V = s.V.copy(); s.push(.0009 * noise(V, 70, 3))
-    f2 = body_f; save_part(TMP + '/drapes.npz', s, *cloth_paint(s, f2, (116, 84, 64), (82, 64, 55))); print('drapes', len(s.V))
 
+def build_wraps():
+    """Bandages."""
+    body_f, _ = flesh_field()
     f = Field()
     for a, b, t0_, t1, r in ((SH[1][1], SH[1][2], .42, .92, .05), (LG[-1][1], LG[-1][2], .30, .86, .06), (LG[1][1], LG[1][2], .45, .88, .06), (SH[-1][1], SH[-1][2], .55, .93, .05)):
         a, b = A(*a), A(*b); R = axes(b - a); L = np.linalg.norm(b - a)
@@ -472,20 +527,43 @@ def build_floor():
     col = mix(srgb(58, 60, 64), srgb(34, 36, 40), sstep(-.3, .4, n1)) * (1 - .75 * gap)[:, None]; save_part(TMP + '/floor.npz', s, col, np.column_stack([gap * 0 + 1, .30 + .35 * sstep(-.4, .3, noise(P, 3, 3)), gap * 0]))
 
 
-def lookdev(parts):
-    """Materials, dungeon light and parts. The lamp and the shard really light the scene."""
-    S = reset(); cloth = material('cloth', bump=(('weave', 620, .0004), ('noise', 900, .0003)), spec=.2)
-    M = dict(body=material('skin', .28, (('cells', 900, .00022), ('noise', 420, .0004)), coat=.05), eyes=material('eye', coat=1), teeth=material('tooth', .15, coat=.5), claws=material('claw', bump=(('noise', 500, .0002),)), crystal=material('crystal', coat=.4, spec=.7),
+def lookmats():
+    cloth = material('cloth', bump=(('weave', 620, .0004), ('noise', 900, .0003)), spec=.2)
+    skin = material('skin', .5, (('cells', 1500, .00016), ('cells', 800, .00012), ('noise', 420, .00025)), coat=.04); skin.node_tree.nodes['Principled BSDF'].inputs['Subsurface Scale'].default_value = .009
+    M = dict(body=skin, eyes=material('eye', coat=1), teeth=material('tooth', .15, coat=.5), claws=material('claw', bump=(('noise', 500, .0002),)), crystal=material('crystal', coat=.5, spec=.7),
              hood=cloth, leather=material('leather', bump=(('cells', 700, .0003),)), rope=material('rope', bump=(('noise', 1200, .0004),), spec=.2), metal=material('metal', aniso=.45, bump=(('noise', 350, .0002),)), wood=material('wood'), floor=material('floor', bump=(('noise', 60, .003),)))
     M.update(head=M['body'], drapes=cloth, wraps=cloth, ember=M['wood'], game=material('game'))
+    return M
+
+
+def lookdev(parts):
+    """Materials, dungeon light and parts. The lamp and the shard really light the scene."""
+    S = reset(); M = lookmats()
     for p in parts: load_part(f'{TMP}/{p}.npz', M[p], p)
     world((.10, .14, .19), (.012, .012, .015), .55); c = (0, -.05, .65)
     light('AREA', (-1.0, -1.9, 1.9), c, 46, (1, .88, .76), .6); light('AREA', (1.5, 1.3, 1.5), c, 85, (.50, .75, 1), .5); light('AREA', (-1.5, 1.5, 1.7), c, 70, (.62, .80, 1), .5); light('AREA', (1.6, -1.6, .5), c, 9, (.35, .6, .85), 1.2)
-    light('POINT', LAMP + A(0, 0, -.045), c, 2.6, (1, .42, .12), .018); light('POINT', CRY + A(.10, -.17, .06), c, .55, (.2, .8, 1), .05); return S
+    light('POINT', LAMP + A(0, 0, -.045), c, 2.6, (1, .42, .12), .018); light('POINT', CRY + A(.10, -.17, .06), c, .22, (.2, .8, 1), .05); return S
 
 
 CAMS = {'hero': ((-.85, -2.75, .62), (-.075, -.05, .515), 80, 5, (1080, 1350)), 'face': ((-.34, -1.08, .86), (-.035, -.24, .845), 80, 5, (1080, 1080)), 'back': ((1.5, 2.3, .95), (-.03, 0, .53), 72, None, (1080, 1350)), 'arm': ((.75, -1.1, .85), (.2, -.05, .66), 70, None, (1080, 1080)), 'hand': ((-.62, -1.1, .72), (-.30, -.25, .56), 105, None, (1080, 1080))}
 PARTS = 'body,head,eyes,teeth,claws,crystal,hood,drapes,wraps,leather,rope,metal,wood,ember'
+
+
+BUDGET = dict(head=3000, body=3300, hood=520, drapes=1150, crystal=420, wraps=440, leather=300, rope=440, metal=1450, wood=160, teeth=380, claws=220, eyes=100, ember=30)      # about 11 970 tris
+GROUPS = [['body'], ['head'], ['eyes', 'claws', 'leather', 'wood', 'crystal'], ['teeth', 'drapes', 'metal'], ['hood', 'rope', 'ember', 'wraps']]
+EMI = 6.0                                                                                 # emission strength to set in the engine
+def hands_first(V): return .22 * np.maximum(sstep(.17, .06, np.linalg.norm(V - A(-.302, -.262, .55), axis=1)), sstep(.17, .07, np.linalg.norm(V - A(.262, -.165, .40), axis=1)))
+
+
+def bake(size=2048):
+    import bpy
+    for p in BUDGET: outward(f'{TMP}/{p}.npz')
+    keep = TMP + '/bake_low.npz'                                                                # the layout must not change between resumed bakes
+    if not os.path.exists(keep): low = game_mesh(TMP, BUDGET, dict(body=hands_first), dict(head=2.0, eyes=2.4, teeth=1.5, hood=.9, drapes=.8, wraps=.8, wood=.8, leather=.9)); np.savez(keep, **{f'{p}_{i}': x for p, l in low.items() for i, x in enumerate(l)})
+    z = np.load(keep); low = {p: [z[f'{p}_{i}'] for i in range(3)] for p in BUDGET}
+    def high(ps): lookdev([]); [bpy.data.objects.remove(o) for o in list(bpy.context.scene.objects)]; M = lookmats(); return [load_part(f'{TMP}/{p}.npz', M[p], p) for p in ps]
+    maps, used = bake_maps(low, GROUPS, high, size, emi_scale=EMI, cache=TMP, ao_dist=.06); P = save_maps(maps, OUT, 'Skrag'); print('atlas used', round(used, 3))
+    reset(); o = join_low(list(low.values()), 'Skrag'); o.data.materials.append(game_material('Skrag', P, EMI)); export_fbx([o], OUT + '/Skrag.fbx'); print('tris', len(o.data.polygons))
 
 
 if __name__ == '__main__':
@@ -499,6 +577,15 @@ if __name__ == '__main__':
         H = np.asarray(HO)
         cam = {'body': ((-.75, -2.7, .75), (-.03, -.05, .54), 75), 'back': ((1.5, 2.2, 1.0), (0, 0, .54), 75), 'side': ((-2.8, -.3, .7), (0, -.05, .54), 75), 'face': ((-.33, -1.0, .90), tuple(H + (0, -.03, -.0)), 62), 'hands': ((-.2, -1.2, .7), (0, -.15, .5), 60)}[sys.argv[2]]
         camera(*cam); render(f'{TMP}/clay_{sys.argv[2]}.png', *((600, 600) if sys.argv[2] == 'face' else (520, 640)), 20); print(round(time.time() - t0, 1), 's')
+    if cmd == 'bake': bake(int(sys.argv[2]) if len(sys.argv) > 2 else 2048); print(round(time.time() - t0, 1), 's')
     if cmd == 'render':
-        view, scale, spp = sys.argv[2], float(sys.argv[3]), int(sys.argv[4]); lookdev((PARTS + ',floor').split(',')); loc, tgt, lens, fs, (w, h) = CAMS[view]; camera(loc, tgt, lens, fs)
-        render(f'{TMP}/r_{view}.png', int(w * scale), int(h * scale), spp); grade(f'{TMP}/r_{view}.png', f'{TMP}/{view}.png', fog=.6 if view in ('hero', 'back') else 0); print(round(time.time() - t0, 1), 's')
+        view, scale, spp = sys.argv[2], float(sys.argv[3]), int(sys.argv[4]); game = view.startswith('game'); lookdev(['floor'] if game else (PARTS + ',floor').split(',')); loc, tgt, lens, fs, (w, h) = CAMS[{'game': 'hero', 'gameface': 'face'}.get(view, view)]
+        if game:
+            import bpy
+            bpy.ops.import_scene.fbx(filepath=OUT + '/Skrag.fbx'); o = bpy.context.selected_objects[0]; o.data.materials.clear(); o.data.materials.append(game_material('g', {k: f'{OUT}/Skrag_{f}.png' for k, f in (('base', 'BaseColor'), ('normal', 'Normal'), ('orm', 'ORM'), ('emission', 'Emission'))}, EMI))
+        camera(loc, tgt, lens, fs)
+        import bpy; from PIL import Image
+        seed = int(sys.argv[5]) if len(sys.argv) > 5 else 0                                     # passes 0, 1, 2 ... with other seeds are averaged, so a long render can be split
+        bpy.context.scene.cycles.seed = seed; W, H = int(w * scale), int(h * scale); render(f'{TMP}/r_{view}_{seed}.png', W, H, spp)
+        P = [np.asarray(Image.open(f'{TMP}/r_{view}_{k}.png'), F32) for k in range(seed + 1)]; Image.fromarray(np.uint8(sum(P) / len(P) + .5)).save(f'{TMP}/r_{view}.png'); print('passes', len(P))
+        grade(f'{TMP}/r_{view}.png', f'{TMP}/{view}.png', fog=.6 if view in ('hero', 'back', 'game') else 0); print(round(time.time() - t0, 1), 's')
