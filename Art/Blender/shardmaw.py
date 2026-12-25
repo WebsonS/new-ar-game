@@ -43,8 +43,8 @@ def obsidian(name):
     cav = N.new("ShaderNodeMix"); cav.data_type = "RGBA"; cav.blend_type = "MULTIPLY"; cav.inputs[0].default_value = 1
     L.new(base.outputs[2], cav.inputs[6]); L.new(ao.outputs["Color"], cav.inputs[7])
     L.new(cav.outputs[2], bsdf.inputs["Base Color"])
-    rough = N.new("ShaderNodeMapRange"); rough.inputs[3].default_value = 0.08; rough.inputs[4].default_value = 0.42
-    L.new(turb.outputs["Fac"], rough.inputs[0]); L.new(rough.outputs[0], bsdf.inputs["Roughness"])
+    rough = N.new("ShaderNodeMapRange"); rough.inputs[3].default_value = 0.22; rough.inputs[4].default_value = 0.62
+    L.new(rough.outputs[0], bsdf.inputs["Roughness"])
     bsdf.inputs["Specular IOR Level"].default_value = 0.7
     bsdf.inputs["Anisotropic"].default_value = 0.35
     bsdf.inputs["Coat Weight"].default_value = 0.4; bsdf.inputs["Coat Roughness"].default_value = 0.05
@@ -54,8 +54,20 @@ def obsidian(name):
     em = N.new("ShaderNodeMath"); em.operation = "MULTIPLY"; em.inputs[1].default_value = 9
     L.new(cm.outputs[0], em.inputs[0]); L.new(em.outputs[0], bsdf.inputs["Emission Strength"])
     # displacement / normal detail
-    bump = N.new("ShaderNodeBump"); bump.inputs["Strength"].default_value = 0.35
-    L.new(cm.outputs[0], bump.inputs["Height"]); L.new(bump.outputs[0], bsdf.inputs["Normal"])
+    # rough rock micro-surface (turbulence) + chipped facets (voronoi F1) layered with the crack height
+    grit = N.new("ShaderNodeTexNoise"); grit.inputs["Scale"].default_value = 28
+    grit.inputs["Detail"].default_value = 12; grit.inputs["Roughness"].default_value = 0.7
+    chip = N.new("ShaderNodeTexVoronoi"); chip.inputs["Scale"].default_value = 11
+    L.new(tc.outputs["Object"], grit.inputs["Vector"]); L.new(tc.outputs["Object"], chip.inputs["Vector"])
+    h1 = N.new("ShaderNodeMath"); h1.operation = "MULTIPLY_ADD"; h1.inputs[1].default_value = 0.5
+    L.new(grit.outputs["Fac"], h1.inputs[0]); L.new(cm.outputs[0], h1.inputs[2])
+    h2 = N.new("ShaderNodeMath"); h2.operation = "MULTIPLY_ADD"; h2.inputs[1].default_value = 0.35
+    L.new(chip.outputs["Distance"], h2.inputs[0]); L.new(h1.outputs[0], h2.inputs[2])
+    bump = N.new("ShaderNodeBump"); bump.inputs["Strength"].default_value = 0.75
+    bump.inputs["Distance"].default_value = 0.03
+    L.new(h2.outputs[0], bump.inputs["Height"]); L.new(bump.outputs[0], bsdf.inputs["Normal"])
+    # dusty grit dulls the gloss in the recesses
+    L.new(grit.outputs["Fac"], rough.inputs[0])
     L.new(bsdf.outputs[0], out.inputs["Surface"])
     return m
 
@@ -203,7 +215,11 @@ for o in set(bpy.data.objects) - _before_head:
 # pull the eyes proud of the face plates so they read from the front
 for o in bpy.data.objects:
     if o.data and hasattr(o.data, "materials") and EYE.name in [m.name for m in o.data.materials if m]:
-        o.location += Vector((0, -0.28, 0.04)); o.scale *= 1.25
+        o.location += Vector((0, -0.28, 0.06))
+        side = 1 if o.location.x > 0 else -1
+        # narrow slanted slits seen head-on: long sideways, thin vertically, outer corner raised
+        o.rotation_euler = (0, math.radians(-side * 22), 0)
+        o.scale = (0.13, 0.05, 0.016)
 # back shard field
 for i in range(26):
     p = Vector((random.uniform(-0.9, 0.9), random.uniform(0.3, 1.0), random.uniform(1.55, 1.95)))
