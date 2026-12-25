@@ -54,7 +54,7 @@ No prefabs, fonts or art are needed. The UI is built at runtime with uGUI and th
 3. **Set up URP** (skip if your project already uses a URP asset):
    1. *Project window → Create → Rendering → URP Asset (with Universal Renderer)*. This creates `New Universal Render Pipeline Asset` and `..._Renderer`.
    2. *Project Settings → Graphics → Default Render Pipeline* = that asset. Also set *Project Settings → Quality* → each level's *Render Pipeline Asset* = that asset (or leave it empty so the Graphics default is used).
-   3. Select the **Renderer** asset → **Add Renderer Feature → AR Background Renderer Feature**. **Without this the camera feed is black.**
+   3. Select the **Renderer** asset → **Add Renderer Feature → AR Background Renderer Feature**. **Without this the camera feed is black.** The project now adds it automatically when it opens; menu **MonarkX → Add AR Background Renderer Feature** forces it.
    4. Optional for glow: on the URP asset, enable **HDR** (Quality section).
    *Alternative:* create a new project from the Unity Hub **"AR Mobile"** template (URP and AR are already configured), then copy `Assets/_Project` and the `com.unity.test-framework` line from this manifest into it.
 4. **XR Plug-in Management** (*Project Settings → XR Plug-in Management*):

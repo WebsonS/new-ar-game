@@ -137,7 +137,7 @@ namespace MonarkX.UI
                         i = close >= 0 ? close + 1 : i + 1;
                     }
                     else i++;
-                    _body.text = full.Substring(0, i);
+                    _body.text = CloseOpenTags(full.Substring(0, i));
                     yield return new WaitForSecondsRealtime(delay);
                 }
                 _body.text = full;
@@ -176,6 +176,34 @@ namespace MonarkX.UI
                 yield return null;
             }
             _group.alpha = target;
+        }
+    
+        /// <summary>Legacy UI Text prints rich-text tags literally when they are unbalanced, so while typing
+        /// we append the closing tags for every tag that is still open in the visible prefix.</summary>
+        private static string CloseOpenTags(string prefix)
+        {
+            var open = new System.Collections.Generic.List<string>();
+            int i = 0;
+            while ((i = prefix.IndexOf('<', i)) >= 0)
+            {
+                int close = prefix.IndexOf('>', i);
+                if (close < 0) break;
+                string tag = prefix.Substring(i + 1, close - i - 1);
+                if (tag.StartsWith("/"))
+                {
+                    if (open.Count > 0) open.RemoveAt(open.Count - 1);
+                }
+                else
+                {
+                    int cut = tag.IndexOfAny(new[] { '=', ' ' });
+                    open.Add(cut >= 0 ? tag.Substring(0, cut) : tag);
+                }
+                i = close + 1;
+            }
+            if (open.Count == 0) return prefix;
+            var sb = new System.Text.StringBuilder(prefix);
+            for (int k = open.Count - 1; k >= 0; k--) sb.Append("</").Append(open[k]).Append('>');
+            return sb.ToString();
         }
     }
 }

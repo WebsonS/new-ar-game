@@ -40,7 +40,7 @@ namespace MonarkX.Gameplay
             s._avatar = BuildAvatar(bodyMat);
             s._button = UIFactory.CreateButton(canvasRoot, "PovButton", "", s.Cycle, 26);
             UIFactory.Place((RectTransform)s._button.transform, new Vector2(1, 1), new Vector2(1, 1),
-                new Vector2(-30, -170), new Vector2(330, 80));
+                new Vector2(-24, -214), new Vector2(300, 70)); // just below the quest panel (ends at -194)
             var camGo = new GameObject("DebugPovCamera");
             s._povCam = camGo.AddComponent<Camera>();
             s._povCam.clearFlags = CameraClearFlags.SolidColor;
