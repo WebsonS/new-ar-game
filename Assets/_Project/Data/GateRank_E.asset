@@ -20,11 +20,4 @@ MonoBehaviour:
   hpMultiplier: 1
   attackMultiplier: 1
   xpMultiplier: 1
-  spawnSequence:
-  - {fileID: 11400000, guid: 4454a0ed4a988704485f50ba918d5eab, type: 2}
-  - {fileID: 11400000, guid: db8ae33f0cd1abb4b824c2e999814d5d, type: 2}
-  - {fileID: 11400000, guid: 0a8c96a5a0b2ff64cb599430e1d4203e, type: 2}
   boss: {fileID: 0}
-  maxSimultaneous: 1
-  spawnInterval: 1.5
-  portalHeight: 2.2

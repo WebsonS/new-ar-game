@@ -66,7 +66,8 @@ namespace MonarkX.Gameplay
                 ShowFatal("AR is not supported on this device (ARCore / ARKit required).");
                 yield break;
             }
-            if (!arMode) SetupFallback();
+            GameObject fallbackGround = null;
+            if (!arMode) fallbackGround = SetupFallback();
 
             bool bloom = enableBloom && SetupBloom(arCamera);
 
@@ -104,6 +105,7 @@ namespace MonarkX.Gameplay
             if (showDebugPov && (Application.isEditor || Debug.isDebugBuild))
                 DebugPovSwitcher.Create(hudCanvas.transform, arCamera, player, content.materials.fist);
 
+            var boundary = ArenaBoundary.Create(arCamera);
             var placement = new ARPlacement(raycastManager, planeManager, arCamera, !arMode, 0f);
 
             var director = gameObject.AddComponent<GameDirector>();
@@ -127,7 +129,10 @@ namespace MonarkX.Gameplay
                 Break = realityBreak,
                 Prompt = prompt,
                 InventoryPrompt = inventoryPrompt,
-                Stats = stats
+                Stats = stats,
+                Boundary = boundary,
+                CameraBackground = arMode ? arCamera.GetComponent<ARCameraBackground>() : null,
+                FallbackGround = fallbackGround
             });
             Debug.Log($"[MonarkX] Bootstrap complete. AR mode: {arMode}. Save: {save.FilePath}");
             yield return director.Run();
@@ -170,7 +175,7 @@ namespace MonarkX.Gameplay
                    ARSession.state != ARSessionState.None);
         }
 
-        private void SetupFallback()
+        private GameObject SetupFallback()
         {
             Debug.Log("[MonarkX] Running without AR (Editor fallback rig). WASD = step, RMB = look, LMB = touch.");
             if (arSession) arSession.enabled = false;
@@ -181,7 +186,7 @@ namespace MonarkX.Gameplay
             if (manager) manager.enabled = false;
             var tpd = arCamera.GetComponent<UnityEngine.InputSystem.XR.TrackedPoseDriver>();
             if (tpd) tpd.enabled = false;
-            EditorFallbackRig.Create(arCamera, content.materials.ground);
+            return EditorFallbackRig.Create(arCamera, content.materials.ground).Ground;
         }
 
         private static bool SetupBloom(Camera cam)

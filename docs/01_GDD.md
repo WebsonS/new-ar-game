@@ -35,39 +35,83 @@ A mobile AR action RPG in which your real room becomes the battlefield. You star
 ## 3. Scene-by-scene flow
 
 ### 3.1 Vertical slice (built in this stage)
+One polished loop instead of a wave of small monsters: **wake up → Gate → walk through → closed arena → one boss → victory → more Gates.**
+
 | # | Scene / state | What happens | Player input | Exit condition |
 |---|---|---|---|---|
-| 1 | **Intro — dream** | Black screen. Breathing audio. Faint dream text ("A tower of black glass…"). | none | about 5 s |
-| 2 | **Intro — wake (real room)** | The eyelids (two black bars) open twice with blur, then fully open. The player's own room appears through the camera. **No System yet.** | none | about 4 s |
-| 3 | **PlaneScan (quiet)** | Plain hint text, not the System: "Look down at the floor around you…" No plane visualiser, so the room looks normal. | move phone | floor plane found |
-| 4 | **Safety** | Modal: clear 2×2 m, check the surroundings, no stairs or glass, take breaks. Button "My area is clear". | tap | confirm |
-| 4a | **Reality break** | About 2.5 s of calm. Then a soft flicker (under 3 Hz), a low hum, glowing cracks spreading across the view, and a growing tremor. The current camera frame **shatters into glass shards** that fall away to black. | none | about 6 s |
-| 4b | **Faint → wake in the Gate** | The eyes roll shut. While the screen is black, a **dungeon shell** is built around the real floor: obsidian pillars and walls 3.4 m out, a low ceiling, crystal veins and fog. There is no floor mesh, so the real floor and nearby objects stay visible, dimmed by 30%. The player wakes again with a shorter blink. | none | about 4 s |
-| 5 | **System hello (first time)** | System: "…You are awake. Good." → "Player detected. You have been selected. You are inside a Gate. Survive, and you may leave." | tap to skip typing | auto |
-| 6 | **PortalOpen** | 2 m ahead a vertical crack tears open, then widens into a 2.2 m Gate (pale-cyan, E-rank). Danger warning shown. Quest: **"Survival Quest: Defeat the intruders (0/3)"** with [Accept]. | tap Accept | accept |
-| 7 | **Combat** | Monsters come out one at a time: Shardling → Glasshorn Skitter → Cinderjaw Whelp. Tutorial prompts on the first punch, block and telegraph. | tap, hold, swipe (shows Locked), step | 3 kills or HP 0 |
-| 7a | Kill #1 | "+40 XP" | | |
-| 7b | Kill #2 | **Unlock:** Inventory, Recovery Potion ×1 (button appears), Skill Points (+1) | | |
-| 8 | **LevelUp** | Kill #3 → Level 2. Time freezes and the Status window opens. Allocate **3 stat points**. | +/− and Confirm | Confirm or Later |
-| 9 | **Results** | "GATE CLEARED" with kills, XP, time and title "Gate Survivor". Buttons: Enter Again / Reset Progress. | tap | |
+| 1 | **Intro — wake (real room)** | About 8 s. Black screen, heartbeat and breathing, one dream line. Red light glows through closed eyelids, pulsing with the heartbeat. The eye opens as a soft almond shape with an eyelash fringe: a first crack of light, a heavy half-blink, wider, a second droop, then fully open. The room swims in and out of focus (double vision) and settles. **No System yet.** | none | about 8 s |
+| 2 | **PlaneScan (quiet)** | Plain hint text, not the System: "Look down at the floor around you…" | move phone | floor plane found |
+| 3 | **Safety** | 2×2 m clear area plus a clear path about 3 m ahead (you walk into a Gate). | tap | confirm |
+| 4 | **Reality break** (first run) | About 2.5 s of calm. Soft flicker (under 3 Hz), low hum, glowing cracks, tremor. The camera frame **shatters into glass shards**. | none | about 6 s |
+| 5 | **Faint** | Heavy lids fight to stay open twice, heart races then slows, black. | none | about 3 s |
+| 6 | **Wake again — the Gate** | Shorter wake-up (about 5 s) in the **same real room**. A huge Gate (2.6 m, swirling rings, inward-spiralling motes, floor glow, light) has torn open about 2.6 m ahead. | none | |
+| 7 | **The System speaks (first time)** | "…You are awake. Good." → "Player detected. You have been selected." → "A Gate has opened in front of you. Walk through it." Returning players see the Gate tear open and "Welcome back". | tap to skip typing | auto |
+| 8 | **PortalOpen** | The player **physically walks into the Gate** (laptop: WASD). Crossing the Gate's plane inside its rim → bright whiteout + rush of air. | walk | crossing |
+| 9 | **Arena** | While the screen is white, a **closed arena** is built centred on the player, facing the way they walked (entrance behind them). Opaque floor, walls all round (clear radius 2.2 m), the real room is gone. | | |
+| 10 | **Boss fight** | **Shardmaw** rises from the floor and roars. One boss, Souls-style (§3.2). First fight only: "Step aside when it winds up", "Hold to block the shard burst", "Strike when it staggers". | tap, hold, step | boss dies or HP 0 |
+| 11 | **Rewards** | +100 XP (exactly Level 2). **First boss kill unlocks** Inventory, Recovery Potion ×1, Skill Points (+1). Title "Gate Survivor". | | |
+| 12 | **LevelUp** | Time freezes, Status window, allocate 3 stat points. | +/− and Confirm | Confirm |
+| 13 | **Results** | "GATE CLEARED" (time, XP, level). CONTINUE / RESET PROGRESS. | tap | |
+| 14 | **More Gates** | **Two Gates open inside the arena** in different rank colours: green **D-Rank → Azure Shardmaw** (blue cracks, 1.6× HP / damage / poise, 180 XP) and cyan **E-Rank → Shardmaw** (rematch). Walking into one builds a fresh arena and starts that boss. Repeats forever. | walk | |
 
-Returning players skip 4a and 4b and wake straight into the dungeon.
+Failure path: HP 0 → "You have fallen" → ENTER AGAIN (full heal, same boss, same arena) or RESET PROGRESS.
+Returning players skip 4–6.
 
-Failure path: HP reaches 0 → "You have fallen" → Results (failed) → Enter Again (full heal, same Gate).
+### 3.2 Boss: Shardmaw (E-rank Gatekeeper)
+A hunched giant of black glass, about 2.6 m tall, cracks glowing in the Gate's colour. Data: `BossDefinition` (`Boss_Shardmaw`, variant `Boss_AzureShardmaw`); the Gate (`GateRankDefinition.boss`) says which boss waits behind it.
 
-### 3.2 Full game loop (after the slice)
-`Home (System hub, 2D)` → `Gate board (pick a rank you have unlocked)` → `AR: scan → safety → portal` → `Waves → elite → boss` → `Rewards and Status` → `Home`.
+| Stat | Shardmaw | Azure Shardmaw |
+|---|---|---|
+| HP | 380 | 608 |
+| Attack (base) | 22 | 35 |
+| Defense | 4 | 6 |
+| Poise | 60 (regen 12/s after 1.5 s without a hit) | 96 |
+| Stagger | 1.5 s | 1.5 s |
+| XP | 100 | 180 |
+| Move speed / turn | 0.75 m/s, 150°/s | same |
+
+**Behaviour.** It keeps the player at **1.6–2.2 m** (approaches if further, backs off if closer, otherwise circles and changes direction every 2–4 s). After 1–2 s of stalking (0.6× that in phase 2) it picks an attack usable at the current distance, by weight, **never the same attack twice in a row**. It turns to track the player during the wind-up and **stops turning 0.35 s before each hit** (plus the player's Perception bonus), so a late step to the side makes it miss. The hit lands if the player's body (`PlayerTarget.Position`) is inside the attack's zone, measured from where the boss stood when it committed, at any moment of the active window. There are **no invincibility frames**: punching in front of it during an active window gets you hit.
+
+| Attack | Clip length | Active (s) | Damage × | Zone (boss space) | Range used | Weight | Answer |
+|---|---|---|---|---|---|---|---|
+| Swipe R | 1.8 | 0.9–1.1 | 1.0 | arc r 2.3 m, −15°…+110° (its right + front) | 0–2.1 m | 3 | step to its left, or back |
+| Swipe L | 1.8 | 0.9–1.1 | 1.0 | arc r 2.3 m, −110°…+15° | 0–2.1 m | 3 | step to its right, or back |
+| Slam | 3.0 | 1.6–1.8 | 1.4 | box 2.3 m long × 1.2 m wide in front | 0.8–2.2 m | 2 | step sideways; long recovery = punish |
+| Lunge | 2.0 | 0.8–1.1 | 1.2 | line 3.0 m × 0.9 m; slides 1.6 m forward | 1.7–3.2 m | 2 | side step; it ends next to you = punish |
+| Combo3 (phase 2) | 3.4 | 0.75–0.9 (L arc), 1.3–1.45 (R arc), **2.3–2.5 delayed smash** (box 2.3 × 1.3) | 0.7 / 0.7 / 1.3 | | 0–2.1 m | 3 | dodge left/right, then wait for the smash |
+| Shard Burst (phase 2) | 2.4 | 1.2–1.5 | 1.5 | radial 2.8 m (whole fighting area) | 0–2.4 m | 2 | **cannot be stepped out of: hold block** (a block stops all of it) |
+| Roar | 2.5 | — | — | — | intro and phase change | — | — |
+
+- **Telegraph:** cracks brighten smoothly over the last 0.9 s before each hit, a faint red marker shows the zone on the floor (blue for a must-block attack), and a wind-up sound plays. No flashing.
+- **Hyper-armour:** Slam from 1.0 s, Combo3 from 1.45 s, Shard Burst from 0.4 s, and during the Roar. Punches still deal damage but cannot break poise (it stays at 1 and breaks on the next hit after).
+- **Phase 2** at 50% HP: it roars, moves and attacks 1.25× faster, stalks for less time, and adds Combo3 and Shard Burst.
+- **Damage per hit** = Attack × Damage× × Gate attack multiplier, through the §6 formula. A level-1 player (100 HP, Defense 5) takes 21 from a Swipe, so **about 5 unanswered hits kill**.
+- Standing still and tapping does not work: its preferred distance (1.6 m+) is outside punch reach (1.4 m), so the taps whiff while every attack lands.
+
+### 3.3 Player combat numbers
+| Rule | Value |
+|---|---|
+| Punch | Tap. Lands only if the boss is within **1.4 m** (flat) of your body and within **40°** of where you face. Costs **12 stamina**. Cooldown from AGI (0.7 s at AGI 5). |
+| Punch vs staggered boss | Always a crit, **×2** (or your crit multiplier if higher). |
+| Poise damage per punch | 10 + 0.4 × PhysicalPower (15.6 at STR 5, so 4 punches stagger a fresh Shardmaw). |
+| Stamina | 100 max. Regenerates **25/s** after **0.6 s** without spending it. No regen while blocking. Empty = punches do nothing ("NO STAMINA"). |
+| Block | Hold. Removes **80%** of a hit (**100%** of Shard Burst). Costs stamina = damage × 2 × (1 − Guard), where Guard is the Vitality block stat (45% at VIT 5 → a blocked Swipe costs 23). |
+| Guard break | Not enough stamina for a blocked hit: stamina goes to 0, you take 50% of the hit and cannot block for 1.2 s. |
+| Arena boundary | Past **1.3 m** from the arena centre the screen darkens progressively, the System says "Return to the arena" and the boss pauses. At **1.7 m** it is nearly black. |
+
+### 3.4 Full game loop (after the slice)
+`Home (System hub, 2D)` → `Gate board (pick a rank you have unlocked)` → `AR: scan → safety → walk through the Gate` → `Arena boss (higher ranks: a short elite fight first)` → `Rewards and Status` → `More Gates or Home`.
 Daily "System Quests" (offline, non-AR, push-ups or steps) give small XP so the game also works without a room.
 
 ## 4. Controls
 | Input | Action | Notes |
 |---|---|---|
-| Tap | Punch (later: weapon light attack) | Aims from screen centre, 2.0 m reach, 25° aim assist cone, cooldown from AGI |
-| Hold (≥0.25 s) | Block | Damage × (1 − BlockReduction) |
+| Tap | Punch (later: weapon light attack) | 1.4 m reach, 40° facing, 12 stamina, cooldown from AGI (§3.3) |
+| Hold (≥0.25 s) | Block | −80% damage (−100% vs Shard Burst), costs stamina per hit (§3.3) |
 | Swipe | Skill (direction picks one of 4 slots later) | Locked in the slice |
-| Physically step | Dodge | Telegraphed attacks lock your position when the wind-up starts. Moving more than DodgeDistance before the strike makes it miss. |
+| Physically step | Dodge / walk into Gates | The boss stops turning just before each hit; step out of its zone (§3.2) |
 | Potion button | Drink potion | 40% max HP, 3 s cooldown |
-| Editor | LMB = touch, WASD = step, RMB-drag = look, Space = block, Q = swipe, F = potion | |
+| Editor | LMB = touch, WASD = walk / step, RMB-drag = look, Space = block, Q = swipe, F = potion | |
 
 ## 5. Stats (exact effects)
 Base at Level 1: all five stats = 5. **+3 free stat points per level** (full heal on level-up).
@@ -75,10 +119,10 @@ Base at Level 1: all five stats = 5. **+3 free stat points per level** (full hea
 | Stat | Formula (implemented in `StatCoefficients` / `DerivedStats`) | Value at 5 |
 |---|---|---|
 | **Strength** | PhysicalPower = 4 + 2·STR | 14 |
-| **Agility** | AttackCooldown = max(0.25, 0.8 − 0.02·AGI) s; DodgeDistance = max(0.30, 0.55 − 0.005·AGI) m; adds 0.5% crit per point | 0.70 s / 0.525 m |
-| **Vitality** | MaxHP = 50 + 10·VIT + 5·(Level−1); Defense = VIT; BlockReduction = min(0.8, 0.4 + 0.01·VIT); out-of-combat HP regen 0.2·VIT/s (post-slice) | 100 HP / 5 / 45% |
+| **Agility** | AttackCooldown = max(0.25, 0.8 − 0.02·AGI) s; adds 0.5% crit per point. (DodgeDistance is unused since the boss rework.) | 0.70 s |
+| **Vitality** | MaxHP = 50 + 10·VIT + 5·(Level−1); Defense = VIT; Guard (BlockReduction) = min(0.8, 0.4 + 0.01·VIT) lowers the stamina a blocked hit costs; out-of-combat HP regen 0.2·VIT/s (post-slice) | 100 HP / 5 / 45% |
 | **Intelligence** | MaxMana = 20 + 8·INT; ManaRegen = 0.5 + 0.1·INT /s; SpellPower = 2·INT | 60 / 1.0/s / 10 |
-| **Perception** | CritChance = min(0.6, 0.02 + 0.005·AGI + 0.01·PER); CritMultiplier = 1.5 + 0.01·PER; TelegraphBonus = min(0.3, 0.02·PER) s added to every enemy wind-up | 9.5% / 1.55× / +0.10 s |
+| **Perception** | CritChance = min(0.6, 0.02 + 0.005·AGI + 0.01·PER); CritMultiplier = 1.5 + 0.01·PER; TelegraphBonus = min(0.3, 0.02·PER) s: the boss stops tracking you this much earlier before each hit | 9.5% / 1.55× / +0.10 s |
 
 ## 6. Damage formula
 ```
@@ -89,9 +133,9 @@ damage     = max(1, round( attackPower × skillMultiplier × variance(0.9–1.1)
 ```
 - Player punch: attackPower = PhysicalPower, skillMultiplier = 1.0. Later weapons add flat power and a multiplier.
 - Spells: attackPower = SpellPower + weapon magic, multiplier per skill.
-- Monster attack: attackPower = MonsterDef.attack × Rank.attackMultiplier. Target defense = player Defense.
+- Boss attack: attackPower = BossDef.attack × hit damage multiplier × Rank.attackMultiplier. Target defense = player Defense. Blocking is applied after the formula (§3.3).
 - Rank gap (post-slice): if Gate rank is more than 1 above the player's cleared rank, monsters get +25% damage. The danger warning says so.
-- Example: punch at STR 5 against a Shardling (def 2), no crit: 14 × 1 × 0.98 ≈ **14**. Shardling (atk 8) against player VIT 5, blocking: 8 × 0.952 × 0.55 ≈ **4**.
+- Example: punch at STR 5 against Shardmaw (def 4), no crit: 14 × 0.96 ≈ **13**; during a stagger ×2 ≈ **27**. Shardmaw Swipe (22) against VIT 5: 22 × 0.952 ≈ **21**, blocked **4**.
 
 ## 7. XP curve
 `XpToNext(L) = round(80 · L^1.5 + 20 · L)`. Configured in the `XpCurve` ScriptableObject (a = 80, exponent = 1.5, b = 20).
@@ -109,14 +153,14 @@ damage     = max(1, round( attackPower × skillMultiplier × variance(0.9–1.1)
 | 9 | 2340 | 7444 | | 19 | 7006 | 50504 |
 | 10 | 2730 | 9784 | | 20 | 7555 | 57510 |
 
-Monster XP = baseXp × Rank.xpMultiplier. E-rank mobs give 40, so the slice's 3 kills give 120 XP → Level 2 on kill #3.
+Boss XP = baseXp × Rank.xpMultiplier. Shardmaw gives 100, exactly Level 2; Azure Shardmaw gives 180.
 The level cap is 100. Ranks expect roughly: E 1–5, D 5–12, C 12–22, B 22–35, A 35–50, S 50–65, SS 65–78, SSS 78–88, SSS++ 88–96, CATACLYSM 96–100.
 
 ## 8. Progression and unlock schedule
 | Trigger | Unlock (System text keeps future content hidden) |
 |---|---|
 | Start | Fists, HUD (HP, XP, Level, Quest), title "The Nameless" |
-| Kill #2 (total) | Inventory, Recovery Potion ×1, Skill Points (+1, then +1 per level) |
+| First boss kill (or kill #2 of any kind) | Inventory, Recovery Potion ×1, Skill Points (+1, then +1 per level) |
 | Level 2 | Stat allocation (+3 per level from here on) |
 | First Gate cleared | Title "Gate Survivor". Gate board (D unlocked when Level ≥ 5) |
 | Level 4 | Weapon slot: **Rusted Knuckle-Wraps** → **Ironbound Gauntlets** (fist line). Mana bar becomes visible |
@@ -133,7 +177,7 @@ All Gates are designed for a cleared **2×2 m** area with the portal 2 m ahead. 
 
 | Rank | Portal colour (emissive) | Danger warning (System) | Layout / design focus | Mobs (crystal-shard family) | Boss | Session | Mult HP/ATK/XP |
 |---|---|---|---|---|---|---|---|
-| **E** | Pale cyan `#7FE3FF` | "Low threat. Survival probable." | 1 portal, 1 mob at a time, learn punch, block and step | Shardling (hound), Glasshorn Skitter (fast beetle), Cinderjaw Whelp (tough lizard) | **Obsidian Maw** — a giant crystal head on the floor. Bite telegraphs and you step aside. Shard rain is blocked by holding block | 3–4 min | 1 / 1 / 1 |
+| **E** | Pale cyan `#7FE3FF` | "Low threat. Survival probable." | 1 Gate, walk through, closed arena, one boss: learn step, block, punish | (none in the slice) | **Shardmaw** (§3.2) — hunched black-glass giant. Swipes and slams are stepped out of, the shard burst is blocked, staggers are punished | 3–4 min | 1 / 1 / 1 |
 | **D** | Verdant green `#3DFF8A` | "Moderate threat. Injury likely." | 2 waves, 2 mobs at once, first elite (glowing aura) | Thornback Crawler, Moss-Glass Stalker, Splinter Imp (ranged shard spit) | **Verdigris Matron** — spawns Imps. Kill the egg-crystals first | 4 min | 1.8 / 1.5 / 1.6 |
 | **C** | Cobalt blue `#2F7BFF` (ice / lightning) | "Significant threat. Do not engage alone." | 2 portals (left and right). Spatial audio cues. Flanking | Frostfang Prowler, Volt Wisp (flying), Rimeshell Brute | **Stormcrown Drake** — blue crystalline dragon head with lightning cracks. Floor lines show the strike path, so step out of them | 5 min | 3.2 / 2.3 / 2.6 |
 | **B** | Violet `#A35CFF` | "Severe threat. Survival not guaranteed." | Floor hazards (decal circles), casters behind melee | Hex Lantern (caster), Prism Knight, Gloom Moth | **The Faceted Warden** — reflects punches unless hit from the side (you walk around it) | 5–6 min | 5.5 / 3.5 / 4 |
@@ -223,6 +267,7 @@ Each class has 3 branches with 4 nodes each (1–3 ranks per node, paid with ski
 - Safety screen before every AR session. Re-shown if the app was backgrounded for more than 5 minutes.
 - Break reminder every 10 minutes. Gates are 8 minutes or less.
 - Tracking lost → game pauses automatically.
-- Stepping more than 1.5 m from the start position → "Stay inside your cleared area" warning.
+- In the arena, more than 1.3 m from its centre → the screen darkens, the System says "Return to the arena" and the boss pauses; nearly black at 1.7 m.
+- The only long walk is into the first Gate (about 2.6 m straight ahead); the safety screen asks for that path to be clear.
 - No required step longer than about 0.6 m. No backwards running. Telegraphs of at least 0.9 s, plus the Perception bonus.
 - No strobing. The flashes in the portal-tear effect stay below 3 Hz.

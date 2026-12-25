@@ -5,13 +5,16 @@ namespace MonarkX.AR
 {
     /// <summary>
     /// No-AR mode for the Editor (or unsupported devices in development builds):
-    /// grey ground at y = 0, camera at standing eye height. WASD = step (dodge), RMB-drag = look.
+    /// grey ground at y = 0, camera at standing eye height. WASD = walk / step (into Gates, out of hit zones), RMB-drag = look.
     /// </summary>
     public class EditorFallbackRig : MonoBehaviour
     {
         public float eyeHeight = 1.5f;
         public float moveSpeed = 1.6f;
         public float lookSensitivity = 0.15f;
+
+        /// <summary>The grey stand-in floor; hidden while the player is inside the arena.</summary>
+        public GameObject Ground { get; private set; }
 
         private float _yaw;
         private float _pitch = 10f;
@@ -28,6 +31,7 @@ namespace MonarkX.AR
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0.07f, 0.08f, 0.1f);
             var rig = cam.gameObject.AddComponent<EditorFallbackRig>();
+            rig.Ground = ground;
             cam.transform.position = new Vector3(0f, rig.eyeHeight, 0f);
             cam.transform.rotation = Quaternion.Euler(rig._pitch, 0f, 0f);
             return rig;

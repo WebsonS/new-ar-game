@@ -136,22 +136,32 @@ namespace MonarkX.EditorTools
             const string contentPath = DataDir + "/GameContent.asset";
             var existing = AssetDatabase.LoadAssetAtPath<GameContent>(contentPath);
             if (existing && existing.materials && existing.materials.monsterBody)
+            {
+                ArtImporter.EnsureBossData(existing); // older content assets predate bosses
+                if (!existing.art) ArtImporter.ImportInto(existing, false);
                 return existing;
+            }
 
             var c = GameContent.CreateRuntimeDefaults(true);
             var m = c.materials;
-            foreach (var mat in new[] { m.monsterBody, m.monsterGlow, m.portalRim, m.portalCore, m.fist, m.unlitBar, m.ground, m.planeFill })
+            foreach (var mat in new[] { m.monsterBody, m.monsterGlow, m.portalRim, m.portalCore, m.fist, m.unlitBar, m.ground, m.planeFill, m.portalParticle })
                 AssetDatabase.CreateAsset(mat, $"{MatDir}/{mat.name}.mat");
             AssetDatabase.CreateAsset(m, $"{DataDir}/MaterialLibrary.asset");
             AssetDatabase.CreateAsset(c.player, $"{DataDir}/PlayerConfig.asset");
             AssetDatabase.CreateAsset(c.xpCurve, $"{DataDir}/XpCurve.asset");
             AssetDatabase.CreateAsset(c.potion, $"{DataDir}/Item_RecoveryPotion.asset");
-            foreach (var monster in c.startingGate.spawnSequence)
-                AssetDatabase.CreateAsset(monster, $"{DataDir}/{monster.name}.asset");
+            AssetDatabase.CreateAsset(c.startingGate.boss, $"{DataDir}/{c.startingGate.boss.name}.asset");
             AssetDatabase.CreateAsset(c.startingGate, $"{DataDir}/GateRank_E.asset");
+            foreach (var g in c.nextGates)
+            {
+                if (g == c.startingGate) continue;
+                AssetDatabase.CreateAsset(g.boss, $"{DataDir}/{g.boss.name}.asset");
+                AssetDatabase.CreateAsset(g, $"{DataDir}/{g.name}.asset");
+            }
             if (existing) AssetDatabase.DeleteAsset(contentPath);
             AssetDatabase.CreateAsset(c, contentPath);
             AssetDatabase.SaveAssets();
+            ArtImporter.ImportInto(c, false);
             return c;
         }
 

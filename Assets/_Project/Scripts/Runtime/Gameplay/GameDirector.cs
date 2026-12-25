@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using MonarkX.AR;
 using MonarkX.Audio;
 using MonarkX.Core;
@@ -33,19 +34,31 @@ namespace MonarkX.Gameplay
         public PromptPanel Prompt;
         public PromptPanel InventoryPrompt;
         public StatAllocationPanel Stats;
+        public ArenaBoundary Boundary;
+        public ARCameraBackground CameraBackground; // null without AR
+        public GameObject FallbackGround;          // null with AR
     }
 
     /// <summary>
-    /// Owns the GameStateMachine and runs the vertical-slice flow:
-    /// Intro (real room) → PlaneScan → Safety → RealityBreak → Dungeon → PortalOpen → Combat ⇄ LevelUp → Results.
+    /// Owns the GameStateMachine and runs the slice:
+    /// Intro (real room) → PlaneScan → Safety → [first run: reality break → faint → wake with a Gate torn open]
+    /// → PortalOpen (walk through) → whiteout → closed arena → Combat (one boss) → LevelUp → Results
+    /// → PortalOpen (two new Gates) → walk through one → next boss …
     /// </summary>
     public class GameDirector : MonoBehaviour
     {
+        private const float RoomPortalDistance = 2.6f;
+        private const float RoomPortalHeight = 2.6f;
+        private const float ArenaPortalHeight = 2.0f;
+        private const float ArenaPortalDistance = 1.15f; // from the arena centre, inside the 1.3 m boundary
+        private const float BossSpawnDistance = 1.8f;
+
         private const string SafetyText =
-            "• Clear a space of at least <b>2 × 2 m</b> (about 7 × 7 ft).\n" +
+            "• Clear a space of at least <b>2 × 2 m</b> (about 7 × 7 ft), with a clear path about <b>3 m</b> straight ahead: you will walk into a Gate.\n" +
             "• Move pets, furniture corners, cables and glass out of the way.\n" +
             "• Stay away from stairs, balconies, windows and roads.\n" +
             "• You will dodge by <b>taking small steps</b>. Never run, never walk backwards blindly.\n" +
+            "• If the screen darkens, you have left the arena: step back toward its centre.\n" +
             "• Keep a firm grip on your phone; consider a wrist strap.\n" +
             "• Take a break every 10 minutes, or immediately if you feel dizzy or tired.\n" +
             "• Children should play with adult supervision.";
@@ -54,25 +67,26 @@ namespace MonarkX.Gameplay
         private float _floorY;
         private bool _introSeen;
         private int _highestRankCleared = -1;
-        private Portal _portal;
-        private DungeonShell _dungeon;
-        private WaveSpawner _spawner;
-        private bool _pendingLevelUp;
+        private readonly List<Portal> _portals = new List<Portal>();
+        private readonly List<GateRankDefinition> _portalGates = new List<GateRankDefinition>();
+        private GateRankDefinition _chosenGate;
+        private ArenaRoot _arena;
+        private BossController _boss;
         private bool _playerDied;
         private bool _resetRequested;
+        private bool _retry;
         private bool _statusOpen;
-        private int _gateKills;
-        private int _gateXp;
-        private float _gateStart;
-        private int _telegraphTutorials;
-        private bool _firstHitShown;
+        private float _fightStart;
+        private bool _tutorial;
+        private int _tutStep;
+        private bool _tutBlock, _tutStagger;
+        private int _tooFarHints;
 
         public GameStateMachine Fsm { get; } = new GameStateMachine();
 
         public void Init(GameServices services)
         {
             _s = services;
-            _spawner = gameObject.AddComponent<WaveSpawner>();
             Fsm.Changed += (from, to) =>
             {
                 Debug.Log($"[MonarkX] State {from} → {to}");
@@ -95,18 +109,20 @@ namespace MonarkX.Gameplay
 
         private void OnEnable()
         {
-            EventBus.Subscribe<MonsterKilledEvent>(OnMonsterKilled);
-            EventBus.Subscribe<MonsterTelegraphEvent>(OnTelegraph);
-            EventBus.Subscribe<MonsterHitEvent>(OnMonsterHit);
+            EventBus.Subscribe<BossTelegraphEvent>(OnTelegraph);
+            EventBus.Subscribe<BossStaggeredEvent>(OnStaggered);
+            EventBus.Subscribe<BossPhaseEvent>(OnPhase);
+            EventBus.Subscribe<PunchMissedEvent>(OnPunchMissed);
             EventBus.Subscribe<PlayerDiedEvent>(OnPlayerDied);
             EventBus.Subscribe<ProgressionChangedEvent>(OnProgressionChanged);
         }
 
         private void OnDisable()
         {
-            EventBus.Unsubscribe<MonsterKilledEvent>(OnMonsterKilled);
-            EventBus.Unsubscribe<MonsterTelegraphEvent>(OnTelegraph);
-            EventBus.Unsubscribe<MonsterHitEvent>(OnMonsterHit);
+            EventBus.Unsubscribe<BossTelegraphEvent>(OnTelegraph);
+            EventBus.Unsubscribe<BossStaggeredEvent>(OnStaggered);
+            EventBus.Unsubscribe<BossPhaseEvent>(OnPhase);
+            EventBus.Unsubscribe<PunchMissedEvent>(OnPunchMissed);
             EventBus.Unsubscribe<PlayerDiedEvent>(OnPlayerDied);
             EventBus.Unsubscribe<ProgressionChangedEvent>(OnProgressionChanged);
         }
@@ -166,34 +182,39 @@ namespace MonarkX.Gameplay
             yield return _s.Prompt.Show("BEFORE YOU PLAY", SafetyText, "MY AREA IS CLEAR");
             _s.Safety.StartSession();
 
-            // ---------- REALITY BREAK (first run only): room distorts, shatters, player faints ----------
+            var gate = _s.Content.startingGate;
             if (!returning)
             {
+                // ---------- REALITY BREAK: the room distorts, shatters, the player faints ----------
                 yield return new WaitForSecondsRealtime(2.5f); // a few quiet seconds of the normal room
                 yield return _s.Break.Anomaly();
                 yield return _s.Break.Shatter();
                 yield return _s.Intro.Faint();
                 _s.Break.Clear();
+
+                // ---------- WAKE IN THE SAME ROOM: a Gate has torn open while they were out ----------
+                OpenRoomPortal(gate, true);
+                yield return _s.Intro.Reawaken(_s.KeepPostProcessing);
+                _s.Audio.Play(Sfx.SystemChime);
+                yield return _s.System.ShowAndWait("…You are awake. Good.");
+                yield return _s.System.ShowAndWait("Player detected. You have been selected.");
+                yield return _s.System.ShowAndWait("A Gate has opened in front of you.\n<b>Walk through it.</b>", null, 2.5f);
             }
+            else
+            {
+                OpenRoomPortal(gate, false);
+                _s.System.Enqueue("WARNING. A Gate is opening in your vicinity.", 2f);
+                yield return _portals[0].Open(_s.Audio);
+                _s.Audio.Play(Sfx.SystemChime);
+                yield return _s.System.ShowAndWait($"Welcome back, {_s.Progression.Title}. The Gates have not stopped.\n<b>Walk through it.</b>", null, 2.5f);
+            }
+            yield return WalkIntoGate();
+            gate = _chosenGate;
 
-            // ---------- DUNGEON: built around the real floor while the screen is black ----------
-            if (_dungeon) Destroy(_dungeon.gameObject);
-            var c = _s.Camera.transform.position;
-            _dungeon = DungeonShell.Create(new Vector3(c.x, _floorY, c.z), _s.Content.materials.monsterBody,
-                _s.Content.materials.monsterGlow, _s.Content.startingGate.portalColor);
-            if (!returning) yield return _s.Intro.Reawaken(_s.KeepPostProcessing);
-
-            // ---------- THE SYSTEM SPEAKS FOR THE FIRST TIME ----------
-            _s.Audio.Play(Sfx.SystemChime);
-            yield return _s.System.ShowAndWait("…You are awake. Good.");
-            yield return _s.System.ShowAndWait(returning
-                ? $"Welcome back, {_s.Progression.Title}. The Gates have not stopped."
-                : "Player detected. You have been selected.\nYou are inside a Gate. Survive, and you may leave.");
-
-            // ---------- GATE LOOP ----------
+            // ---------- BOSS LOOP ----------
             while (true)
             {
-                yield return RunGate(_s.Content.startingGate);
+                yield return Fight(gate);
                 if (_resetRequested)
                 {
                     _s.Save.Delete();
@@ -203,6 +224,9 @@ namespace MonarkX.Gameplay
                     else SceneManager.LoadScene(scene.name);
                     yield break;
                 }
+                if (_retry) continue;
+                yield return OfferNextGates();
+                gate = _chosenGate;
             }
         }
 
@@ -213,87 +237,190 @@ namespace MonarkX.Gameplay
             else _s.Break.Hint(text);
         }
 
-        private IEnumerator RunGate(GateRankDefinition gate)
-        {
-            // ---------- PORTAL OPEN ----------
-            To(GameState.PortalOpen);
-            _playerDied = false;
-            _pendingLevelUp = false;
-            _gateKills = 0;
-            _gateXp = 0;
-            _s.Player.RecalculateStats(true);
+        // ---------------- portals ----------------
 
+        private void OpenRoomPortal(GateRankDefinition gate, bool instant)
+        {
+            To(GameState.PortalOpen);
             if (_s.ArMode && _s.Placement.TryGetFloorHeight(out var latestFloor)) _floorY = latestFloor;
-            var pose = _s.Placement.ComputePortalPose(_floorY, 2.6f) /* farther so it does not fill a portrait view */;
-            if (_portal) Destroy(_portal.gameObject);
-            _portal = Portal.Create(pose, gate.portalColor, _s.Content.materials, gate.portalHeight);
-            if (_s.ArMode && _s.AnchorManager) _portal.gameObject.AddComponent<ARAnchor>();
-            _s.Safety.SetPlayAreaCenter(_s.Camera.transform.position);
+            var pose = _s.Placement.ComputePortalPose(_floorY, RoomPortalDistance);
+            var portal = Portal.Create(pose, gate.portalColor, _s.Content.materials, RoomPortalHeight);
+            if (_s.ArMode && _s.AnchorManager) portal.gameObject.AddComponent<ARAnchor>();
             _s.Placement.SetPlanesVisible(false);
             _s.Placement.SetPlaneDetection(false);
+            if (instant) portal.OpenInstant();
+            _portals.Add(portal);
+            _portalGates.Add(gate);
+        }
 
-            _s.System.Enqueue("WARNING. A Gate is opening in your vicinity.", 2f);
-            yield return _portal.Open(_s.Audio);
-            yield return _s.System.ShowAndWait($"<b>{gate.displayName}</b>\n<color=#ff9a9a>{gate.dangerWarning}</color>", null, 3f);
-            int total = gate.spawnSequence != null ? gate.spawnSequence.Length : 0;
-            yield return _s.System.ShowAndWait(
-                $"[QUEST] Survival Quest\nDefeat the intruders (0/{total}).\nFailure: death.", "ACCEPT");
+        /// <summary>Waits until the player physically walks through one of the open Gates, then swaps in the arena.</summary>
+        private IEnumerator WalkIntoGate()
+        {
+            _s.Hud.SetVisible(true);
+            _s.Hud.SetCombatHints(false);
+            RefreshHud();
+            PublishQuest("QUEST: Enter the Gate", _s.ArMode ? "Walk into the Gate" : "Walk into the Gate (WASD)");
+            float nextHint = Time.unscaledTime + 15f;
+            int chosen = -1;
+            while (chosen < 0)
+            {
+                var body = PlayerTarget.Position(_s.Camera);
+                for (int i = 0; i < _portals.Count; i++)
+                    if (_portals[i] && _portals[i].CheckCrossing(body)) { chosen = i; break; }
+                if (chosen < 0 && Time.unscaledTime > nextHint)
+                {
+                    nextHint = Time.unscaledTime + 15f;
+                    _s.System.Enqueue(_s.ArMode ? "The Gate is waiting. Walk into it." : "The Gate is waiting. Walk into it with W.", 3f);
+                }
+                yield return null;
+            }
+
+            _chosenGate = _portalGates[chosen];
+            var facing = -_portals[chosen].transform.forward; // the direction they walked
+            var gate = _chosenGate;
+            _s.System.ClearQueue();
+            _s.Audio.Play(Sfx.Rush);
+            yield return _s.Break.Whiteout(() => BuildArena(facing, gate));
+        }
+
+        private void BuildArena(Vector3 facing, GateRankDefinition gate)
+        {
+            foreach (var p in _portals)
+                if (p) Destroy(p.gameObject);
+            _portals.Clear();
+            _portalGates.Clear();
+            if (_arena) Destroy(_arena.gameObject);
+
+            var c = _s.Camera.transform.position;
+            var center = new Vector3(c.x, _floorY, c.z);
+            _arena = ArenaRoot.Create(center, facing, _s.Content.art, _s.Content.materials, gate.portalColor);
+            if (_s.ArMode && _s.AnchorManager) _arena.gameObject.AddComponent<ARAnchor>();
+            SetRealRoomVisible(false);
+            _s.Boundary.SetArena(center);
+        }
+
+        private void SetRealRoomVisible(bool visible)
+        {
+            if (_s.CameraBackground) _s.CameraBackground.enabled = visible;
+            if (_s.FallbackGround) _s.FallbackGround.SetActive(visible);
+        }
+
+        private IEnumerator OfferNextGates()
+        {
+            To(GameState.PortalOpen);
+            var gates = _s.Content.NextGates;
+            float[] angles = { -38f, 38f };
+            for (int i = 0; i < gates.Length && i < angles.Length; i++)
+            {
+                var g = gates[i];
+                if (!g) continue;
+                var pos = _arena.PointAt(angles[i], ArenaPortalDistance);
+                pos.y = _floorY;
+                var toCenter = _arena.Center - pos;
+                toCenter.y = 0f;
+                var portal = Portal.Create(new Pose(pos, Quaternion.LookRotation(toCenter.normalized, Vector3.up)),
+                    g.portalColor, _s.Content.materials, ArenaPortalHeight);
+                portal.transform.SetParent(_arena.transform, true);
+                portal.SetLabel($"{g.displayName}\n<size=40>{_s.Content.BossFor(g).displayName}</size>", g.portalColor);
+                _portals.Add(portal);
+                _portalGates.Add(g);
+                StartCoroutine(portal.Open(i == 0 ? _s.Audio : null));
+            }
+            _s.System.Enqueue("WARNING. Multiple Gates detected.", 2f);
+            yield return new WaitForSeconds(2f);
+            yield return _s.System.ShowAndWait("Two Gates have opened.\nChoose one and <b>walk into it</b>.", null, 3f);
+            yield return WalkIntoGate();
+        }
+
+        // ---------------- fight ----------------
+
+        private IEnumerator Fight(GateRankDefinition gate)
+        {
+            To(GameState.Combat);
+            _playerDied = false;
+            _retry = false;
+            _s.Player.RecalculateStats(true);
+            var bossDef = _s.Content.BossFor(gate);
+            _tutorial = _s.Progression.TotalKills == 0;
 
             _s.Hud.SetVisible(true);
             _s.Hud.SetCombatHints(true);
             RefreshHud();
-            PublishQuest(total);
+            PublishQuest("QUEST: Gatekeeper", $"Defeat {bossDef.displayName}");
 
-            // ---------- COMBAT ----------
-            To(GameState.Combat);
-            _gateStart = Time.time;
+            var pos = _arena.Center + _arena.Forward * BossSpawnDistance;
+            _boss = BossController.Spawn(bossDef, gate, _s.Content.art, _s.Content.materials, _s.Player, _s.Camera,
+                _s.Audio, _arena.Center, pos, Quaternion.LookRotation(-_arena.Forward, Vector3.up));
+            _s.System.Enqueue(_tutorial
+                ? "[QUEST] Defeat the Gatekeeper.\nTap to strike when you are close. Hold to block. Step to dodge."
+                : $"<b>{gate.displayName}</b> · {bossDef.displayName}\n<color=#ff9a9a>{gate.dangerWarning}</color>", 4f);
             _s.Player.SetCombatEnabled(true);
-            _spawner.Begin(gate, _portal, _s.Content.materials, _s.Player, _s.Camera, _floorY);
-            _s.System.Enqueue("Tap to strike. Hold your finger on the screen to block.", 4f);
+            _fightStart = Time.time;
 
-            while (true)
+            while (!_playerDied && !_boss.DeathFinished)
             {
-                if (_playerDied) break;
-                if (_pendingLevelUp && !_spawner.Finished) yield return LevelUpFlow(true);
-                if (_spawner.Finished) break;
+                _boss.Paused = _s.Boundary.OutOfBounds;
                 yield return null;
             }
             _s.Player.SetCombatEnabled(false);
-
-            if (!_playerDied && _pendingLevelUp) yield return LevelUpFlow(false);
-
-            // ---------- RESULTS ----------
-            To(GameState.Results);
-            _spawner.Stop();
-            bool cleared = !_playerDied;
-            float seconds = Time.time - _gateStart;
-            if (cleared)
-            {
-                if (_highestRankCleared < (int)gate.rank)
-                {
-                    _highestRankCleared = (int)gate.rank;
-                    _s.Progression.Title = "Gate Survivor";
-                    _s.System.Enqueue("Title acquired: <b>Gate Survivor</b>.", 2.5f);
-                }
-                _s.System.Enqueue("[QUEST COMPLETE] Survival Quest. Reward: survival.", 3f);
-                yield return _portal.Close();
-            }
-            SaveNow();
-            RefreshHud();
-
-            string body = cleared
-                ? $"Intruders defeated: {_gateKills}/{_spawner.Total}\nXP gained: {_gateXp}\nTime: {seconds:0}s\n\nLevel {_s.Progression.Level}  ·  {_s.Progression.Title}\n\nRest for a moment before entering again."
-                : $"Your HP reached zero.\nIntruders defeated: {_gateKills}/{_spawner.Total}\n\nProgress is kept. Step back to your clear area and try again.";
-            yield return _s.Prompt.Show(cleared ? "GATE CLEARED" : "YOU HAVE FALLEN", body, "ENTER AGAIN", "RESET PROGRESS");
-            _resetRequested = _s.Prompt.LastResult == 1;
             _s.Hud.SetCombatHints(false);
+
+            if (_playerDied)
+            {
+                To(GameState.Results);
+                yield return new WaitForSeconds(1.2f);
+                Destroy(_boss.gameObject);
+                _boss = null;
+                SaveNow();
+                yield return _s.Prompt.Show("YOU HAVE FALLEN",
+                    $"Your HP reached zero. {bossDef.displayName} remains.\n\nProgress is kept. Move back to the centre of the arena and watch its wind-ups: step aside, block the burst, strike when it staggers.",
+                    "ENTER AGAIN", "RESET PROGRESS");
+                _resetRequested = _s.Prompt.LastResult == 1;
+                _retry = !_resetRequested;
+                yield break;
+            }
+
+            // ---------- VICTORY: rewards → level up → stats → results ----------
+            float seconds = Time.time - _fightStart;
+            int xp = _boss.XpReward;
+            Destroy(_boss.gameObject);
+            _boss = null;
+
+            var kill = _s.Progression.RegisterKill();
+            bool unlocked = _s.Progression.UnlockPotionsAndSkillPoints() || kill.UnlockedPotionsAndSkillPoints;
+            _s.Audio.Play(Sfx.SystemChime);
+            yield return _s.System.ShowAndWait($"[QUEST COMPLETE] {bossDef.displayName} defeated.\n+{xp} XP", null, 2.5f);
+            if (unlocked)
+            {
+                _s.Inventory.Add(_s.Content.potion.id, _s.Content.player.potionsGrantedOnUnlock);
+                _s.Audio.Play(Sfx.Unlock);
+                EventBus.Publish(new FeatureUnlockedEvent { Feature = "Inventory" });
+                EventBus.Publish(new FeatureUnlockedEvent { Feature = "Potions" });
+                EventBus.Publish(new FeatureUnlockedEvent { Feature = "SkillPoints" });
+                yield return _s.System.ShowAndWait("New functions unlocked:\n[Inventory]  [Recovery Potion x1]  [Skill Points]", null, 3.5f);
+                _s.System.Enqueue("Tap POTION when your HP is low. It restores 40% of your max HP.", 3.5f);
+            }
+            int levels = _s.Progression.AddXp(xp);
+            if (_highestRankCleared < (int)gate.rank)
+            {
+                _highestRankCleared = (int)gate.rank;
+                _s.Progression.Title = "Gate Survivor";
+                _s.System.Enqueue("Title acquired: <b>Gate Survivor</b>.", 2.5f);
+            }
+            RefreshHud();
+            SaveNow();
+            if (levels > 0) yield return LevelUpFlow();
+
+            To(GameState.Results);
+            yield return _s.Prompt.Show("GATE CLEARED",
+                $"{bossDef.displayName} defeated\nXP gained: {xp}\nTime: {seconds:0}s\n\nLevel {_s.Progression.Level}  ·  {_s.Progression.Title}\n\nMore Gates are opening…",
+                "CONTINUE", "RESET PROGRESS");
+            _resetRequested = _s.Prompt.LastResult == 1;
         }
 
-        private IEnumerator LevelUpFlow(bool returnToCombat)
+        private IEnumerator LevelUpFlow()
         {
-            _pendingLevelUp = false;
             To(GameState.LevelUp);
-            _s.Player.SetCombatEnabled(false);
             PauseService.Pause("levelup");
             _s.Audio.Play(Sfx.LevelUp);
             EventBus.Publish(new CenterFlashEvent("LEVEL UP!", new Color(0.5f, 0.9f, 1f)));
@@ -306,11 +433,6 @@ namespace MonarkX.Gameplay
             RefreshHud();
             SaveNow();
             PauseService.Resume("levelup");
-            if (returnToCombat)
-            {
-                To(GameState.Combat);
-                _s.Player.SetCombatEnabled(true);
-            }
         }
 
         private IEnumerator OpenStatus()
@@ -347,63 +469,53 @@ namespace MonarkX.Gameplay
             _statusOpen = false;
         }
 
-        private void OnMonsterKilled(MonsterKilledEvent e)
-        {
-            _gateKills++;
-            var kill = _s.Progression.RegisterKill();
-            _s.System.Enqueue($"{e.DisplayName} eliminated. +{e.Xp} XP", 1.8f);
+        // ---------------- tutorial hints (first fight only) ----------------
 
-            if (kill.UnlockedPotionsAndSkillPoints)
+        private void OnTelegraph(BossTelegraphEvent e)
+        {
+            if (!_tutorial) return;
+            if (e.MustBlock)
             {
-                _s.Inventory.Add(_s.Content.potion.id, _s.Content.player.potionsGrantedOnUnlock);
-                _s.Audio.Play(Sfx.Unlock);
-                EventBus.Publish(new FeatureUnlockedEvent { Feature = "Inventory" });
-                EventBus.Publish(new FeatureUnlockedEvent { Feature = "Potions" });
-                EventBus.Publish(new FeatureUnlockedEvent { Feature = "SkillPoints" });
-                _s.System.Enqueue("New functions unlocked:\n[Inventory]  [Recovery Potion x1]  [Skill Points]", 4f);
-                _s.System.Enqueue("Tap POTION when your HP is low. It restores 40% of your max HP.", 3.5f);
+                if (_tutBlock) return;
+                _tutBlock = true;
+                EventBus.Publish(new CenterFlashEvent("HOLD TO BLOCK!", new Color(0.5f, 0.85f, 1f)));
+                _s.System.Enqueue("Hold to block the shard burst.", 3f);
             }
-
-            int levels = _s.Progression.AddXp(e.Xp);
-            _gateXp += e.Xp;
-            if (levels > 0) _pendingLevelUp = true;
-
-            PublishQuest(_spawner.Total);
-            RefreshHud();
-            SaveNow();
-        }
-
-        private void OnTelegraph(MonsterTelegraphEvent e)
-        {
-            _s.Audio.Play(Sfx.Telegraph);
-            if (_telegraphTutorials < 2)
+            else if (_tutStep < 2)
             {
                 EventBus.Publish(new CenterFlashEvent("STEP ASIDE!", new Color(1f, 0.5f, 0.3f)));
-                if (_telegraphTutorials == 0)
-                    _s.System.Enqueue("It is charging. Take one step to the side before it strikes. Or hold to block.", 3.5f);
-                _telegraphTutorials++;
+                if (_tutStep == 0) _s.System.Enqueue("Step aside when it winds up.", 3f);
+                _tutStep++;
             }
         }
 
-        private void OnMonsterHit(MonsterHitEvent e)
+        private void OnStaggered(BossStaggeredEvent e)
         {
-            if (_firstHitShown) return;
-            _firstHitShown = true;
-            _s.System.Enqueue("Good. Critical hits during its charge will stagger it.", 3f);
+            if (!_tutorial || _tutStagger) return;
+            _tutStagger = true;
+            _s.System.Enqueue("Strike when it staggers.", 3f);
+        }
+
+        private void OnPhase(BossPhaseEvent e)
+        {
+            EventBus.Publish(new CenterFlashEvent("ENRAGED", new Color(1f, 0.35f, 0.25f)));
+            _s.System.Enqueue("Warning: the Gatekeeper is enraged. It is faster, and it has new attacks.", 3f);
+        }
+
+        private void OnPunchMissed(PunchMissedEvent e)
+        {
+            if (!e.TooFar || _tooFarHints >= 2) return;
+            _tooFarHints++;
+            EventBus.Publish(new CenterFlashEvent("TOO FAR", new Color(0.8f, 0.8f, 0.8f)));
+            if (_tooFarHints == 1) _s.System.Enqueue("Too far. Its reach is longer than yours: step in to strike, then step back out.", 3.5f);
         }
 
         private void OnPlayerDied(PlayerDiedEvent e) => _playerDied = true;
 
         private void OnProgressionChanged(ProgressionChangedEvent e) => RefreshHud();
 
-        private void PublishQuest(int total)
-        {
-            EventBus.Publish(new QuestUpdatedEvent
-            {
-                Title = "QUEST: Survival Quest",
-                Objective = $"Defeat the intruders ({Mathf.Min(_gateKills, total)}/{total})"
-            });
-        }
+        private static void PublishQuest(string title, string objective) =>
+            EventBus.Publish(new QuestUpdatedEvent { Title = title, Objective = objective });
 
         private void RefreshHud()
         {

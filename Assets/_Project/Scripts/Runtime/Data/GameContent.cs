@@ -9,8 +9,12 @@ namespace MonarkX.Data
         public PlayerConfig player;
         public XpCurve xpCurve;
         public GateRankDefinition startingGate;
+        [Tooltip("Gates that open after a boss falls (two portals, one per entry).")]
+        public GateRankDefinition[] nextGates;
         public ItemDefinition potion;
         public MaterialLibrary materials;
+        [Tooltip("Imported models. Filled by MonarkX → Import Boss and Arena Art. Empty = procedural placeholders.")]
+        public ArtLibrary art;
 
         [Header("Optional audio (silent / procedural if empty)")]
         public AudioClip breathing;
@@ -22,9 +26,21 @@ namespace MonarkX.Data
         public AudioClip levelUp;
         public AudioClip systemChime;
 
+        [System.NonSerialized] private GameContent _defaults;
+
+        private GameContent Defaults => _defaults ? _defaults : (_defaults = CreateRuntimeDefaults(false));
+
+        /// <summary>The gate's boss, or the default Shardmaw when the asset has none (older data assets).</summary>
+        public BossDefinition BossFor(GateRankDefinition gate) =>
+            gate && gate.boss ? gate.boss : Defaults.startingGate.boss;
+
+        /// <summary>Gates offered after a victory. Falls back to [D-rank Azure Shardmaw, the starting gate].</summary>
+        public GateRankDefinition[] NextGates =>
+            nextGates != null && nextGates.Length > 0 ? nextGates : new[] { Defaults.nextGates[0], startingGate };
+
         public void EnsureComplete()
         {
-            var d = CreateRuntimeDefaults(false);
+            var d = Defaults;
             if (!player) player = d.player;
             if (!xpCurve) xpCurve = d.xpCurve;
             if (!startingGate) startingGate = d.startingGate;
@@ -45,12 +61,9 @@ namespace MonarkX.Data
             c.potion = CreateInstance<ItemDefinition>();
             c.potion.name = "Item_RecoveryPotion";
 
-            var shardling = Monster("shardling", "Shardling", MonsterShape.Hound, 40, 8, 2, 0.6f, 1.2f, 40,
-                "A crystal hound no bigger than a dog. Its cracks glow when it is about to bite.");
-            var skitter = Monster("glasshorn_skitter", "Glasshorn Skitter", MonsterShape.Beetle, 32, 6, 1, 0.9f, 1.0f, 40,
-                "A fast beetle of obsidian glass with a single horn.");
-            var whelp = Monster("cinderjaw_whelp", "Cinderjaw Whelp", MonsterShape.Lizard, 55, 10, 4, 0.5f, 1.4f, 40,
-                "A squat crystal lizard with a heavy jaw. Slow, but it hits hard.");
+            var shardmaw = BossDefinition.CreateShardmaw();
+            var azure = shardmaw.CreateVariant("shardmaw_azure", "Azure Shardmaw", 1.6f,
+                new Color(0.2f, 0.45f, 1f) * 4f, 180);
 
             var gate = CreateInstance<GateRankDefinition>();
             gate.name = "GateRank_E";
@@ -59,33 +72,23 @@ namespace MonarkX.Data
             gate.portalColor = new Color(0.5f, 0.89f, 1f) * 2.5f;
             gate.dangerWarning = "Threat level: LOW. Survival probable.";
             gate.recommendedLevel = 1;
-            gate.spawnSequence = new[] { shardling, skitter, whelp };
-            gate.maxSimultaneous = 1;
-            gate.spawnInterval = 1.5f;
+            gate.boss = shardmaw;
             c.startingGate = gate;
+
+            var gateD = CreateInstance<GateRankDefinition>();
+            gateD.name = "GateRank_D";
+            gateD.rank = GateRank.D;
+            gateD.displayName = "D-Rank Gate";
+            gateD.portalColor = new Color(0.24f, 1f, 0.54f) * 2.5f;
+            gateD.dangerWarning = "Threat level: MODERATE. Injury likely.";
+            gateD.recommendedLevel = 2;
+            gateD.boss = azure; // the variant already carries the 1.6x stats, so the gate multipliers stay at 1
+            c.nextGates = new[] { gateD, gate };
 
             c.materials = CreateInstance<MaterialLibrary>();
             c.materials.name = "MaterialLibrary";
             if (fillMaterials) c.materials.FillMissing();
             return c;
-        }
-
-        private static MonsterDefinition Monster(string id, string name, MonsterShape shape, int hp, int atk, int def,
-            float speed, float windup, int xp, string desc)
-        {
-            var m = CreateInstance<MonsterDefinition>();
-            m.name = "Monster_" + name.Replace(" ", "");
-            m.id = id;
-            m.displayName = name;
-            m.shape = shape;
-            m.maxHp = hp;
-            m.attack = atk;
-            m.defense = def;
-            m.moveSpeed = speed;
-            m.windupSeconds = windup;
-            m.xpReward = xp;
-            m.description = desc;
-            return m;
         }
     }
 }

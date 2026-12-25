@@ -137,6 +137,34 @@ namespace MonarkX.UI
             }
         }
 
+        /// <summary>
+        /// Portal crossing whiteout: a single slow fade to bright white and back (one flash, no strobing).
+        /// The callback runs at full white, which hides swapping the real room for the arena.
+        /// </summary>
+        public IEnumerator Whiteout(System.Action atPeak)
+        {
+            _flash.transform.SetAsLastSibling();
+            yield return FadeFlash(new Color(0.85f, 0.95f, 1f), 0f, 1f, 0.45f);
+            atPeak?.Invoke();
+            yield return new WaitForSecondsRealtime(0.35f);
+            yield return FadeFlash(new Color(0.85f, 0.95f, 1f), 1f, 0f, 1.1f);
+            _flash.color = Color.clear;
+        }
+
+        private IEnumerator FadeFlash(Color c, float from, float to, float seconds)
+        {
+            float t = 0f;
+            while (t < seconds)
+            {
+                t += Time.unscaledDeltaTime;
+                c.a = Mathf.Lerp(from, to, Mathf.SmoothStep(0f, 1f, t / seconds));
+                _flash.color = c;
+                yield return null;
+            }
+            c.a = to;
+            _flash.color = c;
+        }
+
         /// <summary>Removes everything (call once the faint has covered the screen).</summary>
         public void Clear()
         {

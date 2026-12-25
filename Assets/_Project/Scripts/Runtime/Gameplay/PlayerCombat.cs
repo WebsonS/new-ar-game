@@ -9,8 +9,10 @@ using UnityEngine.InputSystem;
 namespace MonarkX.Gameplay
 {
     /// <summary>
-    /// First-person player: HP/mana, punch (tap), block (hold), skill (swipe – locked in the slice),
-    /// potion, and placeholder fists parented to the AR camera.
+    /// First-person player: HP/mana/stamina, punch (tap, only lands up close and roughly facing the boss),
+    /// block (hold, costs stamina per hit; empty stamina = guard break), skill (swipe – locked in the slice),
+    /// potion, and placeholder fists parented to the AR camera. No invincibility frames: if you are in a hit zone
+    /// during its active frames you are hit, punching or not.
     /// </summary>
     public class PlayerCombat : MonoBehaviour
     {
@@ -33,13 +35,17 @@ namespace MonarkX.Gameplay
         private float _nextPotion;
         private float _mana;
         private Coroutine _jab;
+        private StaminaMeter _stamina;
+        private float _guardBrokenUntil;
+        private int _lastStaminaShown = -1;
+        private float _nextStaminaFlash;
 
         public int Hp { get; private set; }
         public int MaxHp => _derived.MaxHp;
         public int Mana => Mathf.FloorToInt(_mana);
         public bool IsDead => Hp <= 0;
         public bool IsBlocking => _blocking;
-        public float DodgeDistance => _derived.DodgeDistance;
+        public float Stamina => _stamina.Current;
         public float TelegraphBonus => _derived.TelegraphBonus;
         public DerivedStats Derived => _derived;
 
@@ -56,6 +62,7 @@ namespace MonarkX.Gameplay
             _input.holdSeconds = cfg.holdToBlockSeconds;
             _input.Tapped += _ => { if (_combatEnabled) TryPunch(); };
             _input.HoldStarted += () => { if (_combatEnabled) SetBlocking(true); };
+            _stamina = new StaminaMeter(cfg.maxStamina, cfg.staminaRegenPerSecond, cfg.staminaRegenDelay);
             _input.HoldEnded += () => SetBlocking(false);
             _input.Swiped += d => { if (_combatEnabled) OnSwipe(d); };
 
@@ -104,7 +111,11 @@ namespace MonarkX.Gameplay
             float hpPct = MaxHp > 0 ? Hp / (float)MaxHp : 1f;
             _derived = _progression.Derived(_cfg.coefficients);
             Hp = fullHeal ? _derived.MaxHp : Mathf.Clamp(Mathf.RoundToInt(hpPct * _derived.MaxHp), 1, _derived.MaxHp);
-            if (fullHeal) _mana = _derived.MaxMana;
+            if (fullHeal)
+            {
+                _mana = _derived.MaxMana;
+                _stamina?.Refill();
+            }
             _mana = Mathf.Min(_mana, _derived.MaxMana);
             PublishVitals();
         }
@@ -119,6 +130,9 @@ namespace MonarkX.Gameplay
 
         private void Update()
         {
+            if (!_blocking) _stamina.Tick(Time.deltaTime); // no regen while the guard is up
+            int st = Mathf.FloorToInt(_stamina.Current);
+            if (st != _lastStaminaShown) PublishVitals();
             if (_derived.MaxMana > 0 && _mana < _derived.MaxMana)
             {
                 int before = Mana;
@@ -148,67 +162,56 @@ namespace MonarkX.Gameplay
         public void TryPunch()
         {
             if (IsDead || _blocking || Time.time < _nextPunch) return;
+            if (!_stamina.TrySpend(_cfg.punchStaminaCost))
+            {
+                if (Time.time >= _nextStaminaFlash)
+                {
+                    _nextStaminaFlash = Time.time + 1f;
+                    EventBus.Publish(new CenterFlashEvent("NO STAMINA", new Color(0.9f, 0.8f, 0.3f)));
+                }
+                return;
+            }
             _nextPunch = Time.time + _derived.AttackCooldown;
+            PublishVitals();
             var fist = _leftNext ? _fistL : _fistR;
             _leftNext = !_leftNext;
             if (_jab != null) StopCoroutine(_jab);
             _jab = StartCoroutine(Jab(fist, fist == _fistL ? _fistLRest : _fistRRest));
 
-            var target = FindTarget();
-            if (target == null)
+            var boss = BossController.Current;
+            if (boss == null || !boss.IsAlive)
             {
                 if (_audio) _audio.Play(Sfx.PunchWhiff);
                 return;
             }
+            // Judge reach and aim on the floor plane: the boss's body is far below screen centre when you are close.
+            var to = boss.transform.position - PlayerTarget.Position(_cam);
+            to.y = 0f;
+            var fwd = Vector3.ProjectOnPlane(_cam.transform.forward, Vector3.up);
+            bool facing = fwd.sqrMagnitude > 0.0001f && Vector3.Angle(fwd, to) <= _cfg.punchFacingAngle;
+            if (to.magnitude > _cfg.punchReach || !facing)
+            {
+                if (_audio) _audio.Play(Sfx.PunchWhiff);
+                EventBus.Publish(new PunchMissedEvent { TooFar = facing });
+                return;
+            }
 
-            bool crit = CombatMath.RollCrit(_rng.NextDouble(), _derived.CritChance);
+            bool staggered = boss.IsStaggered;
+            bool crit = staggered || CombatMath.RollCrit(_rng.NextDouble(), _derived.CritChance);
             var input = new DamageInput
             {
                 AttackPower = _derived.PhysicalPower,
                 SkillMultiplier = 1f,
-                TargetDefense = target.Defense,
+                TargetDefense = boss.Defense,
                 IsCrit = crit,
-                CritMultiplier = _derived.CritMultiplier,
+                CritMultiplier = staggered ? Mathf.Max(2f, _derived.CritMultiplier) : _derived.CritMultiplier,
                 Variance = CombatMath.VarianceFromRoll(_rng.NextDouble())
             };
             int dmg = CombatMath.ComputeDamage(input);
-            target.TakeHit(dmg, crit);
+            boss.TakeHit(dmg, crit, PoiseMeter.PunchPoiseDamage(_derived.PhysicalPower));
             if (_audio) _audio.Play(Sfx.PunchHit, crit ? 1f : 0.8f);
             EventBus.Publish(new CenterFlashEvent(crit ? $"CRITICAL  {dmg}" : dmg.ToString(),
                 crit ? new Color(1f, 0.85f, 0.3f) : Color.white));
-        }
-
-        /// <summary>Sphere-cast from screen centre, then aim-assist cone among living monsters.</summary>
-        private MonsterController FindTarget()
-        {
-            var camT = _cam.transform;
-            var origin = PlayerTarget.Position(_cam);
-            var ray = new Ray(origin, camT.forward);
-            if (Physics.SphereCast(ray, _cfg.punchRadius, out var hit, _cfg.punchRange, ~0, QueryTriggerInteraction.Collide))
-            {
-                var m = hit.collider.GetComponentInParent<MonsterController>();
-                if (m != null && m.IsAlive) return m;
-            }
-
-            MonsterController best = null;
-            float bestAngle = _cfg.aimAssistAngle;
-            foreach (var m in MonsterController.Active)
-            {
-                if (m == null || !m.IsAlive) continue;
-                var to = m.AimPoint - origin;
-                // Judge aim on the floor plane only. A small monster right in front of you sits 40°+ below
-                // the screen centre when you hold the phone level, which a 3D cone would reject.
-                var flatTo = Vector3.ProjectOnPlane(to, Vector3.up);
-                var flatFwd = Vector3.ProjectOnPlane(camT.forward, Vector3.up);
-                if (flatTo.magnitude > _cfg.punchRange || flatFwd.sqrMagnitude < 0.0001f) continue;
-                float angle = Vector3.Angle(flatFwd, flatTo);
-                if (angle <= bestAngle)
-                {
-                    bestAngle = angle;
-                    best = m;
-                }
-            }
-            return best;
         }
 
         private IEnumerator Jab(Transform fist, Vector3 rest)
@@ -224,6 +227,7 @@ namespace MonarkX.Gameplay
 
         private void SetBlocking(bool blocking)
         {
+            if (blocking && (Time.time < _guardBrokenUntil || !_stamina.CanAct)) blocking = false;
             if (_blocking == blocking) return;
             _blocking = blocking && !IsDead;
             EventBus.Publish(new PlayerBlockChangedEvent { Blocking = _blocking });
@@ -239,26 +243,46 @@ namespace MonarkX.Gameplay
             EventBus.Publish(new CenterFlashEvent("LOCKED", new Color(0.6f, 0.7f, 0.8f)));
         }
 
-        public void ReceiveAttack(int attackPower)
+        /// <summary>
+        /// A boss hit landed on the player's body. A held block removes blockDamageReduction of it (all of it for
+        /// fully blockable attacks) and costs stamina; with too little stamina the guard breaks.
+        /// </summary>
+        public void ReceiveBossHit(float attackPower, bool fullyBlockable)
         {
             if (IsDead) return;
-            var input = new DamageInput
+            int raw = CombatMath.ComputeDamage(new DamageInput
             {
                 AttackPower = attackPower,
                 SkillMultiplier = 1f,
                 TargetDefense = _derived.Defense,
-                Blocked = _blocking,
-                BlockReduction = _derived.BlockReduction,
                 Variance = CombatMath.VarianceFromRoll(_rng.NextDouble())
-            };
-            int dmg = CombatMath.ComputeDamage(input);
+            });
+            int dmg = raw;
+            bool blocked = false, guardBroke = false;
+            if (_blocking)
+            {
+                float cost = StaminaMeter.BlockCost(raw, _derived.BlockReduction, _cfg.blockStaminaPerDamage);
+                if (_stamina.AbsorbBlock(cost))
+                {
+                    blocked = true;
+                    dmg = fullyBlockable ? 0 : Mathf.RoundToInt(raw * (1f - _cfg.blockDamageReduction));
+                }
+                else
+                {
+                    guardBroke = true;
+                    dmg = Mathf.RoundToInt(raw * _cfg.guardBreakDamageFactor);
+                    SetBlocking(false);
+                    _guardBrokenUntil = Time.time + _cfg.guardBreakSeconds;
+                }
+            }
             Hp = Mathf.Max(0, Hp - dmg);
-            if (_audio) _audio.Play(_blocking ? Sfx.Block : Sfx.PlayerHurt);
-            EventBus.Publish(new PlayerDamagedEvent { Amount = dmg, Blocked = _blocking });
-            EventBus.Publish(new CenterFlashEvent(_blocking ? $"BLOCKED  -{dmg}" : $"-{dmg} HP",
-                _blocking ? new Color(0.5f, 0.85f, 1f) : new Color(1f, 0.3f, 0.3f)));
+            if (_audio) _audio.Play(guardBroke ? Sfx.GuardBreak : blocked ? Sfx.Block : Sfx.PlayerHurt);
+            EventBus.Publish(new PlayerDamagedEvent { Amount = dmg, Blocked = blocked });
+            string text = guardBroke ? $"GUARD BROKEN  -{dmg}" : blocked ? (dmg > 0 ? $"BLOCKED  -{dmg}" : "BLOCKED") : $"-{dmg} HP";
+            EventBus.Publish(new CenterFlashEvent(text,
+                blocked ? new Color(0.5f, 0.85f, 1f) : guardBroke ? new Color(1f, 0.6f, 0.2f) : new Color(1f, 0.3f, 0.3f)));
 #if UNITY_ANDROID || UNITY_IOS
-            if (!_blocking) Handheld.Vibrate();
+            if (!blocked) Handheld.Vibrate();
 #endif
             PublishVitals();
             if (Hp <= 0)
@@ -298,9 +322,14 @@ namespace MonarkX.Gameplay
             return true;
         }
 
-        public void PublishVitals() => EventBus.Publish(new PlayerVitalsChangedEvent
+        public void PublishVitals()
         {
-            Hp = Hp, MaxHp = _derived.MaxHp, Mana = Mana, MaxMana = _derived.MaxMana
-        });
+            _lastStaminaShown = _stamina != null ? Mathf.FloorToInt(_stamina.Current) : 0;
+            EventBus.Publish(new PlayerVitalsChangedEvent
+            {
+                Hp = Hp, MaxHp = _derived.MaxHp, Mana = Mana, MaxMana = _derived.MaxMana,
+                Stamina = _lastStaminaShown, MaxStamina = _stamina != null ? Mathf.RoundToInt(_stamina.Max) : 0
+            });
+        }
     }
 }

@@ -54,7 +54,14 @@ MonoBehaviour:
   killsToUnlockPotions: 2
   skillPointsGrantedOnUnlock: 1
   potionsGrantedOnUnlock: 1
-  punchRange: 2
-  punchRadius: 0.2
-  aimAssistAngle: 25
+  punchReach: 1.4
+  punchFacingAngle: 40
+  maxStamina: 100
+  punchStaminaCost: 12
+  staminaRegenPerSecond: 25
+  staminaRegenDelay: 0.6
+  blockDamageReduction: 0.8
+  blockStaminaPerDamage: 2
+  guardBreakDamageFactor: 0.5
+  guardBreakSeconds: 1.2
   holdToBlockSeconds: 0.25

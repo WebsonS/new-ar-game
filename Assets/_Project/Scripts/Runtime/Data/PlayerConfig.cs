@@ -19,9 +19,25 @@ namespace MonarkX.Data
         public int potionsGrantedOnUnlock = 1;
 
         [Header("Punch")]
-        public float punchRange = 2.0f;
-        public float punchRadius = 0.2f;
-        public float aimAssistAngle = 25f;
+        [Tooltip("A punch only lands when the boss is within this flat distance of your body (m).")]
+        public float punchReach = 1.4f;
+        [Tooltip("…and roughly in front of you (degrees from where the phone points).")]
+        public float punchFacingAngle = 40f;
+
+        [Header("Stamina")]
+        public float maxStamina = 100f;
+        public float punchStaminaCost = 12f;
+        public float staminaRegenPerSecond = 25f;
+        public float staminaRegenDelay = 0.6f;
+
+        [Header("Block")]
+        [Tooltip("Damage removed by a held block (a fully blockable attack such as Shard Burst is removed entirely).")]
+        public float blockDamageReduction = 0.8f;
+        [Tooltip("Stamina per point of incoming damage, scaled by (1 - Vitality block stat).")]
+        public float blockStaminaPerDamage = 2f;
+        [Tooltip("Share of the damage still taken when the guard breaks (stamina ran out).")]
+        public float guardBreakDamageFactor = 0.5f;
+        public float guardBreakSeconds = 1.2f;
 
         [Header("Input")]
         public float holdToBlockSeconds = 0.25f;

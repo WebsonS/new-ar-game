@@ -27,7 +27,7 @@ namespace MonarkX.Core
             { GameState.PortalOpen, new[] { GameState.Combat } },
             { GameState.Combat, new[] { GameState.LevelUp, GameState.Results } },
             { GameState.LevelUp, new[] { GameState.Combat, GameState.Results } },
-            { GameState.Results, new[] { GameState.PortalOpen, GameState.Intro } },
+            { GameState.Results, new[] { GameState.PortalOpen, GameState.Combat, GameState.Intro } }, // Combat = retry the same boss
         };
 
         public GameState Current { get; private set; } = GameState.None;

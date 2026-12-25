@@ -115,8 +115,8 @@ namespace MonarkX.Logic
             switch (type)
             {
                 case StatType.Strength: return $"Punch power {PhysicalPower}";
-                case StatType.Agility: return $"Cooldown {AttackCooldown:0.00}s · Dodge {DodgeDistance:0.00}m";
-                case StatType.Vitality: return $"HP {MaxHp} · Def {Defense} · Block {BlockReduction:P0}";
+                case StatType.Agility: return $"Punch cooldown {AttackCooldown:0.00}s · Crit {CritChance:P1}";
+                case StatType.Vitality: return $"HP {MaxHp} · Def {Defense} · Guard {BlockReduction:P0}";
                 case StatType.Intelligence: return $"Mana {MaxMana} · Regen {ManaRegenPerSecond:0.0}/s";
                 case StatType.Perception: return $"Crit {CritChance:P1} x{CritMultiplier:0.00} · Warn +{TelegraphBonus:0.00}s";
                 default: return string.Empty;
