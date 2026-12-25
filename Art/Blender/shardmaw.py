@@ -78,7 +78,14 @@ def emissive(name, col, s):
     b.inputs["Emission Strength"].default_value = s
     return m
 
-MAT = obsidian("M_Shardmaw_Obsidian"); EYE = emissive("M_Shardmaw_Eye", (1, 0.3, 0.06), 120)
+MAT = obsidian("M_Shardmaw_Obsidian")
+HORN = obsidian("M_Shardmaw_HornStone")
+_hb = HORN.node_tree.nodes["Principled BSDF"]
+_hb.inputs["Coat Weight"].default_value = 0.0; _hb.inputs["Anisotropic"].default_value = 0.0
+for _n in HORN.node_tree.nodes:
+    if _n.bl_idname == "ShaderNodeMapRange" and abs(_n.inputs[3].default_value - 0.22) < 1e-3:
+        _n.inputs[3].default_value = 0.55; _n.inputs[4].default_value = 0.85
+EYE = emissive("M_Shardmaw_Eye", (1, 0.3, 0.06), 120)
 
 # ---------- geometry helpers ----------
 def faceted(name, loc, scale, rot=(0, 0, 0), sub=2, disp=0.18, seed=0):
@@ -147,6 +154,24 @@ for s in (-1, 1):
     parts.append(tube(f"Arm{s}", arm, [0.36, 0.33, 0.27, 0.24, 0.22, 0.2, 0.18]))
     for c in range(3):
         parts.append(spike((s * (1.05 + c * 0.1), -1.25, 0.15), (s * (c - 1) * 0.3, -1, -0.15), 0.45, 0.06))
+    # layered jagged rock plates armouring the arm (overlapping chunks + flat shards)
+    for k, q in enumerate(arm[:-1]):
+        q = Vector(q)
+        for j in range(4):
+            # sit on the front/outer surface of the arm so the plates read from the camera
+            off = Vector((s * random.uniform(0.05, 0.32), random.uniform(-0.4, -0.18), random.uniform(-0.12, 0.25)))
+            sz = random.uniform(0.2, 0.34) * (1.0 - k * 0.07)
+            ch = faceted(f"ArmPlate{s}{k}{j}", q + off, (sz, sz * 0.8, sz * 0.6),
+                         rot=(random.uniform(0, 3), random.uniform(0, 3), random.uniform(0, 3)), sub=1, disp=0.06)
+            parts.append(ch)
+        parts.append(spike(q, (s * random.uniform(0.6, 1), random.uniform(-0.2, 0.5), random.uniform(0.2, 0.8)),
+                           random.uniform(0.3, 0.55), random.uniform(0.08, 0.12)))
+    # extra stacked shoulder slabs
+    for k in range(5):
+        p = Vector((s * random.uniform(0.7, 1.3), random.uniform(0.1, 0.5), random.uniform(1.45, 2.05)))
+        sz = random.uniform(0.22, 0.34)
+        parts.append(faceted(f"ShoulderSlab{s}{k}", p, (sz, sz, sz * 0.55),
+                             rot=(random.uniform(-0.5, 0.5), random.uniform(-0.6, 0.6), random.uniform(0, 3)), sub=1, disp=0.07))
     # forearm blades
     for c in range(4):
         q = Vector(arm[2 + c])
@@ -198,7 +223,12 @@ _eyes = []
 # swept horns: long curved tubes from the brow, back and outward
 for s in (-1, 1):
     h = arc((s * 0.32, -0.75, 2.45), (s * 1.25, 1.0, 3.3), (s * 0.15, -0.2, 0.55), 9)
-    parts.append(tube(f"Horn{s}", h, [0.17 - 0.019 * k for k in range(9)], sides=6))
+    horn = tube(f"Horn{s}", h, [0.27 - 0.03 * k for k in range(9)], sides=7)
+    horn.data.materials[0] = HORN; parts.append(horn)
+    # ridged growth rings along the horn
+    for k in range(1, 7):
+        rr = faceted(f"HornRing{s}{k}", h[k], (0.3 - 0.03 * k,) * 3, sub=1, disp=0.05)
+        rr.scale.z *= 0.45; rr.data.materials[0] = HORN; parts.append(rr)
     h2 = arc((s * 0.42, -0.55, 2.2), (s * 1.4, 0.6, 2.35), (s * 0.1, 0, 0.35), 7)
     parts.append(tube(f"HornB{s}", h2, [0.11 - 0.015 * k for k in range(7)], sides=5))
 # narrow slanted eyes on the upper flanks of the snout
