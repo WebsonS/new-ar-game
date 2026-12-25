@@ -1,0 +1,92 @@
+{
+ "id": "vesk",
+ "name": "Vesk, the Shardling Hound",
+ "level": 2,
+ "height_m": 0.9,
+ "note": "All numbers under stats, speeds and attacks.damage are untested starting points, not balanced values.",
+ "personality": "Patient and loyal. It stares, circles, and never barks.",
+ "backstory": "A Bureau tracking dog left behind when its handler died in the first Gate. It still wears the collar and still guards the spot.",
+ "weapon": "Mask-fangs and shard-claws",
+ "routine": "Walks the same circle around an old pack, then lies down beside it.",
+ "fight": "Circles, delayed lunge (it waits longer than expected), bite into a shoulder check, tail-shard flick.",
+ "stats": {
+  "untested": true,
+  "maxHealth": 170,
+  "posture": 55,
+  "defense": 6,
+  "attributes": {
+   "strength": 7,
+   "agility": 11,
+   "vitality": 6,
+   "intelligence": 2,
+   "perception": 12
+  },
+  "aggroRadius": 9,
+  "leashRadius": 22,
+  "xp": 45
+ },
+ "speeds": {
+  "untested": true,
+  "wander": 0.62,
+  "chase": 5.6,
+  "turnDegPerSec": 260
+ },
+ "attacks": [
+  {
+   "clip": "Attack_Lunge",
+   "damage": 26,
+   "postureDamage": 22,
+   "cooldown": 4.5,
+   "untested": true
+  },
+  {
+   "clip": "Attack_Bite",
+   "damage": [
+    14,
+    18
+   ],
+   "postureDamage": [
+    8,
+    20
+   ],
+   "cooldown": 2.6,
+   "untested": true
+  },
+  {
+   "clip": "Attack_TailFlick",
+   "damage": 16,
+   "postureDamage": 10,
+   "cooldown": 3.2,
+   "use": "player behind",
+   "untested": true
+  }
+ ],
+ "loot": [
+  {
+   "id": "hounds_fang",
+   "name": "Hound's Fang",
+   "type": "dagger",
+   "effect": "bleed"
+  },
+  {
+   "id": "handlers_tag",
+   "name": "Handler's Tag",
+   "type": "story",
+   "effect": "+1 Perception"
+  }
+ ],
+ "materials": {
+  "M_Vesk_Body": [
+   "T_Vesk_BaseColor",
+   "T_Vesk_Normal",
+   "T_Vesk_MetallicSmoothness",
+   "T_Vesk_Emission",
+   "T_Vesk_AO"
+  ],
+  "M_Vesk_Fur": [
+   "T_Vesk_Fur"
+  ],
+  "fur": "alpha test at 0.35, render both faces, smoothness about 0.35",
+  "emission_strength": 5.0
+ }
+}
