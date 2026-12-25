@@ -7,7 +7,7 @@ using UnityEngine.UI;
 
 namespace MonarkX.UI
 {
-    /// <summary>System HUD: level/title, HP/stamina/XP, boss bar, quest, timer, crosshair, potion/status/bag buttons, feedback flashes.</summary>
+    /// <summary>System HUD: level/title, HP/stamina/XP, target bar, quest, timer, Gate compass, move stick, crosshair, potion/status/bag buttons, feedback flashes.</summary>
     public class HudView : MonoBehaviour
     {
         private CanvasGroup _group;
@@ -19,6 +19,11 @@ namespace MonarkX.UI
         private Image _vignette;
         private Button _potionButton, _statusButton, _bagButton;
         private Coroutine _flashRoutine, _vignetteRoutine;
+        private RectTransform _compass, _compassArrow;
+        private Text _compassText;
+
+        /// <summary>Bottom-left thumb stick that walks the player through the hall.</summary>
+        public VirtualStick Stick { get; private set; }
 
         public event Action PotionPressed;
         public event Action StatusPressed;
@@ -73,13 +78,29 @@ namespace MonarkX.UI
             hud._blockText = UIFactory.Label(safe, "Block", "BLOCKING", 40, TextAnchor.MiddleCenter, UIFactory.SystemBlue);
             UIFactory.Place(hud._blockText.rectTransform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 260), new Vector2(500, 60));
             hud._blockText.gameObject.SetActive(false);
-            hud._skillHint = UIFactory.Label(safe, "SkillHint", "Tap up close: punch · Hold: block · Step: dodge", 26, TextAnchor.MiddleCenter, new Color(1, 1, 1, 0.65f));
+            hud._skillHint = UIFactory.Label(safe, "SkillHint", "Stick: move · Tap up close: punch · Hold: block · Step: dodge", 26, TextAnchor.MiddleCenter, new Color(1, 1, 1, 0.65f));
             UIFactory.Place(hud._skillHint.rectTransform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 200), new Vector2(900, 40));
 
-            hud._statusButton = UIFactory.CreateButton(safe, "StatusButton", "STATUS", () => hud.StatusPressed?.Invoke(), 32);
-            UIFactory.Place((RectTransform)hud._statusButton.transform, new Vector2(0, 0), new Vector2(0, 0), new Vector2(30, 40), new Vector2(260, 110));
-            hud._bagButton = UIFactory.CreateButton(safe, "BagButton", "BAG", () => hud.BagPressed?.Invoke(), 32);
-            UIFactory.Place((RectTransform)hud._bagButton.transform, new Vector2(0, 0), new Vector2(0, 0), new Vector2(310, 40), new Vector2(180, 110));
+            // Bottom-left belongs to the move stick (thumb); STATUS / BAG sit under the status block.
+            hud.Stick = VirtualStick.Build(safe);
+            hud._statusButton = UIFactory.CreateButton(safe, "StatusButton", "STATUS", () => hud.StatusPressed?.Invoke(), 28);
+            UIFactory.Place((RectTransform)hud._statusButton.transform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(24, -258), new Vector2(200, 78));
+            hud._bagButton = UIFactory.CreateButton(safe, "BagButton", "BAG", () => hud.BagPressed?.Invoke(), 28);
+            UIFactory.Place((RectTransform)hud._bagButton.transform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(234, -258), new Vector2(150, 78));
+
+            // Top centre: arrow + distance to the nearest Gate.
+            hud._compass = UIFactory.Panel(safe, "Compass", new Color(0.02f, 0.05f, 0.1f, 0.55f), false).rectTransform;
+            UIFactory.Place(hud._compass, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -258f), new Vector2(250f, 78f));
+            hud._compassArrow = UIFactory.Rect("Arrow", hud._compass);
+            UIFactory.Place(hud._compassArrow, new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(42f, 0f), new Vector2(60f, 60f));
+            var shaft = UIFactory.CreateImage(hud._compassArrow, "Shaft", UIFactory.SystemBlue);
+            UIFactory.Place(shaft.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -6f), new Vector2(8f, 38f));
+            var head = UIFactory.CreateImage(hud._compassArrow, "Head", UIFactory.SystemBlue);
+            UIFactory.Place(head.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 12f), new Vector2(22f, 22f));
+            head.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
+            hud._compassText = UIFactory.Label(hud._compass, "Distance", "", 26, TextAnchor.MiddleLeft, Color.white);
+            UIFactory.Place(hud._compassText.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(82f, 0f), new Vector2(165f, 70f));
+            hud._compass.gameObject.SetActive(false);
             hud._bagButton.gameObject.SetActive(false);
             hud._potionButton = UIFactory.CreateButton(safe, "PotionButton", "POTION x0", () => hud.PotionPressed?.Invoke(), 32);
             UIFactory.Place((RectTransform)hud._potionButton.transform, new Vector2(1, 0), new Vector2(1, 0), new Vector2(-30, 40), new Vector2(300, 110));
@@ -118,7 +139,16 @@ namespace MonarkX.UI
 
         public void SetCombatHints(bool combat) => _crosshair.gameObject.SetActive(combat);
 
-        public void Refresh(PlayerProgression p, int potionCount)
+        /// <summary>Arrow to a Gate: <paramref name="angleDeg"/> = signed yaw from where the camera faces (+ = right).</summary>
+        public void SetCompass(bool visible, float angleDeg = 0f, float meters = 0f, string label = "GATE")
+        {
+            if (_compass.gameObject.activeSelf != visible) _compass.gameObject.SetActive(visible);
+            if (!visible) return;
+            _compassArrow.localRotation = Quaternion.Euler(0f, 0f, -angleDeg);
+            _compassText.text = $"{label}  {meters:0} m";
+        }
+
+        public void Refresh(PlayerProgression p, int potionCount, bool showBag)
         {
             _levelTitle.text = $"Lv. {p.Level}  <color=#9fe6ff>{p.Title}</color>";
             int need = p.XpToNext;
@@ -126,12 +156,12 @@ namespace MonarkX.UI
             _xpText.text = $"XP {p.Xp} / {need}";
             UIFactory.SetButtonLabel(_statusButton, p.UnspentStatPoints > 0 ? $"STATUS (+{p.UnspentStatPoints})" : "STATUS");
             _potionButton.gameObject.SetActive(p.PotionsUnlocked);
-            _bagButton.gameObject.SetActive(p.PotionsUnlocked);
+            _bagButton.gameObject.SetActive(p.PotionsUnlocked || showBag);
             UIFactory.SetButtonLabel(_potionButton, $"POTION x{potionCount}");
             _potionButton.interactable = potionCount > 0;
             _skillHint.text = p.SkillPointsUnlocked
-                ? $"Tap up close: punch · Hold: block · Step: dodge · Swipe: skill   (SP {p.SkillPoints})"
-                : "Tap up close: punch · Hold: block · Step: dodge";
+                ? $"Stick: move · Tap up close: punch · Hold: block · Step: dodge · Swipe: skill   (SP {p.SkillPoints})"
+                : "Stick: move · Tap up close: punch · Hold: block · Step: dodge";
         }
 
         public void SetSessionTime(float seconds)

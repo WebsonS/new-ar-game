@@ -39,6 +39,12 @@ namespace MonarkX.Core
 
     public struct PunchMissedEvent { public bool TooFar; }
 
+    /// <summary>A hall monster died (its loot drops where it fell).</summary>
+    public struct MonsterKilledEvent { public string MonsterId; public string Name; public int Xp; public Vector3 Position; }
+
+    /// <summary>A hall monster turned on the player (Aggressive) or gave up / died (not).</summary>
+    public struct MonsterAggroEvent { public string Name; public bool Aggressive; }
+
     public struct ProgressionChangedEvent { }
 
     public struct LevelUpEvent { public int NewLevel; public int StatPointsGained; }

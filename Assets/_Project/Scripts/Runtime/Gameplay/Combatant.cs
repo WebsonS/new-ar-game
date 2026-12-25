@@ -1,0 +1,429 @@
+using System.Collections.Generic;
+using MonarkX.Audio;
+using MonarkX.Core;
+using MonarkX.Data;
+using MonarkX.Logic;
+using UnityEngine;
+
+namespace MonarkX.Gameplay
+{
+    /// <summary>
+    /// Souls-rules body shared by the Gate boss and the hall monsters: HP, poise and stagger, attack execution
+    /// against the player's body (stops turning trackLead s before each hit, zone locked where it stood, hit during
+    /// the active window, "DODGED" if you were inside at lock-on and got out), cracks that brighten and a floor marker
+    /// as telegraph, model + Animator (state names = clip names) or the procedural Shardmaw. Subclasses are the brains.
+    /// </summary>
+    public abstract class Combatant : MonoBehaviour
+    {
+        /// <summary>Every live combatant, for punch targeting.</summary>
+        public static readonly List<Combatant> All = new List<Combatant>();
+
+        private const float TelegraphShow = 0.9f; // hit-zone marker and glow ramp start this long before a hit
+        private const float SinkSeconds = 1.5f;
+
+        protected PlayerCombat Player;
+        protected Camera Cam;
+        protected AudioHub Audio;
+        protected Transform Model;
+        protected Animator Anim;
+        protected ProceduralShardmaw Proc;
+        protected Color CrackColor;
+        protected float Height;
+        protected float TurnSpeed = 150f;
+        protected float FloorY;
+        protected BossAttack[] Attacks;
+        protected PoiseMeter Poise;
+        protected int Hp, MaxHp;
+        protected float AttackPower;
+        protected float T, PrevT;
+        protected int AttackIndex = -1, LastAttack = -1;
+        protected float HitFlash;
+        protected readonly System.Random Rng = new System.Random();
+
+        private readonly List<Material> _glowMats = new List<Material>();
+        private readonly HashSet<string> _missingStates = new HashSet<string>();
+        private Light _light;
+        private MeshRenderer _decal;
+        private MeshFilter _decalFilter;
+        private Material _decalMat;
+        private readonly Dictionary<int, Mesh> _decalMeshes = new Dictionary<int, Mesh>();
+        private bool[] _locked, _done, _insideAtLock;
+        private Vector3[] _origin, _forward;
+        private string _clip;
+
+        public int Defense { get; protected set; }
+        public string DisplayName { get; protected set; }
+        public int XpReward { get; protected set; }
+        public bool DeathFinished { get; protected set; }
+        public abstract bool IsAlive { get; }
+        public abstract bool IsStaggered { get; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetAll() => All.Clear();
+
+        protected virtual void OnEnable() => All.Add(this);
+        protected virtual void OnDisable() => All.Remove(this);
+
+        /// <summary>Model (imported prefab normalised to height, or the procedural Shardmaw), crack light and floor marker.</summary>
+        protected void BuildBody(GameObject prefab, MaterialLibrary mats, PlayerCombat player, Camera cam, AudioHub audio,
+            Color crackColor, float height)
+        {
+            Player = player;
+            Cam = cam;
+            Audio = audio;
+            CrackColor = crackColor;
+            Height = height;
+            FloorY = transform.position.y;
+
+            Model = new GameObject("Model").transform;
+            Model.SetParent(transform, false);
+            if (prefab)
+            {
+                var inst = Instantiate(prefab, Model, false);
+                Anim = inst.GetComponentInChildren<Animator>();
+                if (Anim)
+                {
+                    Anim.applyRootMotion = false; // code moves the root
+                    Anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                }
+                NormaliseHeight(inst.transform, height);
+                foreach (var r in inst.GetComponentsInChildren<Renderer>())
+                foreach (var m in r.materials) // instances, so crack colour and telegraph glow are per combatant
+                    if (m.HasProperty("_EmissionColor")) _glowMats.Add(m);
+            }
+            else
+            {
+                var glow = new Material(mats.monsterGlow);
+                MaterialLibrary.SetColor(glow, crackColor);
+                _glowMats.Add(glow);
+                Proc = ProceduralShardmaw.Build(Model, mats.monsterBody, glow, height);
+            }
+
+            var lightGo = new GameObject("CrackLight");
+            lightGo.transform.SetParent(transform, false);
+            lightGo.transform.localPosition = new Vector3(0f, height * 0.55f, 0.25f * height);
+            _light = lightGo.AddComponent<Light>();
+            _light.type = LightType.Point;
+            _light.range = Mathf.Max(1.5f, height * 1.2f);
+            _light.shadows = LightShadows.None;
+            _light.color = Normalised(crackColor);
+
+            var decalGo = new GameObject("HitZoneMarker");
+            decalGo.transform.SetParent(transform.parent, false); // world-placed; parented beside us so it hides with the hall
+            _decalFilter = decalGo.AddComponent<MeshFilter>();
+            _decal = decalGo.AddComponent<MeshRenderer>();
+            _decalMat = new Material(mats.planeFill);
+            _decal.sharedMaterial = _decalMat;
+            _decal.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            _decal.enabled = false;
+        }
+
+        private static void NormaliseHeight(Transform t, float height)
+        {
+            var renderers = t.GetComponentsInChildren<Renderer>();
+            if (renderers.Length == 0) return;
+            var b = renderers[0].bounds;
+            foreach (var r in renderers) b.Encapsulate(r.bounds);
+            if (b.size.y > 0.05f) t.localScale *= height / b.size.y;
+        }
+
+        protected static Color Normalised(Color c)
+        {
+            float m = Mathf.Max(0.01f, c.maxColorComponent);
+            return new Color(c.r / m, c.g / m, c.b / m);
+        }
+
+        // ---------------- hooks ----------------
+
+        /// <summary>Hyper-armour right now: punches deal damage but cannot break poise.</summary>
+        protected abstract bool Armored { get; }
+        protected abstract void StartStagger();
+        protected abstract void Die();
+        /// <summary>Called for every landed punch before death / poise are resolved (aggro, phase change…).</summary>
+        protected virtual void OnPunched() { }
+        /// <summary>Where a lunge may move the root (arena clamp or hall collision).</summary>
+        protected abstract Vector3 Constrain(Vector3 from, Vector3 to);
+        /// <summary>Whether this combatant's vitals drive the top HP bar.</summary>
+        protected virtual bool ShowsBar => true;
+
+        // ---------------- combat ----------------
+
+        /// <summary>A punch landed. Damage is already final; poise damage is applied unless it is staggered or dead.</summary>
+        public void TakeHit(int damage, bool crit, float poiseDamage)
+        {
+            if (!IsAlive) return;
+            Hp = Mathf.Max(0, Hp - damage);
+            HitFlash = 1f;
+            OnPunched();
+            PublishVitals(true);
+            if (Hp <= 0)
+            {
+                Die();
+                return;
+            }
+            if (IsStaggered) return;
+            if (Poise.Damage(poiseDamage, Armored)) StartStagger();
+        }
+
+        protected void StartAttack(int index)
+        {
+            AttackIndex = LastAttack = index;
+            T = PrevT = 0f;
+            var a = Attacks[index];
+            int n = a.hits.Length;
+            _locked = new bool[n];
+            _done = new bool[n];
+            _insideAtLock = new bool[n];
+            _origin = new Vector3[n];
+            _forward = new Vector3[n];
+            Play(a.clip, true);
+            if (Audio) Audio.Play(Sfx.Telegraph, 0.7f);
+            EventBus.Publish(new BossTelegraphEvent { Attack = a.clip, MustBlock = a.AnyFullyBlockable, Position = transform.position });
+        }
+
+        /// <summary>Runs the current attack at time T. Returns true when its clip has finished.</summary>
+        protected bool TickAttack(float dt)
+        {
+            var a = Attacks[AttackIndex];
+            float at = T;
+            float lead = a.trackLead + (Player ? Player.TelegraphBonus : 0f); // Perception: it commits earlier
+            int next = -1;
+            for (int w = 0; w < a.hits.Length; w++)
+                if (at < a.hits[w].end) { next = w; break; }
+            if (next < 0 || at < a.hits[next].start - lead) Face(ToPlayer(), dt);
+
+            for (int w = 0; w < a.hits.Length; w++)
+            {
+                var h = a.hits[w];
+                if (!_locked[w] && at >= h.start - lead)
+                {
+                    _locked[w] = true;
+                    _origin[w] = transform.position;
+                    _forward[w] = transform.forward;
+                    _insideAtLock[w] = InZone(h, w);
+                }
+                if (w == 0 && a.lungeDistance > 0f && at >= h.start && PrevT <= h.end)
+                    Lunge(a.lungeDistance * dt / Mathf.Max(0.05f, h.end - h.start));
+                if (_done[w] || !_locked[w] || at < h.start) continue;
+
+                bool windowSeen = at <= h.end || PrevT < h.start; // a long frame may skip a whole window: still check once
+                if (windowSeen && InZone(h, w))
+                {
+                    _done[w] = true;
+                    HitPlayer(h);
+                }
+                else if (at > h.end)
+                {
+                    _done[w] = true;
+                    if (_insideAtLock[w] && Player && !Player.IsDead) Player.NotifyDodged();
+                }
+            }
+
+            // Telegraph: cracks brighten and the ground marker fades in as the next hit approaches (no flashing).
+            float glow = 1f;
+            if (next >= 0)
+            {
+                var h = a.hits[next];
+                float k = 1f - Mathf.Clamp01((h.start - at) / TelegraphShow);
+                glow = at >= h.start ? 4f : 1f + 3f * k;
+                if (k > 0f) ShowDecal(next, h, k);
+                else HideDecal();
+            }
+            else HideDecal();
+            Glow(glow);
+            return at >= a.duration;
+        }
+
+        private bool InZone(HitWindow h, int w)
+        {
+            if (Player == null || Player.IsDead) return false;
+            var body = PlayerTarget.Position(Cam);
+            HitZone.ToLocal(_origin[w].x, _origin[w].z, _forward[w].x, _forward[w].z, body.x, body.z, out var x, out var z);
+            return h.zone.Contains(x, z);
+        }
+
+        private void HitPlayer(HitWindow h)
+        {
+            if (Audio && (h.zone.shape == HitShape.Box || h.zone.shape == HitShape.Radial)) Audio.Play(Sfx.Slam);
+            Player.ReceiveBossHit(AttackPower * h.damageMultiplier, h.fullyBlockable);
+        }
+
+        private void Lunge(float step)
+        {
+            var fwd = Flat(transform.forward).normalized;
+            var to = ToPlayer();
+            float along = Vector3.Dot(to, fwd);
+            float side = Vector3.Cross(fwd, to).magnitude;
+            if (side < 0.6f && along > 0f) step = Mathf.Min(step, Mathf.Max(0f, along - 0.7f)); // stop in front of the player, never through
+            transform.position = Constrain(transform.position, transform.position + fwd * step);
+        }
+
+        /// <summary>Death clip, then crumble into the floor. Sets DeathFinished at the end.</summary>
+        protected void TickDeath(float dt, float deathSeconds)
+        {
+            T += dt;
+            Glow(Mathf.Lerp(3f, 0f, T / deathSeconds));
+            if (T < deathSeconds) return;
+            float k = Mathf.Clamp01((T - deathSeconds) / SinkSeconds);
+            Model.localPosition = new Vector3(0f, -Height * 0.6f * k * k, 0f);
+            Model.localScale = Vector3.one * (1f - 0.3f * k);
+            if (k >= 1f) DeathFinished = true;
+        }
+
+        // ---------------- helpers ----------------
+
+        protected Vector3 ToPlayer()
+        {
+            if (!Cam) return transform.forward;
+            return Flat(PlayerTarget.Position(Cam) - transform.position);
+        }
+
+        protected static Vector3 Flat(Vector3 v)
+        {
+            v.y = 0f;
+            return v;
+        }
+
+        protected void Face(Vector3 dir, float dt)
+        {
+            dir.y = 0f;
+            if (dir.sqrMagnitude < 0.0001f) return;
+            var target = Quaternion.LookRotation(dir.normalized, Vector3.up);
+            transform.rotation = Quaternion.RotateTowards(transform.rotation, target, TurnSpeed * dt);
+        }
+
+        /// <summary>Plays an Animator state by name (cross-fade), or the procedural clip. Empty name = keep the current one.</summary>
+        protected void Play(string state, bool restart = false)
+        {
+            if (string.IsNullOrEmpty(state) || (!restart && _clip == state)) return;
+            bool same = _clip == state;
+            _clip = state;
+            if (Anim)
+            {
+                int hash = Animator.StringToHash(state);
+                if (!Anim.HasState(0, hash))
+                {
+                    if (_missingStates.Add(state))
+                        Debug.LogWarning($"[MonarkX] {DisplayName}: Animator has no state '{state}'. Run MonarkX → Import Boss and Arena Art.");
+                    return;
+                }
+                if (same) Anim.Play(hash, 0, 0f);
+                else Anim.CrossFadeInFixedTime(hash, 0.12f, 0, 0f);
+            }
+            else if (Proc) Proc.Play(state);
+        }
+
+        protected void SetVisualSpeed(float s)
+        {
+            if (Anim) Anim.speed = s;
+            if (Proc) Proc.Speed = s;
+        }
+
+        protected void Glow(float intensity)
+        {
+            var c = CrackColor * (intensity * (1f + HitFlash * 1.5f));
+            foreach (var m in _glowMats) MaterialLibrary.SetEmission(m, c);
+            if (_light) _light.intensity = 0.4f + intensity * 0.5f;
+        }
+
+        private void ShowDecal(int window, HitWindow h, float k)
+        {
+            int key = AttackIndex * 16 + window;
+            if (!_decalMeshes.TryGetValue(key, out var mesh)) _decalMeshes[key] = mesh = BuildZoneMesh(h.zone);
+            _decalFilter.sharedMesh = mesh;
+            var origin = _locked != null && _locked[window] ? _origin[window] : transform.position;
+            var fwd = _locked != null && _locked[window] ? _forward[window] : transform.forward;
+            _decal.transform.SetPositionAndRotation(new Vector3(origin.x, FloorY + 0.015f, origin.z),
+                Quaternion.LookRotation(Flat(fwd).sqrMagnitude > 0.0001f ? Flat(fwd) : Vector3.forward, Vector3.up));
+            var col = h.fullyBlockable ? new Color(0.4f, 0.75f, 1f) : new Color(1f, 0.2f, 0.12f);
+            col.a = 0.08f + 0.3f * k;
+            MaterialLibrary.SetColor(_decalMat, col);
+            _decal.enabled = true;
+        }
+
+        protected void HideDecal()
+        {
+            if (_decal) _decal.enabled = false;
+        }
+
+        /// <summary>Flat mesh of a hit zone on the floor (local x right, z forward), single sided facing up.</summary>
+        private static Mesh BuildZoneMesh(HitZone z)
+        {
+            var verts = new List<Vector3>();
+            var tris = new List<int>();
+            if (z.shape == HitShape.Box || z.shape == HitShape.Line)
+            {
+                float w = z.width * 0.5f;
+                verts.AddRange(new[] { new Vector3(-w, 0, 0), new Vector3(-w, 0, z.range), new Vector3(w, 0, z.range), new Vector3(w, 0, 0) });
+                tris.AddRange(new[] { 0, 1, 2, 0, 2, 3 });
+            }
+            else
+            {
+                float from = z.shape == HitShape.Radial ? -180f : z.arcFrom;
+                float to = z.shape == HitShape.Radial ? 180f : z.arcTo;
+                int seg = Mathf.Max(6, Mathf.CeilToInt((to - from) / 6f));
+                verts.Add(Vector3.zero);
+                for (int i = 0; i <= seg; i++)
+                {
+                    float a = Mathf.Deg2Rad * Mathf.Lerp(from, to, i / (float)seg);
+                    verts.Add(new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)) * z.range);
+                }
+                for (int i = 1; i <= seg; i++) tris.AddRange(new[] { 0, i, i + 1 });
+            }
+            var mesh = new Mesh { name = "HitZone" };
+            mesh.SetVertices(verts);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        protected void PublishVitals(bool visible)
+        {
+            if (!ShowsBar && visible) return;
+            EventBus.Publish(new BossVitalsEvent { Name = DisplayName, Hp = Hp, MaxHp = MaxHp, Visible = visible });
+        }
+
+        protected virtual void OnDestroy()
+        {
+            foreach (var m in _glowMats)
+                if (m) Destroy(m);
+            foreach (var m in _decalMeshes.Values)
+                if (m) Destroy(m);
+            if (_decalMat) Destroy(_decalMat);
+            if (_decal) Destroy(_decal.gameObject);
+        }
+
+        /// <summary>
+        /// The combatant a punch from <paramref name="body"/> facing <paramref name="facing"/> lands on: the nearest live one
+        /// within <paramref name="reach"/> (flat) and <paramref name="maxAngle"/>°. tooFar = something was in front but out of reach.
+        /// </summary>
+        public static Combatant FindPunchTarget(Vector3 body, Vector3 facing, float reach, float maxAngle, out bool tooFar)
+        {
+            tooFar = false;
+            Combatant best = null;
+            float bestDist = float.MaxValue;
+            facing.y = 0f;
+            foreach (var c in All)
+            {
+                if (!c || !c.IsAlive || !c.isActiveAndEnabled) continue;
+                var to = Flat(c.transform.position - body);
+                float d = to.magnitude;
+                bool inFront = facing.sqrMagnitude > 0.0001f && Vector3.Angle(facing, to) <= maxAngle;
+                if (!inFront) continue;
+                if (d > reach)
+                {
+                    if (d < reach + 3f) tooFar = true;
+                    continue;
+                }
+                if (d < bestDist)
+                {
+                    bestDist = d;
+                    best = c;
+                }
+            }
+            if (best) tooFar = false;
+            return best;
+        }
+    }
+}

@@ -5,7 +5,7 @@ using UnityEngine.UI;
 namespace MonarkX.UI
 {
     /// <summary>
-    /// Souls-style boss bar under the top HUD blocks: name, thin red bar, and a pale "chip" that holds the
+    /// Souls-style target bar (the boss, or the hall monster fighting you) under the top HUD blocks: name, thin red bar, and a pale "chip" that holds the
     /// previous HP for a moment and then drains down to it, so each hit's size is readable.
     /// </summary>
     public class BossHealthBar : MonoBehaviour
@@ -21,7 +21,7 @@ namespace MonarkX.UI
         public static BossHealthBar Build(Transform parent)
         {
             var root = UIFactory.Rect("BossBar", parent);
-            UIFactory.Place(root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -300f), new Vector2(860f, 70f));
+            UIFactory.Place(root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -350f), new Vector2(860f, 70f));
             var bar = root.gameObject.AddComponent<BossHealthBar>();
             bar._group = root.gameObject.AddComponent<CanvasGroup>();
             bar._group.blocksRaycasts = false;

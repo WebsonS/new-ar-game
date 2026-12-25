@@ -8,7 +8,7 @@ namespace MonarkX.Gameplay
 {
     /// <summary>
     /// Single-finger gestures from touch (or left mouse in the Editor): tap, hold (start/end), swipe.
-    /// Presses that begin over UI are ignored.
+    /// Presses that begin over UI (buttons, the move stick) are ignored; other fingers keep working meanwhile.
     /// </summary>
     public class GestureInput : MonoBehaviour
     {
@@ -27,6 +27,7 @@ namespace MonarkX.Gameplay
         private Vector2 _start;
         private Vector2 _last;
         private float _startTime;
+        private int _touchId; // 0 = not following a finger
 
         private float Dpi => Screen.dpi > 0 ? Screen.dpi : 160f;
         private float TapMaxMove => Dpi * 0.12f;
@@ -37,17 +38,34 @@ namespace MonarkX.Gameplay
             if (_holding) HoldEnded?.Invoke();
             _holding = false;
             _down = false;
+            _touchId = 0;
         }
 
         private void Update()
         {
+            // Follow one finger that did not start on UI (the move stick is UI), so a thumb on the stick and a
+            // finger tapping elsewhere work at the same time.
             bool pressed = false;
             Vector2 pos = default;
             var ts = Touchscreen.current;
-            if (ts != null && ts.primaryTouch.press.isPressed)
+            if (ts != null && (_touchId != 0 || AnyTouchPressed(ts)))
             {
-                pressed = true;
-                pos = ts.primaryTouch.position.ReadValue();
+                if (_touchId == 0)
+                {
+                    foreach (var t in ts.touches)
+                    {
+                        if (!t.press.wasPressedThisFrame || IsOverUI(t.position.ReadValue())) continue;
+                        _touchId = t.touchId.ReadValue();
+                        break;
+                    }
+                }
+                foreach (var t in ts.touches)
+                {
+                    if (_touchId == 0 || t.touchId.ReadValue() != _touchId || !t.press.isPressed) continue;
+                    pressed = true;
+                    pos = t.position.ReadValue();
+                }
+                if (!pressed) _touchId = 0;
             }
             else if (Mouse.current != null && Mouse.current.leftButton.isPressed)
             {
@@ -87,6 +105,13 @@ namespace MonarkX.Gameplay
                 if (delta.magnitude >= SwipeMinDistance) Swiped?.Invoke(delta);
                 else if (delta.magnitude <= TapMaxMove * 2f) Tapped?.Invoke(_last);
             }
+        }
+
+        private static bool AnyTouchPressed(Touchscreen ts)
+        {
+            foreach (var t in ts.touches)
+                if (t.press.isPressed) return true;
+            return false;
         }
 
         private static bool IsOverUI(Vector2 screenPos)

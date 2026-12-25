@@ -9,8 +9,10 @@ namespace MonarkX.Data
         public PlayerConfig player;
         public XpCurve xpCurve;
         public GateRankDefinition startingGate;
-        [Tooltip("Gates that open after a boss falls (two portals, one per entry).")]
+        [Tooltip("Gates that open in the hall after each cleared Gate, in order (then the cycle repeats).")]
         public GateRankDefinition[] nextGates;
+        [Tooltip("Roaming hall monsters, one per lair (cycled when there are more lairs).")]
+        public MonsterDefinition[] monsters;
         public ItemDefinition potion;
         public MaterialLibrary materials;
         [Tooltip("Imported models. Filled by MonarkX → Import Boss and Arena Art. Empty = procedural placeholders.")]
@@ -38,6 +40,30 @@ namespace MonarkX.Data
         public GateRankDefinition[] NextGates =>
             nextGates != null && nextGates.Length > 0 ? nextGates : new[] { Defaults.nextGates[0], startingGate };
 
+        /// <summary>The hall's Gate after <paramref name="cleared"/> clears: starting Gate, then nextGates, cycling.</summary>
+        public GateRankDefinition GateAfter(int cleared)
+        {
+            var list = new System.Collections.Generic.List<GateRankDefinition> { startingGate };
+            foreach (var g in NextGates)
+                if (g && !list.Contains(g)) list.Add(g);
+            return list[((cleared % list.Count) + list.Count) % list.Count];
+        }
+
+        /// <summary>Display name of an inventory item id (potion or any monster loot), else the id.</summary>
+        public string ItemName(string itemId)
+        {
+            if (potion && potion.id == itemId) return potion.displayName;
+            foreach (var m in Monsters)
+            {
+                if (!m || m.loot == null) continue;
+                foreach (var e in m.loot)
+                    if (e != null && e.itemId == itemId) return e.displayName;
+            }
+            return itemId;
+        }
+
+        public MonsterDefinition[] Monsters => monsters != null && monsters.Length > 0 ? monsters : Defaults.monsters;
+
         public void EnsureComplete()
         {
             var d = Defaults;
@@ -45,6 +71,7 @@ namespace MonarkX.Data
             if (!xpCurve) xpCurve = d.xpCurve;
             if (!startingGate) startingGate = d.startingGate;
             if (!potion) potion = d.potion;
+            if (monsters == null || monsters.Length == 0) monsters = d.monsters;
             if (!materials) materials = d.materials;
             materials.FillMissing();
         }
@@ -84,6 +111,7 @@ namespace MonarkX.Data
             gateD.recommendedLevel = 2;
             gateD.boss = azure; // the variant already carries the 1.6x stats, so the gate multipliers stay at 1
             c.nextGates = new[] { gateD, gate };
+            c.monsters = new[] { MonsterDefinition.CreateShardling() };
 
             c.materials = CreateInstance<MaterialLibrary>();
             c.materials.name = "MaterialLibrary";

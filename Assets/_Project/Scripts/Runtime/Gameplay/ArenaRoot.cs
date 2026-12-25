@@ -6,25 +6,13 @@ namespace MonarkX.Gameplay
     /// <summary>
     /// The closed boss arena, centred on the player's floor position and facing the way they walked in
     /// (entrance behind them at -Z). Uses the imported Arena prefab when present, else DungeonShell.
-    /// Owns the arena lighting, fog and ambient and restores them when destroyed.
+    /// Owns the arena lighting; fog and ambient go through DungeonAtmosphere.
     /// </summary>
     public class ArenaRoot : MonoBehaviour
     {
         public const float ClearRadius = 2.2f;
 
         private Material _glow;
-
-        // Render settings from before the first arena; restored when the last one is gone (destroy is deferred,
-        // so an old arena can outlive the frame its replacement was built in).
-        private static int _live;
-        private static bool _prevFog;
-        private static Color _prevFogColor, _prevAmbient;
-        private static FogMode _prevFogMode;
-        private static float _prevStart, _prevEnd;
-        private static UnityEngine.Rendering.AmbientMode _prevAmbientMode;
-
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() => _live = 0;
 
         public Vector3 Center => transform.position;
         public Vector3 Forward => transform.forward;
@@ -52,23 +40,8 @@ namespace MonarkX.Gameplay
             AddLight(go.transform, new Vector3(-1.8f, 2.2f, 1.2f), new Color(1f, 0.55f, 0.3f), 0.9f, 4f);
             AddLight(go.transform, new Vector3(1.8f, 2.2f, -1.2f), new Color(1f, 0.55f, 0.3f), 0.9f, 4f);
 
-            if (_live++ == 0)
-            {
-                _prevFog = RenderSettings.fog;
-                _prevFogColor = RenderSettings.fogColor;
-                _prevFogMode = RenderSettings.fogMode;
-                _prevStart = RenderSettings.fogStartDistance;
-                _prevEnd = RenderSettings.fogEndDistance;
-                _prevAmbientMode = RenderSettings.ambientMode;
-                _prevAmbient = RenderSettings.ambientLight;
-            }
-            RenderSettings.fog = true;
-            RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = Color.Lerp(Color.black, Normalised(rankColor), 0.08f);
-            RenderSettings.fogStartDistance = 2.5f;
-            RenderSettings.fogEndDistance = 9f;
-            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.09f, 0.1f, 0.14f);
+            DungeonAtmosphere.Push();
+            DungeonAtmosphere.Apply(Color.Lerp(Color.black, Normalised(rankColor), 0.08f), 2.5f, 9f, new Color(0.09f, 0.1f, 0.14f));
             return arena;
         }
 
@@ -98,15 +71,7 @@ namespace MonarkX.Gameplay
         private void OnDestroy()
         {
             if (_glow) Destroy(_glow);
-            if (--_live > 0) return;
-            _live = 0;
-            RenderSettings.fog = _prevFog;
-            RenderSettings.fogColor = _prevFogColor;
-            RenderSettings.fogMode = _prevFogMode;
-            RenderSettings.fogStartDistance = _prevStart;
-            RenderSettings.fogEndDistance = _prevEnd;
-            RenderSettings.ambientMode = _prevAmbientMode;
-            RenderSettings.ambientLight = _prevAmbient;
+            DungeonAtmosphere.Pop();
         }
     }
 }

@@ -82,7 +82,7 @@ namespace MonarkX.Gameplay
             var safety = gameObject.AddComponent<SessionSafety>();
             safety.Init(arCamera, arMode);
 
-            // UI: separate canvases so draw order is fixed: HUD < System window < modals < reality break < intro.
+            // UI: separate canvases so draw order is fixed: HUD < System window < modals < screen fx < intro.
             var hudCanvas = UIFactory.CreateCanvas("HUDCanvas", 10);
             var modalCanvas = UIFactory.CreateCanvas("ModalCanvas", 33); // above the System window (30) so it never hides the stat rows
             var systemCanvas = UIFactory.CreateCanvas("SystemCanvas", 30);
@@ -93,8 +93,8 @@ namespace MonarkX.Gameplay
             var prompt = PromptPanel.Build(modalCanvas.transform, "Prompt");
             var system = SystemWindow.Build(systemCanvas.transform, audio);
             var intro = IntroSequence.Build(introCanvas.transform, audio, arCamera);
-            var breakCanvas = UIFactory.CreateCanvas("RealityBreakCanvas", 35);
-            var realityBreak = RealityBreak.Build(breakCanvas.transform, audio);
+            var fxCanvas = UIFactory.CreateCanvas("ScreenFxCanvas", 35);
+            var fx = ScreenFx.Build(fxCanvas.transform);
 
             // Player
             var input = gameObject.AddComponent<GestureInput>();
@@ -104,6 +104,10 @@ namespace MonarkX.Gameplay
 
             if (showDebugPov && (Application.isEditor || Debug.isDebugBuild))
                 DebugPovSwitcher.Create(hudCanvas.transform, arCamera, player, content.materials.fist);
+
+            // The stick moves the XR Origin in AR (the tracked camera travels with it), or the camera itself without AR.
+            var rig = arMode && xrOrigin ? xrOrigin.transform : arCamera.transform;
+            var locomotion = PlayerLocomotion.Create(gameObject, arCamera, rig, () => hud.Stick.Value);
 
             var boundary = ArenaBoundary.Create(arCamera);
             var placement = new ARPlacement(raycastManager, planeManager, arCamera, !arMode, 0f);
@@ -116,17 +120,17 @@ namespace MonarkX.Gameplay
                 ArMode = arMode,
                 KeepPostProcessing = bloom,
                 Placement = placement,
-                AnchorManager = anchorManager,
                 Save = save,
                 Progression = progression,
                 Inventory = inventory,
                 Audio = audio,
                 Safety = safety,
                 Player = player,
+                Locomotion = locomotion,
                 Hud = hud,
                 System = system,
                 Intro = intro,
-                Break = realityBreak,
+                Fx = fx,
                 Prompt = prompt,
                 InventoryPrompt = inventoryPrompt,
                 Stats = stats,
@@ -177,7 +181,7 @@ namespace MonarkX.Gameplay
 
         private GameObject SetupFallback()
         {
-            Debug.Log("[MonarkX] Running without AR (Editor fallback rig). WASD = step, RMB = look, LMB = touch.");
+            Debug.Log("[MonarkX] Running without AR (Editor fallback rig). WASD or the on-screen stick = walk, RMB = look, LMB = touch.");
             if (arSession) arSession.enabled = false;
             if (planeManager) planeManager.enabled = false;
             var background = arCamera.GetComponent<ARCameraBackground>();

@@ -5,15 +5,16 @@ namespace MonarkX.AR
 {
     /// <summary>
     /// No-AR mode for the Editor (or unsupported devices in development builds):
-    /// grey ground at y = 0, camera at standing eye height. WASD = walk / step (into Gates, out of hit zones), RMB-drag = look.
+    /// grey ground at y = 0, camera at standing eye height. WASD = walk / step (like real steps on a phone: through the
+    /// hall, into Gates, out of hit zones), RMB-drag = look. The on-screen stick also works (PlayerLocomotion moves this camera).
     /// </summary>
     public class EditorFallbackRig : MonoBehaviour
     {
         public float eyeHeight = 1.5f;
-        public float moveSpeed = 1.6f;
+        public float moveSpeed = 2.2f;
         public float lookSensitivity = 0.15f;
 
-        /// <summary>The grey stand-in floor; hidden while the player is inside the arena.</summary>
+        /// <summary>The grey stand-in floor; hidden once the player wakes in the dungeon hall.</summary>
         public GameObject Ground { get; private set; }
 
         private float _yaw;

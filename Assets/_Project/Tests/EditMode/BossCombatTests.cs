@@ -222,12 +222,14 @@ namespace MonarkX.Tests
         }
 
         [Test]
-        public void StateMachine_RetryAndNextGates()
+        public void StateMachine_HallBossLoop()
         {
             var fsm = new GameStateMachine();
-            foreach (var s in new[] { GameState.Intro, GameState.PlaneScan, GameState.Safety, GameState.PortalOpen,
-                         GameState.Combat, GameState.Results, GameState.Combat, GameState.LevelUp, GameState.Results,
-                         GameState.PortalOpen, GameState.Combat })
+            foreach (var s in new[] { GameState.Safety, GameState.PlaneScan, GameState.Intro, GameState.Explore,
+                         GameState.Combat, GameState.Results, GameState.Explore,                       // fell to the boss
+                         GameState.Combat, GameState.LevelUp, GameState.Results, GameState.Explore,    // cleared it
+                         GameState.LevelUp, GameState.Explore,                                        // monster kill level-up
+                         GameState.Results, GameState.Explore, GameState.Combat })                    // fell in the hall
                 Assert.IsTrue(fsm.TryTransition(s), s.ToString());
         }
     }

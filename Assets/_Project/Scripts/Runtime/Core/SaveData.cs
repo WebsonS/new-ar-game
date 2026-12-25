@@ -26,10 +26,13 @@ namespace MonarkX.Core
         public bool introSeen;
         public string title = "The Nameless";
         public int highestRankCleared = -1;
+        public int portalsCleared;                          // hall Gates cleared: monster tier and which Gate opens next
+        public List<string> codex = new List<string>();     // monster ids whose codex entry is unlocked
         public List<ItemStackData> inventory = new List<ItemStackData>();
         public long savedAtUnix;
 
-        public static SaveData FromRuntime(PlayerProgression p, Inventory inv, bool introSeen, int highestRankCleared)
+        public static SaveData FromRuntime(PlayerProgression p, Inventory inv, bool introSeen, int highestRankCleared,
+            int portalsCleared = 0, IEnumerable<string> codex = null)
         {
             var data = new SaveData
             {
@@ -44,8 +47,10 @@ namespace MonarkX.Core
                 title = p.Title,
                 introSeen = introSeen,
                 highestRankCleared = highestRankCleared,
+                portalsCleared = portalsCleared,
                 savedAtUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
             };
+            if (codex != null) data.codex.AddRange(codex);
             foreach (var kv in inv.All) data.inventory.Add(new ItemStackData { itemId = kv.Key, count = kv.Value });
             return data;
         }

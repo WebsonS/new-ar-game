@@ -9,7 +9,7 @@ using UnityEngine.InputSystem;
 namespace MonarkX.Gameplay
 {
     /// <summary>
-    /// First-person player: HP/mana/stamina, punch (tap, only lands up close and roughly facing the boss),
+    /// First-person player: HP/mana/stamina, punch (tap, lands on the nearest boss or hall monster up close and roughly in front),
     /// block (hold, costs stamina per hit; empty stamina = guard break), skill (swipe – locked in the slice),
     /// potion, and placeholder fists parented to the AR camera. No invincibility frames: if you are in a hit zone
     /// during its active frames you are hit, punching or not.
@@ -178,37 +178,29 @@ namespace MonarkX.Gameplay
             if (_jab != null) StopCoroutine(_jab);
             _jab = StartCoroutine(Jab(fist, fist == _fistL ? _fistLRest : _fistRRest));
 
-            var boss = BossController.Current;
-            if (boss == null || !boss.IsAlive)
-            {
-                if (_audio) _audio.Play(Sfx.PunchWhiff);
-                return;
-            }
-            // Judge reach and aim on the floor plane: the boss's body is far below screen centre when you are close.
-            var to = boss.transform.position - PlayerTarget.Position(_cam);
-            to.y = 0f;
+            // Judge reach and aim on the floor plane: a target's body is far below screen centre when you are close.
             var fwd = Vector3.ProjectOnPlane(_cam.transform.forward, Vector3.up);
-            bool facing = fwd.sqrMagnitude > 0.0001f && Vector3.Angle(fwd, to) <= _cfg.punchFacingAngle;
-            if (to.magnitude > _cfg.punchReach || !facing)
+            var target = Combatant.FindPunchTarget(PlayerTarget.Position(_cam), fwd, _cfg.punchReach, _cfg.punchFacingAngle, out bool tooFar);
+            if (target == null)
             {
                 if (_audio) _audio.Play(Sfx.PunchWhiff);
-                EventBus.Publish(new PunchMissedEvent { TooFar = facing });
+                if (tooFar) EventBus.Publish(new PunchMissedEvent { TooFar = true });
                 return;
             }
 
-            bool staggered = boss.IsStaggered;
+            bool staggered = target.IsStaggered;
             bool crit = staggered || CombatMath.RollCrit(_rng.NextDouble(), _derived.CritChance);
             var input = new DamageInput
             {
                 AttackPower = _derived.PhysicalPower,
                 SkillMultiplier = 1f,
-                TargetDefense = boss.Defense,
+                TargetDefense = target.Defense,
                 IsCrit = crit,
                 CritMultiplier = staggered ? Mathf.Max(2f, _derived.CritMultiplier) : _derived.CritMultiplier,
                 Variance = CombatMath.VarianceFromRoll(_rng.NextDouble())
             };
             int dmg = CombatMath.ComputeDamage(input);
-            boss.TakeHit(dmg, crit, PoiseMeter.PunchPoiseDamage(_derived.PhysicalPower));
+            target.TakeHit(dmg, crit, PoiseMeter.PunchPoiseDamage(_derived.PhysicalPower));
             if (_audio) _audio.Play(Sfx.PunchHit, crit ? 1f : 0.8f);
             EventBus.Publish(new CenterFlashEvent(crit ? $"CRITICAL  {dmg}" : dmg.ToString(),
                 crit ? new Color(1f, 0.85f, 0.3f) : Color.white));
@@ -244,7 +236,7 @@ namespace MonarkX.Gameplay
         }
 
         /// <summary>
-        /// A boss hit landed on the player's body. A held block removes blockDamageReduction of it (all of it for
+        /// A boss or monster hit landed on the player's body. A held block removes blockDamageReduction of it (all of it for
         /// fully blockable attacks) and costs stamina; with too little stamina the guard breaks.
         /// </summary>
         public void ReceiveBossHit(float attackPower, bool fullyBlockable)

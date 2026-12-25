@@ -79,7 +79,7 @@ namespace MonarkX.Logic
         }
     }
 
-    /// <summary>One row of a boss's attack table. Times are seconds from the start of the clip at 1× speed.</summary>
+    /// <summary>One row of a boss's or monster's attack table. Times are seconds from the start of the clip at 1× speed.</summary>
     [Serializable]
     public class BossAttack
     {
@@ -103,6 +103,9 @@ namespace MonarkX.Logic
                 return false;
             }
         }
+
+        /// <summary>Field-by-field copy; hits still shared (AttackTimings.Clone copies them).</summary>
+        public BossAttack ShallowCopy() => (BossAttack)MemberwiseClone();
 
         public bool HyperArmorAt(float t) =>
             hyperArmorFrom >= 0f && t >= hyperArmorFrom && hits.Length > 0 && t <= hits[hits.Length - 1].end;

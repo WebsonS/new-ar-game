@@ -73,11 +73,11 @@ namespace MonarkX.Gameplay
             }
         }
 
-        private static void Rune(Transform parent, Material glow, float inner, float outer, int seed)
+        internal static void Rune(Transform parent, Material glow, float inner, float outer, int seed, Vector3 center = default)
         {
             var go = new GameObject("Rune");
             go.transform.SetParent(parent, false);
-            go.transform.localPosition = new Vector3(0f, 0.01f, 0f);
+            go.transform.localPosition = center + new Vector3(0f, 0.01f, 0f);
             go.transform.localRotation = Quaternion.Euler(90f, 0f, 0f); // ring meshes are built in XY
             go.AddComponent<MeshFilter>().sharedMesh = ProceduralMeshes.Ring(inner, outer, 72, 0.02f, seed);
             var mr = go.AddComponent<MeshRenderer>();
@@ -85,11 +85,12 @@ namespace MonarkX.Gameplay
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
-        private static Transform Block(Transform parent, Material mat, Vector3 localPos, Vector3 scale,
-            PrimitiveType type = PrimitiveType.Cube)
+        /// <summary>A primitive block. <paramref name="solid"/> keeps its collider (the hall's walls and pillars block movement).</summary>
+        internal static Transform Block(Transform parent, Material mat, Vector3 localPos, Vector3 scale,
+            PrimitiveType type = PrimitiveType.Cube, bool solid = false)
         {
             var go = GameObject.CreatePrimitive(type);
-            Object.Destroy(go.GetComponent<Collider>());
+            if (!solid) Object.Destroy(go.GetComponent<Collider>());
             go.transform.SetParent(parent, false);
             go.transform.localPosition = localPos;
             go.transform.localScale = scale;

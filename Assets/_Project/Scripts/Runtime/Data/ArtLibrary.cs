@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace MonarkX.Data
@@ -13,5 +14,29 @@ namespace MonarkX.Data
         public GameObject arenaPrefab;
         [Tooltip("Shardmaw model with an Animator whose states are named after the clips (Idle, Stalk, Roar, SwipeR…).")]
         public GameObject shardmawPrefab;
+
+        [Tooltip("Sealed dungeon hall (~24 × 36 m). Origin = player start on the floor facing +Z. COL_* children carry MeshColliders, renderers off.")]
+        public GameObject dungeonHallPrefab;
+        [Tooltip("DungeonHall_layout.json: portal, lair centres, bounds (hall space).")]
+        public TextAsset dungeonHallLayout;
+
+        [Tooltip("Monster models: Art/<Name>/<Name>.fbx with an Animator (one state per clip) and README_timings.json.")]
+        public MonsterArt[] monsters = new MonsterArt[0];
+
+        [Serializable]
+        public class MonsterArt
+        {
+            public string name;
+            public GameObject prefab;
+            public TextAsset timings;
+        }
+
+        public MonsterArt FindMonster(string modelName)
+        {
+            if (string.IsNullOrEmpty(modelName) || monsters == null) return null;
+            foreach (var m in monsters)
+                if (m != null && m.prefab && string.Equals(m.name, modelName, StringComparison.OrdinalIgnoreCase)) return m;
+            return null;
+        }
     }
 }

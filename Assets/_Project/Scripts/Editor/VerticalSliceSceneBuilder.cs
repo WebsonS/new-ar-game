@@ -158,6 +158,8 @@ namespace MonarkX.EditorTools
                 AssetDatabase.CreateAsset(g.boss, $"{DataDir}/{g.boss.name}.asset");
                 AssetDatabase.CreateAsset(g, $"{DataDir}/{g.name}.asset");
             }
+            foreach (var mon in c.monsters)
+                AssetDatabase.CreateAsset(mon, $"{DataDir}/{mon.name}.asset");
             if (existing) AssetDatabase.DeleteAsset(contentPath);
             AssetDatabase.CreateAsset(c, contentPath);
             AssetDatabase.SaveAssets();

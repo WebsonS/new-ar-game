@@ -7,7 +7,7 @@ A mobile AR action RPG in which your real room becomes the battlefield. You star
 
 | Pillar | Meaning in play |
 |---|---|
-| Your room is the dungeon | Portals anchor to your floor. Monsters walk across your carpet. You dodge by physically stepping. |
+| Your room becomes the dungeon | A sealed hall replaces your room, placed on your floor. You roam it with a stick and dodge by physically stepping. |
 | Numbers you can feel | Every stat point changes something measurable: punch damage, cooldown, dodge distance, warning time. |
 | Secrets in the System | The UI hides what you have not earned. Classes do not exist until the Class Trial reveals them. |
 | Short, safe sessions | 3–8 minute Gates, a cleared 2×2 m area, break reminders, and a pause when tracking is lost. |
@@ -35,27 +35,21 @@ A mobile AR action RPG in which your real room becomes the battlefield. You star
 ## 3. Scene-by-scene flow
 
 ### 3.1 Vertical slice (built in this stage)
-One polished loop instead of a wave of small monsters: **wake up → Gate → walk through → closed arena → one boss → victory → more Gates.**
+**Safety → one wake-up inside a sealed dungeon hall → roam (stick), fight roaming monsters if you choose → walk into the Gate 5–6 steps ahead → closed arena → boss → back in the hall in front of a new Gate, monsters one tier harder.**
 
 | # | Scene / state | What happens | Player input | Exit condition |
 |---|---|---|---|---|
-| 1 | **Intro — wake (real room)** | About 8 s. Black screen, heartbeat and breathing, one dream line. Red light glows through closed eyelids, pulsing with the heartbeat. The eye opens as a soft almond shape with an eyelash fringe: a first crack of light, a heavy half-blink, wider, a second droop, then fully open. The room swims in and out of focus (double vision) and settles. **No System yet.** | none | about 8 s |
-| 2 | **PlaneScan (quiet)** | Plain hint text, not the System: "Look down at the floor around you…" | move phone | floor plane found |
-| 3 | **Safety** | 2×2 m clear area plus a clear path about 3 m ahead (you walk into a Gate). | tap | confirm |
-| 4 | **Reality break** (first run) | About 2.5 s of calm. Soft flicker (under 3 Hz), low hum, glowing cracks, tremor. The camera frame **shatters into glass shards**. | none | about 6 s |
-| 5 | **Faint** | Heavy lids fight to stay open twice, heart races then slows, black. | none | about 3 s |
-| 6 | **Wake again — the Gate** | Shorter wake-up (about 5 s) in the **same real room**. A huge Gate (2.6 m, swirling rings, inward-spiralling motes, floor glow, light) has torn open about 2.6 m ahead. | none | |
-| 7 | **The System speaks (first time)** | "…You are awake. Good." → "Player detected. You have been selected." → "A Gate has opened in front of you. Walk through it." Returning players see the Gate tear open and "Welcome back". | tap to skip typing | auto |
-| 8 | **PortalOpen** | The player **physically walks into the Gate** (laptop: WASD). Crossing the Gate's plane inside its rim → bright whiteout + rush of air. | walk | crossing |
-| 9 | **Arena** | While the screen is white, a **closed arena** is built centred on the player, facing the way they walked (entrance behind them). Opaque floor, walls all round (clear radius 2.2 m), the real room is gone. | | |
-| 10 | **Boss fight** | **Shardmaw** rises from the floor and roars. One boss, Souls-style (§3.2). First fight only: "Step aside when it winds up", "Hold to block the shard burst", "Strike when it staggers". | tap, hold, step | boss dies or HP 0 |
-| 11 | **Rewards** | +100 XP (exactly Level 2). **First boss kill unlocks** Inventory, Recovery Potion ×1, Skill Points (+1). Title "Gate Survivor". | | |
-| 12 | **LevelUp** | Time freezes, Status window, allocate 3 stat points. | +/− and Confirm | Confirm |
-| 13 | **Results** | "GATE CLEARED" (time, XP, level). CONTINUE / RESET PROGRESS. | tap | |
-| 14 | **More Gates** | **Two Gates open inside the arena** in different rank colours: green **D-Rank → Azure Shardmaw** (blue cracks, 1.6× HP / damage / poise, 180 XP) and cyan **E-Rank → Shardmaw** (rematch). Walking into one builds a fresh arena and starts that boss. Repeats forever. | walk | |
+| 1 | **Safety** (over the camera view) | Short screen: about 2×2 m clear, you travel with the on-screen stick, small real steps dodge, keep away from stairs / windows / roads, breaks every 10 min. | tap | confirm |
+| 2 | **Floor** (quiet hint) | "Point your phone at the floor and move it slowly." Plain text, not the System. After 15 s without a floor plane the floor is assumed 1.45 m below the phone. | move phone | floor found |
+| 3 | **Intro — the one wake-up** | The view fades to black. While it is black the **dungeon hall** is built around the player and the real room is switched off (no camera feed). Heartbeat and breathing, one dream line, red light through closed lids, two heavy half-blinks, double vision, focus: the player is **already inside the hall**. There is no second faint and no real-room wake. | none | about 9 s |
+| 4 | **The System speaks** | "…You are awake. Good." → "Player detected. You have been selected." → "You are inside a sealed dungeon. A Gate has opened ahead of you." → how to move, that monsters only attack when you get close or strike first, walk into the Gate when ready. Returning players: "Welcome back". | tap to skip typing | auto |
+| 5 | **Explore** (the hall) | A sealed stone hall about 24 × 36 m (§3.5). The Gate stands about 4.5 m ahead (5–6 steps). 2–3 roaming monsters live at lairs 14–28 m away. HUD: move stick, HP / stamina, compass arrow + distance to the Gate, target bar while a monster fights you. | stick, steps, tap, hold | walk into the Gate |
+| 6 | **Gate** | Crossing the Gate's plane inside its rim → bright whiteout + rush of air. The hall is hidden and a **closed arena** is built around the player, facing the way they walked. | walk | crossing |
+| 7 | **Boss fight** | **Shardmaw** (§3.2) exactly as before: physical stepping inside the arena (no stick), the arena boundary darkens past 1.3 m. | tap, hold, step | boss dies or HP 0 |
+| 8 | **Rewards / LevelUp / Results** | XP, first-kill unlocks, level-up stat allocation, "GATE CLEARED". | | CONTINUE |
+| 9 | **Back in the hall** | Whiteout, the arena is gone and the player stands 2.2 m in front of the Gate. After a clear: the next Gate (next `GateRankDefinition` in `GameContent`, cycling) tears open in the same place and every hall monster respawns **one tier harder (×1.35 HP and damage per cleared Gate)**. | | |
 
-Failure path: HP 0 → "You have fallen" → ENTER AGAIN (full heal, same boss, same arena) or RESET PROGRESS.
-Returning players skip 4–6.
+Failure paths: HP 0 against the boss → "You have fallen" → RETURN TO THE HALL (in front of the same Gate) or RESET PROGRESS. HP 0 in the hall → GET UP (full heal at the hall start, monsters back in their lairs) or RESET PROGRESS.
 
 ### 3.2 Boss: Shardmaw (E-rank Gatekeeper)
 A hunched giant of black glass, about 2.6 m tall, cracks glowing in the Gate's colour. Data: `BossDefinition` (`Boss_Shardmaw`, variant `Boss_AzureShardmaw`); the Gate (`GateRankDefinition.boss`) says which boss waits behind it.
@@ -103,15 +97,44 @@ A hunched giant of black glass, about 2.6 m tall, cracks glowing in the Gate's c
 `Home (System hub, 2D)` → `Gate board (pick a rank you have unlocked)` → `AR: scan → safety → walk through the Gate` → `Arena boss (higher ranks: a short elite fight first)` → `Rewards and Status` → `More Gates or Home`.
 Daily "System Quests" (offline, non-AR, push-ups or steps) give small XP so the game also works without a room.
 
+### 3.5 The dungeon hall and its roaming monsters
+**Hall.** `Art/DungeonHall/DungeonHall.fbx` (imported by MonarkX → Import Boss and Arena Art): origin = where the player stands on the floor, +Z = the way they face. `COL_*` meshes become MeshColliders with their renderers off; `T_<Set>_<Map>.png` sets become one URP material each; `DungeonHall_layout.json` gives the portal, lair centres, bounds, lights, fog and ambient. Without the art a procedural hall of the same size (walls, ceiling, pillar rows, rune circles at the lairs) is used. In AR the hall is placed on the detected floor where the player stands and fully hides the real room (opaque floor, walls and ceiling, camera feed off). It is not an ARAnchor: the stick moves the XR Origin, and anchors would travel with it.
+
+**Movement.** On-screen stick, bottom left (floating: the base appears under the thumb), 18% dead zone, 2.2 m/s at full tilt in the direction the camera faces. Real steps still move the player (that is how you dodge). Every frame the whole move (steps + stick) is swept as a 0.25 m capsule against the hall's colliders, so nothing walks through walls or pillars. Look = the phone's orientation (laptop: right mouse drag). Tap = punch and hold = block anywhere that is not UI; touches that start on the stick never punch.
+
+**Monsters (RPG discovery, nothing attacks automatically).** One monster per lair (`MonsterDefinition`, `GameContent.monsters`, cycled over the lairs).
+
+| Rule | Value |
+|---|---|
+| Passive | Idles, sniffs (nose to the floor) and wanders to random points within **4 m** of its lair. Ignores the player. |
+| Aggro | Only when the player comes within **4 m** (`aggroRadius`) or punches it, and only if it can take the hall's **aggro token**: one aggressive monster at a time, the others keep ignoring you. |
+| Fight | Alert roar (hyper-armour), then the boss's Souls rules through the shared `Combatant` component: stalks at its preferred distance, telegraphs (cracks brighten, floor marker, sound), stops turning before each hit, hit zones, poise and stagger, your stamina and block. |
+| Leash | More than **10 m** from its lair, or the player more than 10 m away: it gives the token back, walks home and heals to full. |
+| Death | XP (× tier), loot dropped as glowing shards you walk over ("Obtained: X" from the System), codex entry unlocked on the first kill (BAG → Codex), kills count toward the Inventory/Potion unlock. |
+| Tier | After each cleared Gate: HP, damage and poise × **1.35** per clear (×1.35, ×1.82, ×2.46…), XP × the same. The name shows "Tier II", "Tier III"… |
+
+**Shardling** (the first roamer, `Monster_Shardling`). Personality: curious, skittish and territorial; it sniffs at glowing runes, hoards broken glass and circles warily before it commits. Backstory: splinters that break off a Shardmaw when it forces its way through a Gate, each guarding the patch of floor where it fell, waiting to grow back into the giant it came from. Model: the Shardmaw model at 0.45× (1.17 m) with blue cracks until its own model lands (`Art/<Name>/<Name>.fbx` + `README_timings.json`, clips Idle, Wander, Alert, Chase, attacks, Hit, Stagger, Death; set `modelName`).
+
+| Stat (tier I) | Value | | Attack | Active (s) | Zone | Range used |
+|---|---|---|---|---|---|---|
+| HP | 60 | | Swipe R / L | 0.9–1.1 of 1.8 | arc r 1.5 m, its side + front | 0–1.4 m |
+| Attack | 9 (≈9 per hit at VIT 5) | | Lunge (slides 1.1 m) | 0.8–1.1 of 2.0 | line 2.2 × 0.7 m, ×1.2 | 1.3–2.4 m |
+| Defense / Poise | 1 / 25 (2 punches stagger) | | | | | |
+| Move / wander | 1.1 / 0.45 m/s, keeps 1.1–1.5 m | | | | | |
+| XP | 25 | | Loot | Glass Shard Fragment ×1–2 (100%), Recovery Potion (12%) | | |
+
+A model's `README_timings.json` (`{"clips":{"Clip":{"length":s,"hits":[[a,b]],"zone":"arc|box|line|radial","range":m,"blockOnly":bool}}}`) overrides the matching attack rows at spawn, and clips with hits that the table lacks become new attacks.
+
 ## 4. Controls
 | Input | Action | Notes |
 |---|---|---|
 | Tap | Punch (later: weapon light attack) | 1.4 m reach, 40° facing, 12 stamina, cooldown from AGI (§3.3) |
 | Hold (≥0.25 s) | Block | −80% damage (−100% vs Shard Burst), costs stamina per hit (§3.3) |
 | Swipe | Skill (direction picks one of 4 slots later) | Locked in the slice |
-| Physically step | Dodge / walk into Gates | The boss stops turning just before each hit; step out of its zone (§3.2) |
+| Move stick (bottom left) | Walk through the hall, 2.2 m/s | Floating base, dead zone; touches on it never punch (§3.5). Disabled in the boss arena |
+| Physically step | Dodge (and walk) | The boss stops turning just before each hit; step out of its zone (§3.2) |
 | Potion button | Drink potion | 40% max HP, 3 s cooldown |
-| Editor | LMB = touch, WASD = walk / step, RMB-drag = look, Space = block, Q = swipe, F = potion | |
+| Laptop | WASD or drag the on-screen stick = walk, LMB = touch, RMB-drag = look, Space = block, Q = swipe, F = potion | |
 
 ## 5. Stats (exact effects)
 Base at Level 1: all five stats = 5. **+3 free stat points per level** (full heal on level-up).
@@ -260,7 +283,7 @@ Each class has 3 branches with 4 nodes each (1–3 ranks per node, paid with ski
 |---|---|---|
 | Recovery Potion | +40% max HP, 3 s cooldown | Unlock grant (×1), E/D drops 25% |
 | Mana Draught | +50% mana | D+ drops |
-| Crystal Shard (E…CATACLYSM) | Crafting and minion upgrades | Every kill |
+| Crystal Shard (E…CATACLYSM) | Crafting and minion upgrades | Every kill (slice: Glass Shard Fragment from Shardlings) |
 | Gate Key | Re-enter a cleared rank | Quests |
 
 ## 13. Comfort and safety rules (design constraints)
@@ -268,6 +291,6 @@ Each class has 3 branches with 4 nodes each (1–3 ranks per node, paid with ski
 - Break reminder every 10 minutes. Gates are 8 minutes or less.
 - Tracking lost → game pauses automatically.
 - In the arena, more than 1.3 m from its centre → the screen darkens, the System says "Return to the arena" and the boss pauses; nearly black at 1.7 m.
-- The only long walk is into the first Gate (about 2.6 m straight ahead); the safety screen asks for that path to be clear.
+- Travel through the hall is done with the stick; real steps are only small dodges, so a 2×2 m cleared area is enough.
 - No required step longer than about 0.6 m. No backwards running. Telegraphs of at least 0.9 s, plus the Perception bonus.
 - No strobing. The flashes in the portal-tear effect stay below 3 Hz.

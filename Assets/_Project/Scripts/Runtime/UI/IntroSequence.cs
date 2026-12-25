@@ -7,7 +7,7 @@ using UnityEngine.UI;
 namespace MonarkX.UI
 {
     /// <summary>
-    /// Cinematic waking up (about 8 s): black → heartbeat and breathing → red light through closed eyelids →
+    /// Cinematic waking up (about 9 s): fade to black → heartbeat and breathing → red light through closed eyelids →
     /// heavy half-blinks through a soft almond-shaped eye opening with eyelash fringe → heavy blur that swims in and
     /// out (double vision) → focus. The eye shape is a runtime texture; its height animates the lids.
     /// Blur = URP Gaussian DoF (IntroBlur) plus a dark haze fallback. No flashing (every pulse is under 1.5 Hz).
@@ -135,10 +135,19 @@ namespace MonarkX.UI
 
         // ---------------- sequences ----------------
 
-        /// <summary>First wake-up in the real room, about 8 s.</summary>
-        public IEnumerator Play(bool keepPostProcessing)
+        /// <summary>
+        /// The one wake-up, about 9 s. The camera view fades to black, <paramref name="atBlack"/> runs (the dungeon hall is
+        /// built and the real room hidden while nothing is visible), then the eyes open inside the hall.
+        /// </summary>
+        public IEnumerator Play(bool keepPostProcessing, Action atBlack = null)
         {
+            Begin(false);
+            _lidAlpha = 0f;
+            SetOpen(1.6f);
+            yield return Anim(0.8f, k => _black.color = new Color(0f, 0f, 0f, k));
             Begin(true);
+            atBlack?.Invoke();
+            yield return null; // one frame for the hall to exist before anything is revealed
             _blur.SetAmount(1f);
             if (_audio)
             {
@@ -173,76 +182,6 @@ namespace MonarkX.UI
                 if (_audio)
                 {
                     _audio.SetHeartbeat(0.9f * (1f - k));
-                    _audio.SetBreathingVolume(1f - k);
-                }
-            });
-            End(keepPostProcessing);
-        }
-
-        /// <summary>Eyes roll shut: heavy lids, a couple of fights to stay awake, heart racing then slowing. Ends black.</summary>
-        public IEnumerator Faint()
-        {
-            Begin(false);
-            _lidAlpha = 0f;
-            _warmth = 0f;
-            SetOpen(1.6f);
-            if (_audio)
-            {
-                _audio.StartBreathing();
-                _audio.StartHeartbeat(0.8f, 1.15f);
-            }
-            yield return Anim(0.6f, k => { SetOpen(Mathf.Lerp(1.6f, 0.45f, Ease(k))); _lidAlpha = Mathf.Clamp01(k * 3f); SetBlur(0.6f * k); });
-            yield return Anim(0.45f, k => SetOpen(Mathf.Lerp(0.45f, 0.6f, k)));
-            yield return Anim(0.5f, k => { SetOpen(Mathf.Lerp(0.6f, 0.18f, k)); SetBlur(0.6f + 0.3f * k); });
-            yield return Anim(0.35f, k => SetOpen(Mathf.Lerp(0.18f, 0.3f, k)));
-            yield return Anim(0.8f, k =>
-            {
-                SetOpen(Mathf.Lerp(0.3f, 0f, Ease(k)));
-                if (_audio) _audio.SetHeartbeat(0.8f, Mathf.Lerp(1.15f, 0.8f, k));
-            });
-            yield return Anim(0.6f, k =>
-            {
-                _black.color = new Color(0f, 0f, 0f, k);
-                if (_audio)
-                {
-                    _audio.SetHeartbeat(Mathf.Lerp(0.8f, 0.3f, k), 0.8f);
-                    _audio.SetBreathingVolume(1f - k);
-                }
-            });
-            _black.color = Color.black;
-            _black.raycastTarget = true;
-        }
-
-        /// <summary>Second, shorter awakening after the faint (about 5 s).</summary>
-        public IEnumerator Reawaken(bool keepPostProcessing)
-        {
-            Begin(true);
-            SetBlur(1f);
-            if (_audio)
-            {
-                _audio.StartBreathing();
-                _audio.StartHeartbeat(0.8f, 0.9f);
-            }
-            yield return Wait(1.0f);
-            yield return Anim(0.8f, k => { _black.color = new Color(0f, 0f, 0f, 1f - k); _warmth = 0.8f * k; });
-            _black.color = Color.clear;
-            yield return Anim(0.5f, k => SetOpen(0.3f * Ease(k)));
-            yield return Anim(0.3f, k => SetOpen(Mathf.Lerp(0.3f, 0.08f, k)));
-            yield return Wait(0.25f);
-            yield return Anim(0.9f, k => { SetOpen(Mathf.Lerp(0.08f, 0.7f, Ease(k))); _warmth = 0.8f * (1f - k); });
-            yield return Anim(0.25f, k => SetOpen(Mathf.Lerp(0.7f, 0.45f, k)));
-            yield return Anim(0.8f, k =>
-            {
-                SetOpen(Mathf.Lerp(0.45f, 1.6f, Ease(k)));
-                _lidAlpha = 1f - Mathf.Clamp01((k - 0.6f) / 0.4f);
-                SetBlur(0.9f * Wobble());
-            });
-            yield return Anim(1.6f, k =>
-            {
-                SetBlur(Mathf.Lerp(0.8f, 0f, k) * Wobble());
-                if (_audio)
-                {
-                    _audio.SetHeartbeat(0.8f * (1f - k), 0.9f);
                     _audio.SetBreathingVolume(1f - k);
                 }
             });

@@ -3,6 +3,8 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using MonarkX.Data;
+using MonarkX.Gameplay;
+using MonarkX.Logic;
 using UnityEditor;
 using UnityEditor.Animations;
 using UnityEngine;
@@ -11,22 +13,31 @@ namespace MonarkX.EditorTools
 {
     /// <summary>
     /// Menu: MonarkX → Import Boss and Arena Art.
-    /// Configures Art/Shardmaw/Shardmaw.fbx (Generic rig, clips renamed to their take names, Idle/Stalk looping),
-    /// builds an AnimatorController with one state per clip (the boss CrossFades by name from code, no transitions,
-    /// no root motion), builds URP Lit materials from the PNGs next to each FBX, saves Shardmaw.prefab and
-    /// Arena.prefab, and fills Data/ArtLibrary.asset + GameContent.art. Missing files fall back to placeholders.
+    /// Configures Art/Shardmaw/Shardmaw.fbx and every Art/&lt;Name&gt;/&lt;Name&gt;.fbx monster (Generic rig, clips renamed
+    /// to their take names, locomotion clips looping), builds an AnimatorController per model with one state per clip
+    /// (code CrossFades by name, no transitions, no root motion), builds URP Lit materials from the PNGs next to each
+    /// FBX, imports Art/DungeonHall/DungeonHall.fbx (one material per T_&lt;Set&gt;_* texture set, COL_* meshes →
+    /// MeshColliders with renderers off) and its layout JSON, saves the prefabs and fills Data/ArtLibrary.asset +
+    /// GameContent.art. Missing files fall back to the procedural versions.
     /// </summary>
     public static class ArtImporter
     {
         private const string ArtDir = "Assets/_Project/Art";
         private const string ArenaFbx = ArtDir + "/Arena/Arena.fbx";
         private const string ShardmawFbx = ArtDir + "/Shardmaw/Shardmaw.fbx";
+        private const string HallDir = ArtDir + "/DungeonHall";
+        private const string HallFbx = HallDir + "/DungeonHall.fbx";
+        private const string HallLayoutJson = HallDir + "/DungeonHall_layout.json";
         private const string DataDir = "Assets/_Project/Data";
         private const string MatDir = "Assets/_Project/Materials";
 
-        private static readonly string[] LoopClips = { BossClips.Idle, BossClips.Stalk };
+        private static readonly string[] LoopClips = { BossClips.Idle, BossClips.Stalk, "Wander", "Chase", "Sniff" };
         private static readonly string[] RequiredClips =
             { "Idle", "Stalk", "Roar", "SwipeR", "SwipeL", "Combo3", "Slam", "Lunge", "ShardBurst", "Stagger", "Death" };
+        private static readonly string[] MonsterClips = { "Idle", "Wander", "Alert", "Chase", "Hit", "Stagger", "Death" };
+        private static readonly string[] NotMonsters = { "Shardmaw", "Arena", "DungeonHall", "Blender" };
+        private static readonly string[] MapSuffixes =
+            { "BaseColor", "Albedo", "Normal", "MetallicSmoothness", "Metallic", "EmissionMask", "Emission", "Emissive", "AO", "Occlusion", "Roughness" };
 
         [MenuItem("MonarkX/Import Boss and Arena Art", priority = 3)]
         public static void ImportMenu()
@@ -53,6 +64,11 @@ namespace MonarkX.EditorTools
             }
             lib.shardmawPrefab = ImportShardmaw(report);
             lib.arenaPrefab = ImportArena(report);
+            lib.dungeonHallPrefab = ImportHall(report);
+            lib.dungeonHallLayout = AssetDatabase.LoadAssetAtPath<TextAsset>(HallLayoutJson);
+            if (lib.dungeonHallPrefab && !lib.dungeonHallLayout)
+                report.AppendLine($"• WARNING: {HallLayoutJson} not found → default layout (Gate 4.5 m ahead, three lairs).");
+            lib.monsters = ImportMonsters(report);
             EditorUtility.SetDirty(lib);
             content.art = lib;
             EditorUtility.SetDirty(content);
@@ -85,6 +101,11 @@ namespace MonarkX.EditorTools
                 content.nextGates = new[] { gateD, e };
                 EditorUtility.SetDirty(content);
             }
+            if (content.monsters == null || content.monsters.Length == 0)
+            {
+                content.monsters = new[] { LoadOrCreate($"{DataDir}/Monster_Shardling.asset", MonsterDefinition.CreateShardling) };
+                EditorUtility.SetDirty(content);
+            }
             if (content.materials && !content.materials.portalParticle)
             {
                 content.materials.portalParticle = LoadOrCreate($"{MatDir}/MX_PortalParticle.mat",
@@ -115,7 +136,34 @@ namespace MonarkX.EditorTools
                 report.AppendLine($"• {ShardmawFbx} not found → the fight uses the procedural Shardmaw.");
                 return null;
             }
-            var imp = (ModelImporter)AssetImporter.GetAtPath(ShardmawFbx);
+            return ImportAnimatedModel(ShardmawFbx, "Shardmaw", RequiredClips, report);
+        }
+
+        /// <summary>Every Art/&lt;Name&gt;/&lt;Name&gt;.fbx that is not the boss, arena or hall: a monster model + its timings.</summary>
+        private static ArtLibrary.MonsterArt[] ImportMonsters(StringBuilder report)
+        {
+            var list = new List<ArtLibrary.MonsterArt>();
+            foreach (var folder in Directory.GetDirectories(ArtDir))
+            {
+                var name = Path.GetFileName(folder);
+                var fbx = $"{ArtDir}/{name}/{name}.fbx";
+                if (NotMonsters.Contains(name) || !File.Exists(fbx)) continue;
+                var prefab = ImportAnimatedModel(fbx, name, MonsterClips, report);
+                var timings = AssetDatabase.LoadAssetAtPath<TextAsset>($"{ArtDir}/{name}/README_timings.json");
+                if (!timings) report.AppendLine($"• {name}: no README_timings.json → its MonsterDefinition timings are used as they are.");
+                list.Add(new ArtLibrary.MonsterArt { name = name, prefab = prefab, timings = timings });
+            }
+            if (list.Count == 0) report.AppendLine("• No monster models yet → hall monsters use the Shardmaw model scaled down (Shardling).");
+            return list.ToArray();
+        }
+
+        private static GameObject ImportAnimatedModel(string fbx, string name, string[] requiredClips, StringBuilder report)
+        {
+            var dir = Path.GetDirectoryName(fbx)?.Replace('\\', '/');
+            var timings = AssetDatabase.LoadAssetAtPath<TextAsset>(dir + "/README_timings.json");
+            var clipInfo = MiniJson.Obj(MiniJson.Parse(timings ? timings.text : null), "clips");
+
+            var imp = (ModelImporter)AssetImporter.GetAtPath(fbx);
             imp.animationType = ModelImporterAnimationType.Generic;
             imp.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
             imp.importAnimation = true;
@@ -125,16 +173,15 @@ namespace MonarkX.EditorTools
             {
                 int bar = c.name.LastIndexOf('|'); // Blender exports "Armature|Idle"
                 if (bar >= 0) c.name = c.name.Substring(bar + 1);
-                c.loopTime = LoopClips.Contains(c.name);
+                c.loopTime = LoopClips.Contains(c.name) || MiniJson.Bool(MiniJson.Obj(clipInfo, c.name), "loop", false);
             }
             imp.clipAnimations = clips;
             imp.SaveAndReimport();
 
-            var dir = Path.GetDirectoryName(ShardmawFbx)?.Replace('\\', '/');
-            var controller = BuildController(dir + "/Shardmaw.controller", report);
-            var mat = BuildMaterial(dir, "Shardmaw", report);
+            var controller = BuildController(fbx, $"{dir}/{name}.controller", requiredClips, report);
+            var mat = BuildMaterial(dir, name, report);
 
-            var model = AssetDatabase.LoadAssetAtPath<GameObject>(ShardmawFbx);
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(fbx);
             var inst = (GameObject)PrefabUtility.InstantiatePrefab(model);
             PrefabUtility.UnpackPrefabInstance(inst, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
             var anim = inst.GetComponent<Animator>();
@@ -143,28 +190,28 @@ namespace MonarkX.EditorTools
             anim.applyRootMotion = false;
             anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             if (mat) ApplyMaterial(inst, mat);
-            var prefab = PrefabUtility.SaveAsPrefabAsset(inst, dir + "/Shardmaw.prefab");
+            var prefab = PrefabUtility.SaveAsPrefabAsset(inst, $"{dir}/{name}.prefab");
             Object.DestroyImmediate(inst);
-            report.AppendLine($"• Shardmaw: prefab, controller ({clips.Length} clips) and material built.");
+            report.AppendLine($"• {name}: prefab, controller ({clips.Length} clips) and material built.");
             return prefab;
         }
 
-        private static AnimatorController BuildController(string path, StringBuilder report)
+        private static AnimatorController BuildController(string fbx, string path, string[] requiredClips, StringBuilder report)
         {
             AssetDatabase.DeleteAsset(path); // rebuilt from the clips every time
             var ctrl = AnimatorController.CreateAnimatorControllerAtPath(path);
             var sm = ctrl.layers[0].stateMachine;
             var found = new HashSet<string>();
-            foreach (var clip in AssetDatabase.LoadAllAssetsAtPath(ShardmawFbx).OfType<AnimationClip>())
+            foreach (var clip in AssetDatabase.LoadAllAssetsAtPath(fbx).OfType<AnimationClip>())
             {
                 if (clip.name.StartsWith("__preview__") || !found.Add(clip.name)) continue;
                 var state = sm.AddState(clip.name);
                 state.motion = clip;
                 if (clip.name == BossClips.Idle) sm.defaultState = state;
             }
-            var missing = RequiredClips.Where(c => !found.Contains(c)).ToArray();
+            var missing = requiredClips.Where(c => !found.Contains(c)).ToArray();
             if (missing.Length > 0)
-                report.AppendLine($"• WARNING: Shardmaw.fbx has no clip named {string.Join(", ", missing)}. Those moves will freeze on the last pose.");
+                report.AppendLine($"• WARNING: {Path.GetFileName(fbx)} has no clip named {string.Join(", ", missing)}. Those moves will freeze on the last pose.");
             return ctrl;
         }
 
@@ -196,6 +243,129 @@ namespace MonarkX.EditorTools
             return prefab;
         }
 
+        // ---------------- Dungeon hall ----------------
+
+        private static GameObject ImportHall(StringBuilder report)
+        {
+            if (!File.Exists(HallFbx))
+            {
+                report.AppendLine($"• {HallFbx} not found → the procedural dungeon hall is used.");
+                return null;
+            }
+            var imp = (ModelImporter)AssetImporter.GetAtPath(HallFbx);
+            imp.animationType = ModelImporterAnimationType.None;
+            imp.importAnimation = false;
+            imp.materialImportMode = ModelImporterMaterialImportMode.ImportViaMaterialDescription; // keeps the FBX slot names
+            imp.SaveAndReimport();
+
+            // One URP material per T_<Set>_<Map>.png set; FBX material slots are remapped to the set with the closest name.
+            var layoutAsset = AssetDatabase.LoadAssetAtPath<TextAsset>(HallLayoutJson);
+            var layoutMats = MiniJson.Obj(MiniJson.Parse(layoutAsset ? layoutAsset.text : null), "materials");
+            var sets = BuildMaterialSets(HallDir, report, setName =>
+            {
+                if (layoutMats == null) return 0f;
+                foreach (var entry in layoutMats) // the layout names sets without the "DungeonHall_" prefix
+                    if (setName == entry.Key || setName.EndsWith("_" + entry.Key)) return (float)MiniJson.Num(entry.Value, "emissionIntensity", 0);
+                return 0f;
+            });
+            var slotNames = new HashSet<string>(AssetDatabase.LoadAllAssetsAtPath(HallFbx).OfType<Material>().Select(m => m.name));
+            foreach (var kv in imp.GetExternalObjectMap())
+                if (kv.Key.type == typeof(Material)) slotNames.Add(kv.Key.name);
+            foreach (var slot in slotNames)
+            {
+                var m = MatchSet(sets, slot);
+                if (m) imp.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), slot), m);
+            }
+            imp.SaveAndReimport();
+
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(HallFbx);
+            var inst = (GameObject)PrefabUtility.InstantiatePrefab(model);
+            PrefabUtility.UnpackPrefabInstance(inst, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+            DungeonHall.SetupColliders(inst);
+            int colliders = inst.GetComponentsInChildren<MeshCollider>(true).Length;
+            // Slots that matched no set: try the object's own name, so "Floor_01" still gets the floor set.
+            var built = new HashSet<Material>(sets.Values);
+            foreach (var r in inst.GetComponentsInChildren<Renderer>(true))
+            {
+                if (!r.enabled) continue;
+                var mats = r.sharedMaterials;
+                var byName = MatchSet(sets, r.name);
+                for (int i = 0; i < mats.Length; i++)
+                    if ((!mats[i] || !built.Contains(mats[i])) && byName) mats[i] = byName;
+                r.sharedMaterials = mats;
+            }
+            var prefab = PrefabUtility.SaveAsPrefabAsset(inst, HallDir + "/DungeonHall.prefab");
+            Object.DestroyImmediate(inst);
+            report.AppendLine($"• DungeonHall: prefab, {sets.Count} material set(s), {colliders} COL_* collider(s).");
+            if (colliders == 0) report.AppendLine("• WARNING: DungeonHall.fbx has no COL_* meshes → only the layout bounds stop the player.");
+            return prefab;
+        }
+
+        /// <summary>T_&lt;Set&gt;_&lt;Map&gt;.png files grouped by set → one saved URP Lit material each (M_&lt;Set&gt;.mat, edited in place), emission scaled per set.</summary>
+        private static Dictionary<string, Material> BuildMaterialSets(string dir, StringBuilder report, System.Func<string, float> emissionIntensity)
+        {
+            var groups = new Dictionary<string, Dictionary<string, string>>();
+            foreach (var file in Directory.GetFiles(dir, "*.png"))
+            {
+                var path = file.Replace('\\', '/');
+                var n = Path.GetFileNameWithoutExtension(path);
+                if (n.StartsWith("T_", System.StringComparison.OrdinalIgnoreCase)) n = n.Substring(2);
+                var suffix = MapSuffixes.FirstOrDefault(m => n.EndsWith("_" + m, System.StringComparison.OrdinalIgnoreCase));
+                if (suffix == null) continue;
+                var set = n.Substring(0, n.Length - suffix.Length - 1);
+                if (!groups.TryGetValue(set, out var maps)) groups[set] = maps = new Dictionary<string, string>();
+                maps[suffix.ToLowerInvariant()] = path;
+            }
+            var result = new Dictionary<string, Material>();
+            foreach (var g in groups)
+            {
+                string Get(params string[] keys) => keys.Select(k => g.Value.TryGetValue(k.ToLowerInvariant(), out var v) ? v : null).FirstOrDefault(v => v != null);
+                var mat = CreateLit(g.Key, Get("BaseColor", "Albedo"), Get("Normal"), Get("MetallicSmoothness", "Metallic"),
+                    Get("EmissionMask", "Emission", "Emissive"), Get("AO", "Occlusion"));
+                float glow = emissionIntensity(g.Key);
+                if (glow > 0f && mat.HasProperty("_EmissionMap") && mat.GetTexture("_EmissionMap")) MaterialLibrary.SetEmission(mat, Color.white * glow);
+                var matPath = $"{dir}/M_{g.Key}.mat";
+                var existing = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+                if (existing)
+                {
+                    existing.shader = mat.shader;
+                    existing.CopyPropertiesFromMaterial(mat); // same asset, so remaps made earlier stay valid
+                    existing.shaderKeywords = mat.shaderKeywords;
+                    EditorUtility.SetDirty(existing);
+                    Object.DestroyImmediate(mat);
+                    mat = existing;
+                }
+                else AssetDatabase.CreateAsset(mat, matPath);
+                result[g.Key] = mat;
+            }
+            if (result.Count == 0) report.AppendLine($"• WARNING: no T_<Set>_BaseColor.png in {dir}.");
+            return result;
+        }
+
+        /// <summary>The set whose name best matches a material slot or object name (exact, contains, or its last word).</summary>
+        private static Material MatchSet(Dictionary<string, Material> sets, string name)
+        {
+            string Norm(string x) => new string((x ?? "").ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
+            var n = Norm(name);
+            if (n.Length == 0) return null;
+            Material best = null;
+            int bestScore = 0;
+            foreach (var kv in sets)
+            {
+                var full = Norm(kv.Key);
+                var last = Norm(kv.Key.Split('_').Last());
+                int score = n == full ? 1000
+                    : full.Length > 0 && (n.Contains(full) || full.Contains(n)) ? 100 + Mathf.Min(n.Length, full.Length)
+                    : last.Length > 1 && n.Contains(last) ? last.Length : 0;
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    best = kv.Value;
+                }
+            }
+            return best;
+        }
+
         // ---------------- materials ----------------
 
         /// <summary>URP Lit material from *_BaseColor / *_Normal / *_MetallicSmoothness / *_Emission / *_AO PNGs in dir.</summary>
@@ -216,6 +386,17 @@ namespace MonarkX.EditorTools
             emission = emissionMask ?? emission; // a grey mask tints cleanly per boss (cyan / blue cracks)
             if (baseMap == null) report.AppendLine($"• WARNING: no *_BaseColor.png in {dir}.");
 
+            var mat = CreateLit(name, baseMap, normal, metal, emission, ao);
+
+            var matPath = $"{dir}/{name}.mat";
+            AssetDatabase.DeleteAsset(matPath);
+            AssetDatabase.CreateAsset(mat, matPath);
+            return mat;
+        }
+
+        /// <summary>URP Lit material from texture paths (any may be null). Not saved.</summary>
+        private static Material CreateLit(string name, string baseMap, string normal, string metal, string emission, string ao)
+        {
             ConfigureTexture(normal, TextureImporterType.NormalMap, false);
             ConfigureTexture(metal, TextureImporterType.Default, false);
             ConfigureTexture(ao, TextureImporterType.Default, false);
@@ -234,10 +415,6 @@ namespace MonarkX.EditorTools
             }
             if (SetTex(mat, ao, "_OcclusionMap")) mat.EnableKeyword("_OCCLUSIONMAP");
             if (SetTex(mat, emission, "_EmissionMap")) MaterialLibrary.SetEmission(mat, Color.white); // runtime tints it per boss
-
-            var matPath = $"{dir}/{name}.mat";
-            AssetDatabase.DeleteAsset(matPath);
-            AssetDatabase.CreateAsset(mat, matPath);
             return mat;
         }
 
