@@ -1,0 +1,62 @@
+using System;
+using System.Collections.Generic;
+using MonarkX.Logic;
+
+namespace MonarkX.Core
+{
+    [Serializable]
+    public class ItemStackData
+    {
+        public string itemId;
+        public int count;
+    }
+
+    [Serializable]
+    public class SaveData
+    {
+        public int version = SaveService.CurrentVersion;
+        public int level = 1;
+        public int xp;
+        public StatBlock stats = StatBlock.Uniform(5);
+        public int unspentStatPoints;
+        public int skillPoints;
+        public int totalKills;
+        public bool potionsUnlocked;
+        public bool skillPointsUnlocked;
+        public bool introSeen;
+        public string title = "The Nameless";
+        public int highestRankCleared = -1;
+        public List<ItemStackData> inventory = new List<ItemStackData>();
+        public long savedAtUnix;
+
+        public static SaveData FromRuntime(PlayerProgression p, Inventory inv, bool introSeen, int highestRankCleared)
+        {
+            var data = new SaveData
+            {
+                level = p.Level,
+                xp = p.Xp,
+                stats = p.Stats,
+                unspentStatPoints = p.UnspentStatPoints,
+                skillPoints = p.SkillPoints,
+                totalKills = p.TotalKills,
+                potionsUnlocked = p.PotionsUnlocked,
+                skillPointsUnlocked = p.SkillPointsUnlocked,
+                title = p.Title,
+                introSeen = introSeen,
+                highestRankCleared = highestRankCleared,
+                savedAtUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
+            };
+            foreach (var kv in inv.All) data.inventory.Add(new ItemStackData { itemId = kv.Key, count = kv.Value });
+            return data;
+        }
+
+        public void ApplyTo(PlayerProgression p, Inventory inv)
+        {
+            p.Restore(level, xp, stats, unspentStatPoints, skillPoints, totalKills, potionsUnlocked,
+                skillPointsUnlocked, title);
+            inv.Clear();
+            if (inventory == null) return;
+            foreach (var s in inventory) inv.Add(s.itemId, s.count);
+        }
+    }
+}
