@@ -35,14 +35,13 @@ for s in 'LR':
     bone(b('Foot'), b('Shin'), J['ankle' + s], J['toe' + s])
     bone(b('Toe'), b('Foot'), J['toe' + s], J['toeend' + s])
 CH = {}
-for n, x in (('L', .30), ('C', 0.), ('R', -.30)):          # cloak chains; the points sit on the simulated cloth
-    z0 = 2.12
-    pts = [V(x * (1 + .45 * i), (.19 if x else .29) + (.05 if x else .085) * i, z0 - .50 * i) for i in range(5)]
-    CH['Cloak' + n] = pts
+for n, sx in (('L', 1), ('C', 0), ('R', -1)):               # chains run down the middle of the simulated cloth
+    CH['Cloak' + n] = [V(sx * x, ys if sx else yc, z) for x, ys, yc, z in ((.30, .19, .31, 2.12), (.40, .22, .40, 1.62), (.46, .27, .46, 1.12), (.53, .345, .51, .62), (.57, .42, .51, .19))]
 CH['Tabard'] = [V(0, -.165 - .02 * i, 1.36 - .30 * i) for i in range(4)]
+CH['TabardB'] = [V(0, .23, z) for z in (1.38, 1.13, .88, .64)]
 for c, pts in CH.items():
     for i in range(len(pts) - 1):
-        bone(f'{c}{i + 1}', ('Hips' if c == 'Tabard' else 'Spine3') if i == 0 else f'{c}{i}', pts[i], pts[i + 1])
+        bone(f'{c}{i + 1}', ('Hips' if c[:6] == 'Tabard' else 'Spine3') if i == 0 else f'{c}{i}', pts[i], pts[i + 1])
 HR = hand_frame('R')
 WO = J['wristR'] + HR @ GRIP
 WR = np.stack([-HR[:, 2], np.cross(HR[:, 0], -HR[:, 2]), HR[:, 0]], 1)      # weapon axes at rest: z along the thumb side, -x (edge) away from the palm heel
@@ -121,19 +120,16 @@ def weights(bind, P, uv=None):
             best[m] = d[m]
             w = chain_w(t[m], [.0, 1.0], ['Hand.' + s, n + '1.' + s, n + '2.' + s], .10)
             W[m] = w
-    elif bind in ('skirtL', 'skirtR', 'tabardB', 'chest'):                    # loose cloth
+    elif bind in ('skirtL', 'skirtR', 'chest'):                    # loose cloth
         k = step(.08, .75, uv[:, 1])
         if bind == 'chest':
             W[:, BI['Spine3']], W[:, BI['Hips']] = 1 - step(1.75, 1.45, z), step(1.75, 1.45, z)
-        elif bind == 'tabardB':
-            W[:, BI['Hips']] = 1 - .7 * k
-            l = step(-.12, .12, P[:, 0])
-            W[:, BI['Thigh.L']], W[:, BI['Thigh.R']] = .7 * k * l, .7 * k * (1 - l)
         else:
             W[:, BI['Hips']], W[:, BI['Thigh.' + s]] = 1 - .85 * k, .85 * k
-    elif bind == 'tabardF':
-        t, _ = seg_t(P, CH['Tabard'])
-        W = chain_w(t, [.12, 1, 2], ['Hips', 'Tabard1', 'Tabard2', 'Tabard3'], .3)
+    elif bind[:6] == 'tabard':
+        c = 'Tabard' + bind[6:].replace('F', '')
+        t, _ = seg_t(P, CH[c])
+        W = chain_w(t, [.12, 1, 2], ['Hips', c + '1', c + '2', c + '3'], .3)
     elif bind == 'cloak':
         u = uv[:, 0] * -1 if P[uv[:, 0] > .5, 0].mean() < 0 else uv[:, 0]
         a = np.clip(1 - np.abs(np.stack([u - .72, u, u + .72], 1)) / .72, 0, 1)
@@ -159,7 +155,7 @@ def skin(P, top, w, M):
 
 
 # ---------------------------------------------------------------- pose solver
-eul = lambda e: Rot.from_euler('xyz', e, degrees=True).as_matrix()            # world axes: x bow (-) / rear (+), y roll, z turn
+eul = lambda e: Rot.from_euler('xyz', e, degrees=True).as_matrix()            # world axes: x bow (+) / rear (-), y roll, z turn
 
 
 def about(M, p, R):
@@ -221,8 +217,8 @@ def solve(c):
         FM = place(fr, ball, ball + c['foot' + s])                            # feet pivot on the ball
         M['Thigh.' + s], M['Shin.' + s], end = ik(M, L, K, A, tp(M['Hips'], L), tp(FM, A), V(.25 if s == 'L' else -.25, -1, 0) + M['Hips'][:3, :3] @ V(0, -.6, 0))
         M['Foot.' + s] = place(fr, A, end)
-        tr = eul((min(0, c['footr' + s][0]) * 0, 0, c['footr' + s][2]))
-        M['Toe.' + s] = place(tr if c['foot' + s][2] < .03 else fr, ball, tp(M['Foot.' + s], ball))
+        tr = eul((min(0, c['footr' + s][0]) + max(0, c['footr' + s][0]) * step(.02, .16, float(c['foot' + s][2])), 0, c['footr' + s][2]))      # toes stay flat while the heel lifts
+        M['Toe.' + s] = place(tr, ball, tp(M['Foot.' + s], ball))
     # weapon drives the hands
     wz = unit(np.asarray(c['waxis'], float))
     ed = np.asarray(c['wedge'], float)
