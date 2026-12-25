@@ -1,0 +1,1 @@
+Preview videos of an exported monster FBX in a headless browser. Setup: copy this folder to /tmp/three, run `npm i three@0.170` there, then `bash all.sh <Unity art folder> <Name> <distance> <look height> <emission> Clip:from-to:angle ...` (frames at 30 fps).

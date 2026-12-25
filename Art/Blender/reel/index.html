@@ -1,0 +1,19 @@
+<body style="margin:0;background:#000"><script type="importmap">{"imports":{"three":"/tmp/three/node_modules/three/build/three.module.js"}}</script><script type="module">
+import * as T from 'three'; import {FBXLoader} from '/tmp/three/node_modules/three/examples/jsm/loaders/FBXLoader.js'; import {RoomEnvironment} from '/tmp/three/node_modules/three/examples/jsm/environments/RoomEnvironment.js'
+const q=new URLSearchParams(location.search), dir=q.get('dir'), nm=q.get('n'), W=1280,H=720, eI=+(q.get('e')||5), sz=+(q.get('sz')||1)
+const r=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true}); r.setSize(W,H); document.body.append(r.domElement); r.shadowMap.enabled=true; r.shadowMap.type=T.PCFSoftShadowMap; r.toneMapping=T.ACESFilmicToneMapping; r.toneMappingExposure=2.1
+const s=new T.Scene(); s.background=new T.Color(0x10141a); s.fog=new T.Fog(0x10141a,4*sz,11*sz); s.environment=new T.PMREMGenerator(r).fromScene(new RoomEnvironment()).texture; s.environmentIntensity=.25
+const tl=new T.TextureLoader(), tx=async(k,srgb)=>{try{const t=await tl.loadAsync(dir+'/T_'+nm+'_'+k+'.png'); t.anisotropy=4; if(srgb)t.colorSpace=T.SRGBColorSpace; return t}catch(e){return null}}
+const [bc,no,ms,em,ao,fur]=await Promise.all([tx('BaseColor',1),tx('Normal'),tx('MetallicSmoothness'),tx('Emission',1),tx('AO'),tx('Fur',1)])
+const m=new T.MeshStandardMaterial({map:bc,normalMap:no,metalnessMap:ms,metalness:0,roughness:.62,emissiveMap:em,emissive:0xffffff,emissiveIntensity:eI,aoMap:ao}), fm=new T.MeshStandardMaterial({map:fur||bc,alphaTest:.4,side:2,roughness:.85})
+const o=await new FBXLoader().loadAsync(dir+'/'+nm+'.fbx'); s.add(o); const bb=new T.Box3().setFromObject(o)
+o.traverse(c=>{if(c.isMesh){const f=x=>/fur|cloth/i.test(x.name)&&fur?fm:m; c.material=Array.isArray(c.material)?c.material.map(f):f(c.material); c.castShadow=c.receiveShadow=true; c.frustumCulled=false}})
+const g=new T.Mesh(new T.PlaneGeometry(60,60),new T.MeshStandardMaterial({color:0x0b0c0e,roughness:1})); g.rotation.x=-Math.PI/2; g.receiveShadow=true; s.add(g); const gr=new T.GridHelper(60,120,0x1c2026,0x1c2026); gr.position.y=.002; s.add(gr)
+const L=(c,i,p,sh)=>{const l=new T.DirectionalLight(c,i); l.userData.p=new T.Vector3(...p).multiplyScalar(sz); if(sh){l.castShadow=true;l.shadow.mapSize.set(2048,2048);const k=l.shadow.camera;k.left=k.bottom=-2.2*sz;k.right=k.top=2.2*sz;l.shadow.bias=-.0006;l.shadow.normalBias=.01} s.add(l,l.target);return l}
+const ls=[L(0xffeedd,3.2,[-1.6,3,2.4],1),L(0x86b4ff,4.5,[2,2,-2.6]),L(0x9fc0ff,2,[-2.6,1.6,-1.6])]
+const cam=new T.PerspectiveCamera(32,W/H,.05,60), mix=new T.AnimationMixer(o); let cur=''
+window.info={clips:o.animations.map(a=>[a.name,a.duration]),bb:[bb.min.toArray(),bb.max.toArray()]}
+window.frame=(clip,t,z,az,dist,h)=>{if(cur!=clip){mix.stopAllAction();const a=o.animations.find(a=>a.name.split('|').pop()==clip);const x=mix.clipAction(a);x.reset().setLoop(T.LoopOnce);x.clampWhenFinished=true;x.play();cur=clip} mix.setTime(t); o.position.z=z.at
+ const c=z.cam,a=az*Math.PI/180; cam.position.set(Math.sin(a)*dist,h*1.5,c+Math.cos(a)*dist); cam.lookAt(0,h,c); for(const l of ls){l.position.copy(l.userData.p);l.position.z+=c;l.target.position.set(0,0,c)} r.render(s,cam); return r.domElement.toDataURL('image/jpeg',.93)}
+window.ready=1
+</script>
