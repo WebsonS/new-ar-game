@@ -47,6 +47,15 @@ namespace MonarkX.Data
         [Range(0f, 1f)] public float phase2Threshold = 0.5f;
         public float phase2Speed = 1.25f;
 
+        [Header("Model and clips")]
+        [Tooltip("Art/<modelName>/<modelName>.fbx. Falls back to the Shardmaw model if it isn't imported.")]
+        public string modelName = "Shardmaw";
+        public string introClip = BossClips.Roar;
+        public float introSeconds = BossClips.RoarSeconds;
+        [Tooltip("Clip played on a poise break (Hask kneels).")]
+        public string staggerClip = BossClips.Stagger;
+        public float deathSeconds = BossClips.DeathSeconds;
+
         [Header("Look")]
         [ColorUsage(false, true)] public Color crackColor = new Color(0.5f, 0.89f, 1f) * 3f;
         public float height = 2.6f;

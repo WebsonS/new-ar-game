@@ -56,7 +56,7 @@ namespace MonarkX.Gameplay
             b.AttackPower = def.attack * gate.attackMultiplier;
             b.XpReward = XpMath.MonsterXp(def.xpReward, gate.xpMultiplier);
             b.Poise = new PoiseMeter(def.poise, def.poiseRegenPerSecond, def.poiseRegenDelay);
-            b.BuildBody(art ? art.shardmawPrefab : null, mats, player, cam, audio, def.crackColor, def.height);
+            b.BuildBody(art ? art.BossPrefab(def.modelName) : null, mats, player, cam, audio, def.crackColor, def.height);
 
             Current = b;
             b.Enter(State.Emerging);
@@ -77,7 +77,7 @@ namespace MonarkX.Gameplay
             float dt = Time.deltaTime;
             if (_state == State.Dead)
             {
-                TickDeath(dt, BossClips.DeathSeconds);
+                TickDeath(dt, _def.deathSeconds);
                 return;
             }
             if (Paused)
@@ -106,7 +106,7 @@ namespace MonarkX.Gameplay
                 case State.Roar:
                     Face(ToPlayer(), dt);
                     Glow(2.5f);
-                    if (T >= BossClips.RoarSeconds) StartStalk();
+                    if (T >= (_phase2Roar ? BossClips.RoarSeconds : _def.introSeconds)) StartStalk();
                     break;
                 case State.Stalk:
                     TickStalk(dt * speed);
@@ -132,12 +132,15 @@ namespace MonarkX.Gameplay
 
         // ---------------- states ----------------
 
+        private bool _phase2Roar;
+
         private void StartRoar()
         {
             Enter(State.Roar);
             Model.localPosition = Vector3.zero;
             HideDecal();
-            Play(BossClips.Roar, true);
+            _phase2Roar = _phase2Pending;
+            Play(_phase2Roar ? BossClips.Roar : _def.introClip, true);
             if (Audio) Audio.Play(Sfx.Roar);
             if (_phase2Pending)
             {
@@ -193,7 +196,7 @@ namespace MonarkX.Gameplay
         {
             Enter(State.Stagger);
             HideDecal();
-            Play(BossClips.Stagger, true);
+            Play(_def.staggerClip, true);
             if (Audio) Audio.Play(Sfx.Stagger);
             EventBus.Publish(new BossStaggeredEvent());
             EventBus.Publish(new CenterFlashEvent("STAGGERED", new Color(1f, 0.85f, 0.3f)));

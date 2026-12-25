@@ -36,6 +36,9 @@ namespace MonarkX.EditorTools
             { "Idle", "Stalk", "Roar", "SwipeR", "SwipeL", "Combo3", "Slam", "Lunge", "ShardBurst", "Stagger", "Death" };
         private static readonly string[] MonsterClips = { "Idle", "Wander", "Alert", "Chase", "Hit", "Stagger", "Death" };
         private static readonly string[] NotMonsters = { "Shardmaw", "Arena", "DungeonHall", "Blender" };
+        /// <summary>Folders holding a Gate boss (not a hall monster). Their FBX may carry several meshes (body + weapon).</summary>
+        private static readonly string[] BossModels = { "Hask" };
+        private static readonly string[] BossBaseClips = { "Idle", "Stalk", "Stagger", "Death" };
         private static readonly string[] MapSuffixes =
             { "BaseColor", "Albedo", "Normal", "MetallicSmoothness", "Metallic", "EmissionMask", "Emission", "Emissive", "AO", "Occlusion", "Roughness" };
 
@@ -68,7 +71,9 @@ namespace MonarkX.EditorTools
             lib.dungeonHallLayout = AssetDatabase.LoadAssetAtPath<TextAsset>(HallLayoutJson);
             if (lib.dungeonHallPrefab && !lib.dungeonHallLayout)
                 report.AppendLine($"• WARNING: {HallLayoutJson} not found → default layout (Gate 4.5 m ahead, three lairs).");
+            lib.bosses = ImportBosses(report);
             lib.monsters = ImportMonsters(report);
+            HookUpBosses(content, report);
             EditorUtility.SetDirty(lib);
             content.art = lib;
             EditorUtility.SetDirty(content);
@@ -147,7 +152,7 @@ namespace MonarkX.EditorTools
             {
                 var name = Path.GetFileName(folder);
                 var fbx = $"{ArtDir}/{name}/{name}.fbx";
-                if (NotMonsters.Contains(name) || !File.Exists(fbx)) continue;
+                if (NotMonsters.Contains(name) || BossModels.Contains(name) || !File.Exists(fbx)) continue;
                 var prefab = ImportAnimatedModel(fbx, name, MonsterClips, report);
                 var timings = AssetDatabase.LoadAssetAtPath<TextAsset>($"{ArtDir}/{name}/README_timings.json");
                 if (!timings) report.AppendLine($"• {name}: no README_timings.json → its MonsterDefinition timings are used as they are.");
@@ -157,7 +162,68 @@ namespace MonarkX.EditorTools
             return list.ToArray();
         }
 
-        private static GameObject ImportAnimatedModel(string fbx, string name, string[] requiredClips, StringBuilder report)
+        private static ArtLibrary.MonsterArt[] ImportBosses(StringBuilder report)
+        {
+            var list = new List<ArtLibrary.MonsterArt>();
+            foreach (var name in BossModels)
+            {
+                var fbx = $"{ArtDir}/{name}/{name}.fbx";
+                if (!File.Exists(fbx)) continue;
+                var prefab = ImportAnimatedModel(fbx, name, BossBaseClips, report, multiMaterial: true);
+                list.Add(new ArtLibrary.MonsterArt { name = name, prefab = prefab,
+                    timings = AssetDatabase.LoadAssetAtPath<TextAsset>($"{ArtDir}/{name}/README_timings.json") });
+            }
+            return list.ToArray();
+        }
+
+        /// <summary>Builds Boss_&lt;Name&gt;.asset from &lt;Name&gt;.json + README_timings.json and puts it behind the D-rank Gate.</summary>
+        private static void HookUpBosses(GameContent content, StringBuilder report)
+        {
+            foreach (var name in BossModels)
+            {
+                var dataJson = AssetDatabase.LoadAssetAtPath<TextAsset>($"{ArtDir}/{name}/{name}.json");
+                var timings = AssetDatabase.LoadAssetAtPath<TextAsset>($"{ArtDir}/{name}/README_timings.json");
+                if (!dataJson || !timings) continue;
+                var data = MiniJson.Parse(dataJson.text) as Dictionary<string, object>;
+                var stats = MiniJson.Obj(data, "stats");
+                var clips = MiniJson.Obj(MiniJson.Parse(timings.text), "clips");
+                float Len(string clip, float fallback) => (float)MiniJson.Num(MiniJson.Obj(clips, clip), "length", fallback);
+
+                var boss = LoadOrCreate($"{DataDir}/Boss_{name}.asset", () => ScriptableObject.CreateInstance<BossDefinition>());
+                boss.id = MiniJson.Str(data, "id") ?? name.ToLowerInvariant();
+                boss.displayName = MiniJson.Str(data, "displayName") ?? name;
+                boss.modelName = name;
+                boss.maxHp = (int)MiniJson.Num(stats, "maxHp", boss.maxHp);
+                boss.attack = (int)MiniJson.Num(stats, "attack", boss.attack);
+                boss.defense = (int)MiniJson.Num(stats, "defense", boss.defense);
+                boss.poise = (float)MiniJson.Num(stats, "poise", boss.poise);
+                boss.height = (float)MiniJson.Num(data, "height", boss.height);
+                boss.moveSpeed = (float)MiniJson.Num(MiniJson.Parse(timings.text) as Dictionary<string, object>, "stalkMetresPerSecond", 0.75);
+                boss.phase2Threshold = (float)MiniJson.Num(data, "phase2At", boss.phase2Threshold);
+                bool salute = clips != null && clips.ContainsKey("Salute");
+                boss.introClip = salute ? "Salute" : BossClips.Roar;
+                boss.introSeconds = Len(boss.introClip, BossClips.RoarSeconds);
+                bool kneel = clips != null && clips.ContainsKey("Kneel");
+                boss.staggerClip = kneel ? "Kneel" : BossClips.Stagger;
+                boss.staggerSeconds = Len(boss.staggerClip, 1.5f);
+                boss.deathSeconds = Len("Death", BossClips.DeathSeconds);
+                // attack rows come from the timings file; OneToll and TwoTolls share a start, so equal weights make the pick random
+                boss.attacks = AttackTimings.Apply(new BossAttack[0], timings.text);
+                foreach (var a in boss.attacks)
+                    if (a.clip == "ShoulderBar") a.lungeDistance = 1.0f; // in-place clip: the code slides him forward
+                EditorUtility.SetDirty(boss);
+
+                var gateD = AssetDatabase.LoadAssetAtPath<GateRankDefinition>($"{DataDir}/GateRank_D.asset");
+                if (gateD && gateD.boss != boss)
+                {
+                    gateD.boss = boss;
+                    EditorUtility.SetDirty(gateD);
+                }
+                report.AppendLine($"• {name}: Boss_{name}.asset ({boss.attacks.Length} attacks, intro {boss.introClip}, poise break {boss.staggerClip}) behind the D-rank Gate.");
+            }
+        }
+
+        private static GameObject ImportAnimatedModel(string fbx, string name, string[] requiredClips, StringBuilder report, bool multiMaterial = false)
         {
             var dir = Path.GetDirectoryName(fbx)?.Replace('\\', '/');
             var timings = AssetDatabase.LoadAssetAtPath<TextAsset>(dir + "/README_timings.json");
@@ -179,7 +245,11 @@ namespace MonarkX.EditorTools
             imp.SaveAndReimport();
 
             var controller = BuildController(fbx, $"{dir}/{name}.controller", requiredClips, report);
-            var mat = BuildMaterial(dir, name, report);
+            var mat = multiMaterial ? null : BuildMaterial(dir, name, report);
+            var sets = multiMaterial ? new Dictionary<string, Material>() : null;
+            if (multiMaterial)
+                foreach (var d in new[] { dir }.Concat(Directory.GetDirectories(dir).Select(x => x.Replace('\\', '/'))))
+                    foreach (var kv in BuildMaterialSets(d, report, _ => 6f)) sets[kv.Key] = kv.Value;
 
             var model = AssetDatabase.LoadAssetAtPath<GameObject>(fbx);
             var inst = (GameObject)PrefabUtility.InstantiatePrefab(model);
@@ -190,6 +260,12 @@ namespace MonarkX.EditorTools
             anim.applyRootMotion = false;
             anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             if (mat) ApplyMaterial(inst, mat);
+            if (sets != null)
+                foreach (var r in inst.GetComponentsInChildren<Renderer>(true))
+                {
+                    var m = MatchSet(sets, r.name) ?? MatchSet(sets, name); // weapon mesh "Lychgate" → M_Lychgate, body → M_Hask
+                    if (m) r.sharedMaterials = Enumerable.Repeat(m, r.sharedMaterials.Length).ToArray();
+                }
             var prefab = PrefabUtility.SaveAsPrefabAsset(inst, $"{dir}/{name}.prefab");
             Object.DestroyImmediate(inst);
             report.AppendLine($"• {name}: prefab, controller ({clips.Length} clips) and material built.");

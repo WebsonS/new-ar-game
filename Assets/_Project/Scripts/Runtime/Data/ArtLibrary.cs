@@ -20,6 +20,18 @@ namespace MonarkX.Data
         [Tooltip("DungeonHall_layout.json: portal, lair centres, bounds (hall space).")]
         public TextAsset dungeonHallLayout;
 
+        [Tooltip("Other bosses: Art/<Name>/<Name>.fbx imported with their own Animator and materials.")]
+        public MonsterArt[] bosses = new MonsterArt[0];
+
+        /// <summary>The boss model named modelName, else the Shardmaw.</summary>
+        public GameObject BossPrefab(string modelName)
+        {
+            if (bosses != null)
+                foreach (var b in bosses)
+                    if (b != null && b.prefab && b.name == modelName) return b.prefab;
+            return shardmawPrefab;
+        }
+
         [Tooltip("Monster models: Art/<Name>/<Name>.fbx with an Animator (one state per clip) and README_timings.json.")]
         public MonsterArt[] monsters = new MonsterArt[0];
 
