@@ -138,3 +138,14 @@ iOS Player Settings: **Camera Usage Description** = "MONARK X uses the camera to
 
 ## Next stage (awaiting your approval)
 Feedback on the slice's feel, then replace the placeholders with Blender models (Shardling + FP arms), and add the E-rank boss **Obsidian Maw**.
+
+## Debug POV switcher (development builds only)
+A **POV** button sits at the top right in the Editor and in Development Builds (`GameBootstrap.showDebugPov`). Each tap moves to the next view:
+- **First Person**: the phone is your eyes (default).
+- **Shoulder (AR)**: a placeholder hero stands 1.1 m ahead of the phone and mirrors your movement. Monsters chase the hero and punches start from the hero.
+- **Chase Cam** / **Top Down**: a virtual camera renders full screen with no camera feed. Only use these in a cleared area.
+
+Physical dodging works in every view.
+
+## Monster art: Obsidian Shardmaw (first pass)
+`Art/Blender/shardmaw.py` builds the monster procedurally. Run `blender -b -P Art/Blender/shardmaw.py -- Art/Blender`, or pip `bpy` 5.0 with Python 3.11. It outputs `Shardmaw.blend`, `Shardmaw_LOD0.fbx` and `Shardmaw_preview.png`. This is a blockout, not the final model. Sculpting, retopology, bakes, rigging and LODs come next (see docs/03_BlenderAssets.md).

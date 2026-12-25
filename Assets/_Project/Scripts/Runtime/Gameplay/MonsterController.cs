@@ -127,7 +127,7 @@ namespace MonarkX.Gameplay
                     else if (_timer > 0.4f)
                     {
                         float windup = _def.windupSeconds + (_player ? _player.TelegraphBonus : 0f);
-                        _windupCamPos = _cam.transform.position;
+                        _windupCamPos = PlayerTarget.Position(_cam);
                         Enter(Phase.Windup, windup);
                         EventBus.Publish(new MonsterTelegraphEvent { Position = transform.position });
                     }
@@ -173,7 +173,7 @@ namespace MonarkX.Gameplay
         private void ResolveStrike()
         {
             if (_player == null || _player.IsDead) return;
-            var camNow = _cam.transform.position;
+            var camNow = PlayerTarget.Position(_cam);
             var moved = camNow - _windupCamPos;
             moved.y = 0f;
             var toCam = camNow - transform.position;
@@ -240,7 +240,7 @@ namespace MonarkX.Gameplay
 
         private Vector3 FlatCameraPos()
         {
-            var p = _cam.transform.position;
+            var p = PlayerTarget.Position(_cam);
             p.y = _floorY;
             return p;
         }

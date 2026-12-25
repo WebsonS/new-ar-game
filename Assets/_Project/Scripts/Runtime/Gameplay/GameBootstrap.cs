@@ -42,6 +42,8 @@ namespace MonarkX.Gameplay
         public bool enableBloom = true;
         [Tooltip("Delete the save file on start (repeatable first-run testing).")]
         public bool resetSaveOnStart;
+        [Tooltip("Show the debug POV button (first person / shoulder / chase / top-down).")]
+        public bool showDebugPov = true;
 
         private IEnumerator Start()
         {
@@ -96,6 +98,9 @@ namespace MonarkX.Gameplay
             input.enabled = false;
             var player = gameObject.AddComponent<PlayerCombat>();
             player.Init(content.player, progression, inventory, content.potion, audio, arCamera, input, content.materials.fist);
+
+            if (showDebugPov && (Application.isEditor || Debug.isDebugBuild))
+                DebugPovSwitcher.Create(hudCanvas.transform, arCamera, player, content.materials.fist);
 
             var placement = new ARPlacement(raycastManager, planeManager, arCamera, !arMode, 0f);
 

@@ -83,8 +83,18 @@ namespace MonarkX.Gameplay
             return go.transform;
         }
 
+        /// <summary>Set by the debug POV switcher: third-person views hide the first-person fists.</summary>
+        public bool FistsHiddenByPov
+        {
+            get => _fistsHiddenByPov;
+            set { _fistsHiddenByPov = value; SetFistsVisible(_fistsWanted); }
+        }
+        private bool _fistsHiddenByPov, _fistsWanted;
+
         public void SetFistsVisible(bool visible)
         {
+            _fistsWanted = visible;
+            visible &= !_fistsHiddenByPov;
             if (_fistL) _fistL.gameObject.SetActive(visible);
             if (_fistR) _fistR.gameObject.SetActive(visible);
         }
@@ -103,7 +113,7 @@ namespace MonarkX.Gameplay
         {
             _combatEnabled = enabled;
             _input.enabled = enabled;
-            SetFistsVisible(enabled || _fistL && _fistL.gameObject.activeSelf);
+            SetFistsVisible(enabled || _fistsWanted);
             if (!enabled) SetBlocking(false);
         }
 
@@ -172,7 +182,8 @@ namespace MonarkX.Gameplay
         private MonsterController FindTarget()
         {
             var camT = _cam.transform;
-            var ray = new Ray(camT.position, camT.forward);
+            var origin = PlayerTarget.Position(_cam);
+            var ray = new Ray(origin, camT.forward);
             if (Physics.SphereCast(ray, _cfg.punchRadius, out var hit, _cfg.punchRange, ~0, QueryTriggerInteraction.Collide))
             {
                 var m = hit.collider.GetComponentInParent<MonsterController>();
@@ -184,7 +195,7 @@ namespace MonarkX.Gameplay
             foreach (var m in MonsterController.Active)
             {
                 if (m == null || !m.IsAlive) continue;
-                var to = m.AimPoint - camT.position;
+                var to = m.AimPoint - origin;
                 if (to.magnitude > _cfg.punchRange) continue;
                 float angle = Vector3.Angle(camT.forward, to);
                 if (angle <= bestAngle)
