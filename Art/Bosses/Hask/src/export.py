@@ -9,7 +9,7 @@ from look_low import baked
 from lowpoly import CLOTH
 from sheet import low_skin
 
-FBX = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'Hask.fbx')
+FBX = os.path.join(os.path.dirname(os.path.abspath(__file__)), *['..'] * 4, 'Assets/_Project/Art/Hask/Hask.fbx')
 FPS = 30
 
 
@@ -100,19 +100,18 @@ def play(arm, a):
 
 if __name__ == '__main__':
     arm, obs, acts, an = build()
-    play(arm, acts['Hask_Idle'])
+    play(arm, acts['Idle'])
     bpy.context.scene.frame_end = 120
     bpy.ops.wm.save_as_mainfile(filepath='/tmp/bl/hask_rig.blend')
     truth = {}
     probe = lambda ob, n: np.array([(ob.matrix_world @ v.co)[:] for v in ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).data.vertices][::50])
-    for n, f in (('Hask_Idle', 0), ('Hask_GateSlam', 53), ('Hask_Death', 150)):
+    for n, f in (('Idle', 0), ('GateSlam', 53), ('Death', 150)):
         play(arm, acts[n]); bpy.context.scene.frame_set(f)
-        truth[n, f] = arm.matrix_world @ arm.pose.bones['Weapon'].tail, arm.matrix_world @ arm.pose.bones['Head'].tail
-        want = [an[n][f][BI[b]] @ np.r_[B[b][2], 1] for b in ('Weapon', 'Head')]
+        truth[n, f] = arm.matrix_world @ arm.pose.bones['Weapon'].head, arm.matrix_world @ arm.pose.bones['Head'].head
+        want = [an[n][f][BI[b]] @ np.r_[B[b][1], 1] for b in ('Weapon', 'Head')]
         print('solver vs rig', n, [round((Vector(w[:3]) - t).length * 1000, 2) for w, t in zip(want, truth[n, f])], 'mm')
-    play(arm, acts['Hask_Idle']); bpy.context.scene.frame_set(0)
-    xf = '--noxf' not in sys.argv
-    bpy.ops.export_scene.fbx(filepath=FBX, object_types={'ARMATURE', 'MESH'}, global_scale=1., apply_scale_options='FBX_SCALE_UNITS', axis_forward='-Z', axis_up='Y', bake_space_transform=xf,
+    play(arm, acts['Idle']); bpy.context.scene.frame_set(0)
+    bpy.ops.export_scene.fbx(filepath=FBX, object_types={'ARMATURE', 'MESH'}, global_scale=1., apply_scale_options='FBX_SCALE_ALL', axis_forward='-Z', axis_up='Y', bake_space_transform=False,
                              add_leaf_bones=False, use_armature_deform_only=True, bake_anim=True, bake_anim_use_all_actions=True, bake_anim_use_nla_strips=False, bake_anim_step=1., bake_anim_simplify_factor=0.,
                              mesh_smooth_type='FACE', use_tspace=True, path_mode='RELATIVE')
     bpy.ops.wm.read_factory_settings(use_empty=True)

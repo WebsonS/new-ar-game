@@ -38,3 +38,7 @@ crashlytics-build.properties
 # OS
 .DS_Store
 Thumbs.db
+
+# baked by Art/Bosses/*/src/bake.py; the game uses Assets/_Project/Art
+Art/Bosses/*/Textures/
+__pycache__/

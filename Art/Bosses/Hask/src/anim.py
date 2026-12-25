@@ -17,17 +17,17 @@ P = lambda t, **k: (t, k)
 RESET = lambda t: (t, None)
 
 CLIPS = dict(
-    Hask_Idle=[RESET(0), P(1.1, hips=(.035, .02, -.125), spine=(12, -1, 4), head=(-10, -2, 4), lh=(.68, -.27, 1.27), wpos=(-.70, .10, 1.045)),
+    Idle=[RESET(0), P(1.1, hips=(.035, .02, -.125), spine=(12, -1, 4), head=(-10, -2, 4), lh=(.68, -.27, 1.27), wpos=(-.70, .10, 1.045)),
                P(2.3, hips=(-.035, .04, -.09), hipr=(5, -1, -19), spine=(7, -4, 0), head=(-8, -5, 22), lh=(.65, -.32, 1.32), wpos=(-.745, .09, 1.075), waxis=(-.70, .47, -.54)),
                P(3.3, hips=(-.01, .03, -.115), spine=(10, -3, 2), head=(-10, -4, 18), waxis=(-.68, .50, -.54)), RESET(4.0)],
-    Hask_Salute=[RESET(0), P(.55, hips=(-.03, .06, -.13), spine=(12, -4, -6), head=(4, 0, 8), wpos=(-.74, -.14, 1.15), waxis=(-.80, -.45, -.40), wedge=(-.4, 0, -1)),
+    Salute=[RESET(0), P(.55, hips=(-.03, .06, -.13), spine=(12, -4, -6), head=(4, 0, 8), wpos=(-.74, -.14, 1.15), waxis=(-.80, -.45, -.40), wedge=(-.4, 0, -1)),
                  P(1.0, hips=(0, .02, -.05), hipr=(2, 0, -6), spine=(2, -2, 0), footR=(-.05, .02, 0), footrR=(0, 0, -20), footL=(.05, -.03, 0), wpos=(-.48, -.60, 1.40), waxis=(-.62, -.45, .64), wedge=(-.8, .0, -.6), drag=0, lh=(.50, -.42, 1.55)),
                  P(1.35, hips=(0, .0, -.01), hipr=(0, 0, 0), spine=(-4, 0, 2), head=(-6, 0, 0), wpos=(-.30, -.66, 1.52), waxis=(.0, -.10, 1), wedge=(-1, 0, 0), lh=(.10, -.27, 1.80), lhdir=(-1, -.15, .15), elbowL=(1, .1, -.5), curlL=1),
                  P(1.6, spine=(0, 0, 0), head=(10, 0, 0), wpos=(-.30, -.66, 1.50)),
                  P(2.4, hips=(0, .01, -.03), spine=(6, 0, 0), head=(20, 0, 0), wpos=(-.30, -.67, 1.44)),
                  P(2.85, hips=(-.02, .03, -.08), hipr=(3, 0, -10), spine=(4, -3, -6), head=(0, 0, 8), wpos=(-.55, -.55, 1.38), waxis=(-.85, -.35, .30), wedge=(-.4, 0, -1), lh=(.62, -.32, 1.30), lhdir=IDLE['lhdir'], elbowL=IDLE['elbowL'], curlL=.4),
                  P(3.25, hips=(0, .04, -.12), spine=(10, -4, -2), footR=IDLE['footR'], footrR=IDLE['footrR'], footL=IDLE['footL'], wpos=(-.74, -.08, 1.12), waxis=(-.88, .12, -.45), wedge=(0, 0, -1)), RESET(3.8)],
-    Hask_GateSlam=[RESET(0), P(.40, hips=(-.05, .12, -.20), hipr=(8, 0, -26), spine=(14, -5, -14), head=(-12, 0, 26), wpos=(-.66, .02, 1.05), waxis=(-.90, .10, -.44)),
+    GateSlam=[RESET(0), P(.40, hips=(-.05, .12, -.20), hipr=(8, 0, -26), spine=(14, -5, -14), head=(-12, 0, 26), wpos=(-.66, .02, 1.05), waxis=(-.90, .10, -.44)),
                    P(.72, hips=(-.03, .10, -.12), hipr=(0, -2, -14), spine=(0, -4, -8), head=(-6, 0, 14), wpos=(-.52, -.42, 1.55), waxis=(-.62, -.35, .70), wedge=(-.5, -.8, -.7), drag=0, grip2=.6, lh=(.1, -.5, 1.5), curlL=1),
                    P(1.02, hips=(.0, .15, -.03), hipr=(-6, 0, -4), spine=(-14, 0, 0), head=(12, 0, 4), claviR=(0, 10, 0), claviL=(0, -10, 0), wpos=(-.30, -.40, 2.36), waxis=(-.36, .30, .88), wedge=(0, -1, .3), grip2=1, elbowR=(-1, -.3, -.2), elbowL=(1, -.3, -.2)),
                    P(1.15, hips=(.0, .17, -.02), spine=(-19, 0, 0), wpos=(-.30, -.34, 2.42), waxis=(-.40, .52, .75)),
@@ -40,7 +40,7 @@ CLIPS = dict(
                    P(3.0, hips=(.0, -.12, -.36), hipr=(12, 0, 0), spine=(18, 0, -6), head=(-8, 0, 6), wpos=(-.20, -.80, .92), waxis=(-.10, -.93, -.36)),
                    P(3.4, hips=(.0, .04, -.18), hipr=(8, 0, -8), spine=(12, -3, -8), footR=(-.10, .14, 0), footrR=(0, 0, -30), wpos=(-.62, -.45, 1.08), waxis=(-.70, -.60, -.45), wedge=(0, 0, -1), sink=0, grip2=.2, lh=(.5, -.5, 1.35), curlL=.5, elbowL=IDLE['elbowL'], elbowR=IDLE['elbowR']),
                    P(3.75, grip2=0, wpos=(-.76, -.10, 1.09), waxis=(-.88, .10, -.45), drag=1, lh=(.64, -.32, 1.30)), RESET(4.3)],
-    Hask_ThresholdSweep=[RESET(0), P(.45, hips=(-.10, .10, -.22), hipr=(8, -3, -30), spine=(12, -4, -16), head=(-10, 0, 38), wpos=(-.66, .28, 1.12), waxis=(-.50, .82, -.20), wedge=(-.7, -.4, -.6), drag=0, lh=(.50, -.52, 1.55)),
+    ThresholdSweep=[RESET(0), P(.45, hips=(-.10, .10, -.22), hipr=(8, -3, -30), spine=(12, -4, -16), head=(-10, 0, 38), wpos=(-.66, .28, 1.12), waxis=(-.50, .82, -.20), wedge=(-.7, -.4, -.6), drag=0, lh=(.50, -.52, 1.55)),
                          P(.95, hips=(-.13, .12, -.24), hipr=(6, -3, -38), spine=(10, -5, -28), head=(-8, 0, 50), wpos=(-.62, .42, 1.38), waxis=(-.30, .95, .06), wedge=sweep((-.3, .95, 0)), lh=(.45, -.58, 1.62)),
                          P(1.12, hips=(-.13, .12, -.25), spine=(10, -5, -32), wpos=(-.60, .45, 1.40), waxis=(-.22, .97, .08), wedge=sweep((-.22, .97, 0))),
                          P(1.24, hips=(-.02, -.10, -.27), hipr=(10, 0, -14), spine=(12, -2, -20), head=(-8, 0, 28), footL=(.14, -.42, 0), footrL=(0, 0, 14), wpos=(-.88, -.12, 1.22), waxis=(-.92, .38, -.02), wedge=sweep((-.92, .38, 0)), lh=(.70, -.30, 1.50)),
@@ -51,7 +51,7 @@ CLIPS = dict(
                          P(2.35, hips=(.08, -.17, -.29), hipr=(12, 2, 28), spine=(18, 2, 28), head=(-14, 0, -30), wpos=(.50, -.58, 1.02), waxis=(.90, -.25, -.28), wedge=(.3, .6, -.7), lh=(.80, .05, 1.36)),
                          P(2.80, hips=(.03, -.06, -.20), hipr=(8, 0, 4), spine=(12, 0, 0), head=(-10, 0, 4), wpos=(-.35, -.76, 1.08), waxis=(-.35, -.82, -.42), wedge=(0, -.4, -1), lh=(.70, -.28, 1.36)),
                          P(3.15, footL=IDLE['footL'], footrL=IDLE['footrL'], hips=(0, .03, -.14), hipr=(6, 0, -10), wpos=(-.78, -.16, 1.10), waxis=(-.90, .02, -.45), wedge=(0, 0, -1), drag=1), RESET(3.7)],
-    Hask_DragAndRise=[RESET(0), P(.50, hips=(-.10, .14, -.32), hipr=(16, -2, -34), spine=(20, -6, -16), head=(-22, 0, 42), wpos=(-.68, .30, .92), waxis=(-.42, .80, -.44), wedge=(-.4, 0, -1), lh=(.55, -.55, 1.50)),
+    DragAndRise=[RESET(0), P(.50, hips=(-.10, .14, -.32), hipr=(16, -2, -34), spine=(20, -6, -16), head=(-22, 0, 42), wpos=(-.68, .30, .92), waxis=(-.42, .80, -.44), wedge=(-.4, 0, -1), lh=(.55, -.55, 1.50)),
                       P(.95, hips=(-.11, .16, -.37), hipr=(18, -2, -40), spine=(22, -6, -22), head=(-24, 0, 50), wpos=(-.62, .40, .88), waxis=(-.30, .86, -.42), lh=(.48, -.60, 1.56)),
                       P(1.12, spine=(22, -6, -24), wpos=(-.61, .42, .87), waxis=(-.26, .88, -.41), wedge=(-.8, 0, -.7)),
                       P(1.30, hips=(-.02, -.10, -.36), hipr=(18, 0, -18), spine=(20, -4, -16), head=(-20, 0, 28), footL=(.13, -.50, 0), footrL=(0, 0, 12), wpos=(-.86, -.06, .84), waxis=(-.90, .22, -.38), wedge=(-.2, -.8, -.5), lh=(.70, -.30, 1.50)),
@@ -63,7 +63,7 @@ CLIPS = dict(
                       P(2.45, hips=(.05, -.24, -.14), hipr=(4, 2, 16), spine=(4, 3, 16), head=(-4, 0, -10), footrR=(0, 0, -34), wpos=(.22, -.80, 1.62), waxis=(.55, -.62, .45), wedge=(.7, .7, -.2)),
                       P(2.85, hips=(.02, -.10, -.22), hipr=(8, 0, 0), spine=(14, 0, 0), head=(-10, 0, 4), wpos=(-.30, -.82, 1.12), waxis=(-.30, -.85, -.35), wedge=(.4, -.3, -.8), lh=(.68, -.30, 1.34), elbowR=IDLE['elbowR']),
                       P(3.25, footL=IDLE['footL'], footrL=IDLE['footrL'], hips=(0, .03, -.15), hipr=(6, 0, -10), wpos=(-.78, -.16, 1.10), waxis=(-.90, .02, -.45), wedge=(0, 0, -1), drag=1), RESET(3.8)],
-    Hask_ShoulderBar=[RESET(0), P(.45, hips=(-.06, .20, -.24), hipr=(10, 0, -36), spine=(14, -2, -14), head=(-12, 0, 46), wpos=(-.52, .46, 1.02), waxis=(-.45, .78, -.45), lh=(.42, -.42, 1.52), claviL=(0, -8, 0), curlL=1),
+    ShoulderBar=[RESET(0), P(.45, hips=(-.06, .20, -.24), hipr=(10, 0, -36), spine=(14, -2, -14), head=(-12, 0, 46), wpos=(-.52, .46, 1.02), waxis=(-.45, .78, -.45), lh=(.42, -.42, 1.52), claviL=(0, -8, 0), curlL=1),
                       P(.92, hips=(-.07, .25, -.34), hipr=(16, 0, -40), spine=(20, -2, -14), head=(-22, 0, 48), wpos=(-.44, .56, .94), lh=(.34, -.42, 1.58)),
                       P(1.02, hips=(-.07, .26, -.36), spine=(21, -2, -15)),
                       P(1.12, hips=(-.03, -.10, -.30), hipr=(24, 6, -38), spine=(24, 4, -14), footL=(.10, -.86, 0), footrL=(0, 0, 0), wpos=(-.56, .28, .96), waxis=(-.40, .82, -.40)),
@@ -71,7 +71,7 @@ CLIPS = dict(
                       P(1.36, hips=(-.02, -.62, -.36), hipr=(28, 7, -37), wpos=(-.52, -.02, .96), waxis=(-.42, .80, -.42)),
                       P(1.85, hips=(-.02, -.54, -.38), hipr=(24, 4, -30), spine=(22, 2, -10), head=(-18, 0, 34), claviL=(0, 0, 0), wpos=(-.62, -.10, .94), waxis=(-.55, .70, -.44)),
                       P(2.35, hips=(.0, -.10, -.22), hipr=(10, 0, -26), spine=(14, -2, -4), head=(-10, 0, 24), footL=IDLE['footL'], footrL=IDLE['footrL'], footrR=(0, 0, -34), wpos=(-.70, .06, 1.02), lh=(.62, -.34, 1.36), curlL=.4), RESET(2.9)],
-    Hask_TwoTolls=[RESET(0), P(.45, hips=(-.08, .12, -.18), hipr=(4, -3, -28), spine=(6, -5, -14), head=(-6, 0, 34), wpos=(-.82, .02, 1.42), waxis=(-.80, .45, .30), wedge=(-.5, -.8, -.2), drag=0, lh=(.52, -.50, 1.52)),
+    TwoTolls=[RESET(0), P(.45, hips=(-.08, .12, -.18), hipr=(4, -3, -28), spine=(6, -5, -14), head=(-6, 0, 34), wpos=(-.82, .02, 1.42), waxis=(-.80, .45, .30), wedge=(-.5, -.8, -.2), drag=0, lh=(.52, -.50, 1.52)),
                    P(.92, hips=(-.10, .15, -.16), hipr=(0, -4, -34), spine=(-4, -7, -20), head=(0, 0, 44), claviR=(0, 10, 0), wpos=(-.70, .04, 1.98), waxis=(-.42, .62, .66), wedge=(-.55, -.80, .3), lh=(.44, -.56, 1.60)),
                    P(1.06, spine=(-6, -7, -23), wpos=(-.68, .07, 2.02), waxis=(-.36, .70, .62)),
                    P(1.17, hips=(-.02, -.06, -.20), hipr=(10, 0, -8), spine=(8, 0, -6), head=(-8, 0, 14), claviR=(0, 0, 0), footL=(.13, -.40, 0), footrL=(0, 0, 14), wpos=(-.74, -.62, 1.66), waxis=(-.60, -.68, .30), wedge=(.45, -.45, -.65), lh=(.74, -.25, 1.46)),
@@ -87,7 +87,7 @@ CLIPS = dict(
                    P(3.45, hips=(-.06, -.24, -.30), hipr=(12, -2, -22), spine=(18, -2, -12), head=(-14, 0, 26), wpos=(-.84, -.16, 1.04), waxis=(-.88, .30, -.36), wedge=(-.1, .5, -.9), sink=0, lh=(.62, -.34, 1.38)),
                    P(3.95, hips=(-.02, -.02, -.18), hipr=(7, 0, -17), spine=(12, -3, -2), head=(-10, 0, 16), footL=IDLE['footL'], footrL=IDLE['footrL'], wedge=(0, 0, -1), drag=1, wpos=(-.76, .0, 1.07), waxis=(-.74, .42, -.52)),
                    P(4.35, footR=IDLE['footR'], footrR=IDLE['footrR'], hips=(.0, .02, -.14)), RESET(4.7)],
-    Hask_Stagger=[RESET(0), P(.16, hips=(-.03, .16, -.10), hipr=(-10, -4, -6), spine=(-16, -6, 4), head=(-20, -6, 0), wpos=(-.78, -.06, 1.20), waxis=(-.85, -.20, -.45), lh=(.90, -.20, 1.50)),
+    Kneel=[RESET(0), P(.16, hips=(-.03, .16, -.10), hipr=(-10, -4, -6), spine=(-16, -6, 4), head=(-20, -6, 0), wpos=(-.78, -.06, 1.20), waxis=(-.85, -.20, -.45), lh=(.90, -.20, 1.50)),
                   P(.40, hips=(-.06, .10, -.34), hipr=(8, -4, -10), spine=(14, -6, -4), head=(10, 0, 0), footR=(-.06, .40, 0), footrR=(35, 0, -14), wpos=(-.66, -.58, 1.50), waxis=(-.25, -.20, -.95), wedge=(-1, 0, 0), drag=0, sink=.05, lh=(.80, -.30, 1.40)),
                   P(.66, hips=(-.08, .04, -.755), hipr=(16, -4, -8), spine=(18, -6, -4), head=(10, -4, 0), footR=(-.05, .57, .02), footrR=(68, 0, -6), footL=(.10, -.36, 0), wpos=(-.56, -.70, 1.40), waxis=(-.10, -.12, -1), sink=.42, lh=(.42, -.46, 1.36), curlL=.5),
                   P(.82, hips=(-.08, .03, -.77), spine=(24, -7, -6), head=(14, -6, 0)),
@@ -96,7 +96,7 @@ CLIPS = dict(
                   P(4.0, hips=(-.05, -.02, -.52), hipr=(18, -2, -8), spine=(26, -4, -4), head=(-14, 0, 8), footrR=(50, 0, -14), sink=.30, wpos=(-.60, -.66, 1.50)),
                   P(4.4, hips=(-.02, .03, -.20), hipr=(8, 0, -12), spine=(14, -3, -2), head=(-10, 0, 10), footR=IDLE['footR'], footrR=IDLE['footrR'], footL=IDLE['footL'], sink=.0, wpos=(-.74, -.34, 1.34), waxis=(-.62, -.35, -.70), wedge=(-.6, 0, -1), lh=(.62, -.36, 1.34)),
                   P(4.7, wpos=(-.76, -.05, 1.12), waxis=(-.85, .15, -.48), wedge=(0, 0, -1), drag=1), RESET(5.0)],
-    Hask_Death=[RESET(0), P(.18, hips=(-.02, .20, -.08), hipr=(-14, -5, -4), spine=(-22, -6, 4), head=(-26, -8, 0), wpos=(-.80, -.06, 1.24), waxis=(-.85, -.20, -.45), lh=(.95, -.10, 1.60)),
+    Death=[RESET(0), P(.18, hips=(-.02, .20, -.08), hipr=(-14, -5, -4), spine=(-22, -6, 4), head=(-26, -8, 0), wpos=(-.80, -.06, 1.24), waxis=(-.85, -.20, -.45), lh=(.95, -.10, 1.60)),
                 P(.55, hips=(.04, .26, -.22), hipr=(4, 4, 0), spine=(8, 6, 4), head=(6, 6, 0), footL=(.10, .16, 0), wpos=(-.66, -.40, 1.42), waxis=(-.35, -.40, -.85), wedge=(-1, 0, 0), drag=0, lh=(.70, -.35, 1.45)),
                 P(1.0, hips=(-.02, .10, -.24), hipr=(10, -2, 0), spine=(12, -2, 0), head=(-4, 0, 0), footR=(-.05, -.14, 0), footrR=(0, 0, -12), wpos=(-.22, -.82, 1.78), waxis=(-.04, -.12, -1), sink=.10, grip2=.6, lh=(.2, -.5, 1.5), curlL=1),
                 P(1.22, hips=(-.02, .02, -.34), spine=(22, 0, 0), head=(6, 0, 0), wpos=(-.12, -.80, 1.50), sink=.42, grip2=1),
@@ -107,7 +107,17 @@ CLIPS = dict(
                 P(3.35, spine=(15, 0, 0), head=(-16, 0, 0)), P(3.9, spine=(22, 2, 2), head=(6, 4, 2), hips=(.0, .08, -.80)),
                 P(4.3, hips=(.0, .10, -.82), spine=(26, 3, 3), head=(18, 7, 4)), P(4.6, spine=(24, 3, 3), head=(15, 7, 4)), P(5.2, spine=(25, 3, 3), head=(17, 8, 4))],
 )
-LOOPS = ('Hask_Idle', 'Hask_Walk')
+CLIPS['Roar'] = [RESET(0), P(.55, hips=(-.03, .10, -.32), hipr=(14, 0, -16), spine=(28, -3, -2), head=(16, 0, 6), lh=(.34, -.50, 1.12), wpos=(-.70, .02, .98)),
+                 P(.80, hips=(-.03, .11, -.34), spine=(31, -3, -3), head=(20, 0, 4)),
+                 P(1.02, hips=(.0, .08, -.03), hipr=(-8, 0, -6), spine=(-20, 0, 2), head=(-24, 0, 6), lh=(.92, -.14, 1.72), wpos=(-.90, -.04, 1.34), waxis=(-.80, .10, -.59)),
+                 P(1.25, spine=(-23, 2, 4), head=(-28, 5, 14)), P(1.50, spine=(-21, -2, 0), head=(-25, -5, -8)), P(1.80, spine=(-20, 0, 2), head=(-24, 3, 10)),
+                 P(2.2, hips=(.0, .04, -.14), hipr=(6, 0, -14), spine=(12, -3, 0), head=(-10, 0, 12), lh=(.70, -.30, 1.32), wpos=(-.76, .08, 1.12), waxis=(-.72, .45, -.53)), RESET(2.5)]
+CLIPS['Stagger'] = CLIPS['Kneel'][:2] + [P(.42, hips=(-.05, .20, -.24), hipr=(4, -4, -10), spine=(8, -6, -2), head=(8, -2, 4), footR=(-.06, .34, 0), footrR=(10, 0, -20)),
+                                        P(.75, hips=(-.04, .18, -.28), spine=(18, -5, -4), head=(4, 0, 6)),
+                                        P(1.15, hips=(-.01, .06, -.15), hipr=(6, 0, -14), spine=(12, -3, 0), head=(-8, 0, 12), footR=IDLE['footR'], footrR=IDLE['footrR']), RESET(1.5)]
+CLIPS['OneToll'] = CLIPS['TwoTolls'][:8] + [P(2.10, hips=(.05, -.10, -.24), hipr=(10, 2, 14), spine=(16, 2, 12), head=(-12, 0, -8), wpos=(-.05, -.72, 1.02), waxis=(.20, -.85, -.48)),
+                                           P(2.60, hips=(.0, .02, -.15), hipr=(6, 0, -10), spine=(12, -2, -2), head=(-10, 0, 12), wpos=(-.76, -.10, 1.10), waxis=(-.88, .10, -.45), footL=IDLE['footL'], footrL=IDLE['footrL'], footR=IDLE['footR'], footrR=IDLE['footrR']), RESET(3.0)]
+LOOPS = ('Idle', 'Stalk')
 WALK_T, STRIDE, STANCE = 1.8, .84, .62                                            # code should move him STRIDE / (STANCE * WALK_T) m/s
 LEAD = dict(hips=.055, hipr=.055, spine=.025)                                     # hips first, then the back, the blade last
 
@@ -307,7 +317,7 @@ def lift(M, X, skins):
 
 
 def clip(name, start, skins):
-    if name == 'Hask_Walk':
+    if name == 'Stalk':
         at, dur = walk, WALK_T
     else:
         at, dur = controls(CLIPS[name])
@@ -317,7 +327,7 @@ def clip(name, start, skins):
         X = cloth(MS[:-1], True); X = X + [X[0]]
     else:
         X = cloth(MS, False, start)
-        if name != 'Hask_Death':                                                 # settle into the idle cloth
+        if name != 'Death':                                                 # settle into the idle cloth
             for j in range(18):
                 w = 1 - j / 18; w = w * w * (3 - 2 * w)
                 X[-1 - j] = {c: X[-1 - j][c] * (1 - w) + start[c] * w for c in X[0]}
@@ -356,8 +366,8 @@ if __name__ == '__main__':
     S = low_skin()
     S = [S['cloak'], S['tabardF'], S['tabardB']]
     out = {}
-    out['Hask_Idle'], x0 = clip('Hask_Idle', None, S)
-    for n in ['Hask_Walk'] + [k for k in CLIPS if k != 'Hask_Idle']:
+    out['Idle'], x0 = clip('Idle', None, S)
+    for n in ['Stalk'] + [k for k in CLIPS if k != 'Idle']:
         if len(sys.argv) < 2 or any(a in n for a in sys.argv[1:]):
             out[n] = clip(n, x0, S)[0]
     np.savez('/tmp/bl/anim.npz', **out)

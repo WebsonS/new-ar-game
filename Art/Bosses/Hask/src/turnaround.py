@@ -6,7 +6,7 @@ from look import *
 from mathutils import Matrix, Vector
 
 arm, obs, acts, an = build()
-play(arm, acts['Hask_Idle']); bpy.context.scene.frame_set(0)
+play(arm, acts['Idle']); bpy.context.scene.frame_set(0)
 dg = bpy.context.evaluated_depsgraph_get()
 him = bpy.data.collections.new('him')
 for i, yaw in enumerate((0, -90, 180)):

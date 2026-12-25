@@ -9,7 +9,7 @@ from export import build, play
 from stage import stage
 from look import *
 
-REEL = ('Hask_Salute', 'Hask_GateSlam', 'Hask_ThresholdSweep', 'Hask_DragAndRise', 'Hask_ShoulderBar', 'Hask_TwoTolls', 'Hask_Stagger', 'Hask_Death')
+REEL = ('Salute', 'GateSlam', 'ThresholdSweep', 'DragAndRise', 'ShoulderBar', 'TwoTolls', 'Kneel', 'Death')
 R = '/tmp/bl/reel/'
 W_, H_ = 1280, 720
 
