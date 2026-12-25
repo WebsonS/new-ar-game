@@ -92,6 +92,8 @@ namespace MonarkX.Gameplay
             var prompt = PromptPanel.Build(modalCanvas.transform, "Prompt");
             var system = SystemWindow.Build(systemCanvas.transform, audio);
             var intro = IntroSequence.Build(introCanvas.transform, audio, arCamera);
+            var breakCanvas = UIFactory.CreateCanvas("RealityBreakCanvas", 35);
+            var realityBreak = RealityBreak.Build(breakCanvas.transform, audio);
 
             // Player
             var input = gameObject.AddComponent<GestureInput>();
@@ -122,6 +124,7 @@ namespace MonarkX.Gameplay
                 Hud = hud,
                 System = system,
                 Intro = intro,
+                Break = realityBreak,
                 Prompt = prompt,
                 InventoryPrompt = inventoryPrompt,
                 Stats = stats

@@ -29,6 +29,7 @@ namespace MonarkX.Gameplay
         public HudView Hud;
         public SystemWindow System;
         public IntroSequence Intro;
+        public RealityBreak Break;
         public PromptPanel Prompt;
         public PromptPanel InventoryPrompt;
         public StatAllocationPanel Stats;
@@ -36,7 +37,7 @@ namespace MonarkX.Gameplay
 
     /// <summary>
     /// Owns the GameStateMachine and runs the vertical-slice flow:
-    /// Intro → PlaneScan → Safety → PortalOpen → Combat ⇄ LevelUp → Results.
+    /// Intro (real room) → PlaneScan → Safety → RealityBreak → Dungeon → PortalOpen → Combat ⇄ LevelUp → Results.
     /// </summary>
     public class GameDirector : MonoBehaviour
     {
@@ -54,6 +55,7 @@ namespace MonarkX.Gameplay
         private bool _introSeen;
         private int _highestRankCleared = -1;
         private Portal _portal;
+        private DungeonShell _dungeon;
         private WaveSpawner _spawner;
         private bool _pendingLevelUp;
         private bool _playerDied;
@@ -124,22 +126,18 @@ namespace MonarkX.Gameplay
 
         public IEnumerator Run()
         {
-            // ---------- INTRO ----------
+            // ---------- INTRO: wake up in the real room ----------
             To(GameState.Intro);
             _s.Hud.SetVisible(false);
-            yield return _s.Intro.Play(_s.KeepPostProcessing);
             bool returning = _introSeen;
             _introSeen = true;
-            yield return _s.System.ShowAndWait("…You are awake. Good.");
-            yield return _s.System.ShowAndWait(returning
-                ? $"Welcome back, {_s.Progression.Title}. The Gates have not stopped."
-                : "Player detected. You have been selected.\nSynchronising with your surroundings.");
+            yield return _s.Intro.Play(_s.KeepPostProcessing);
 
-            // ---------- PLANE SCAN ----------
+            // ---------- PLANE SCAN (quiet; the System has not spoken yet on a first run) ----------
             To(GameState.PlaneScan);
             _s.Placement.SetPlaneDetection(true);
-            _s.Placement.SetPlanesVisible(true);
-            _s.System.Enqueue("Scan the floor: point your phone at the ground and move it slowly from side to side.", 8f);
+            _s.Placement.SetPlanesVisible(returning);
+            Say(returning, "Look down at the floor around you and move your phone slowly.", 8f);
             float stable = 0f;
             float hintAt = Time.unscaledTime + 12f;
             while (true)
@@ -155,18 +153,42 @@ namespace MonarkX.Gameplay
                 if (Time.unscaledTime > hintAt)
                 {
                     hintAt = Time.unscaledTime + 12f;
-                    _s.System.Enqueue("Still searching. Turn on more light, and aim at a textured floor (rugs and wood work best).", 5f);
+                    Say(returning, "Turn on more light and aim at a textured floor (rugs and wood work best).", 5f);
                 }
                 yield return null;
             }
             _s.System.ClearQueue();
-            _s.Audio.Play(Sfx.SystemChime);
-            _s.System.Enqueue("Floor confirmed.", 1.5f);
+            _s.Break.Hint("");
+            _s.Placement.SetPlanesVisible(false);
 
             // ---------- SAFETY ----------
             To(GameState.Safety);
-            yield return _s.Prompt.Show("BEFORE YOU ENTER", SafetyText, "MY AREA IS CLEAR");
+            yield return _s.Prompt.Show("BEFORE YOU PLAY", SafetyText, "MY AREA IS CLEAR");
             _s.Safety.StartSession();
+
+            // ---------- REALITY BREAK (first run only): room distorts, shatters, player faints ----------
+            if (!returning)
+            {
+                yield return new WaitForSecondsRealtime(2.5f); // a few quiet seconds of the normal room
+                yield return _s.Break.Anomaly();
+                yield return _s.Break.Shatter();
+                yield return _s.Intro.Faint();
+                _s.Break.Clear();
+            }
+
+            // ---------- DUNGEON: built around the real floor while the screen is black ----------
+            if (_dungeon) Destroy(_dungeon.gameObject);
+            var c = _s.Camera.transform.position;
+            _dungeon = DungeonShell.Create(new Vector3(c.x, _floorY, c.z), _s.Content.materials.monsterBody,
+                _s.Content.materials.monsterGlow, _s.Content.startingGate.portalColor);
+            if (!returning) yield return _s.Intro.Reawaken(_s.KeepPostProcessing);
+
+            // ---------- THE SYSTEM SPEAKS FOR THE FIRST TIME ----------
+            _s.Audio.Play(Sfx.SystemChime);
+            yield return _s.System.ShowAndWait("…You are awake. Good.");
+            yield return _s.System.ShowAndWait(returning
+                ? $"Welcome back, {_s.Progression.Title}. The Gates have not stopped."
+                : "Player detected. You have been selected.\nYou are inside a Gate. Survive, and you may leave.");
 
             // ---------- GATE LOOP ----------
             while (true)
@@ -182,6 +204,13 @@ namespace MonarkX.Gameplay
                     yield break;
                 }
             }
+        }
+
+        /// <summary>Before the System awakens, instructions are plain quiet hints, not System messages.</summary>
+        private void Say(bool systemAwake, string text, float seconds)
+        {
+            if (systemAwake) _s.System.Enqueue(text, seconds);
+            else _s.Break.Hint(text);
         }
 
         private IEnumerator RunGate(GateRankDefinition gate)

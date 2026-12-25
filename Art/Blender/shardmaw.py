@@ -66,7 +66,7 @@ def emissive(name, col, s):
     b.inputs["Emission Strength"].default_value = s
     return m
 
-MAT = obsidian("M_Shardmaw_Obsidian"); EYE = emissive("M_Shardmaw_Eye", (1, 0.25, 0.05), 60)
+MAT = obsidian("M_Shardmaw_Obsidian"); EYE = emissive("M_Shardmaw_Eye", (1, 0.3, 0.06), 120)
 
 # ---------- geometry helpers ----------
 def faceted(name, loc, scale, rot=(0, 0, 0), sub=2, disp=0.18, seed=0):
@@ -88,49 +88,130 @@ def spike(loc, direction, length, radius):
     o.data.materials.append(MAT); return o
 
 parts = []
-# torso / shoulders (hunched brute)
-parts.append(faceted("Torso", (0, 0.4, 1.0), (0.95, 0.75, 0.8), disp=0.2))
-parts.append(faceted("ShoulderL", (-0.95, 0.3, 1.5), (0.5, 0.5, 0.45), disp=0.2))
-parts.append(faceted("ShoulderR", (0.95, 0.3, 1.5), (0.5, 0.5, 0.45), disp=0.2))
-parts.append(faceted("Neck", (0, -0.35, 1.85), (0.5, 0.6, 0.45), disp=0.12))
-# head: long wedge snout pointing at camera (-Y)
-head = faceted("Head", (0, -0.9, 2.1), (0.5, 0.95, 0.45), rot=(math.radians(-12), 0, 0), sub=2, disp=0.08)
-parts.append(head)
-# snout: long 4-sided wedge pointing at camera
-bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=0.46, radius2=0.0, depth=1.8, location=(0, -1.95, 2.0),
-                                rotation=(math.radians(90 + 8), 0, math.radians(45)))
-sn = bpy.context.object; sn.scale = (1, 0.7, 1); sn.data.materials.append(MAT); parts.append(sn)
-# overlapping plates sweeping back from the snout tip (layered armour like the reference)
-for i in range(22):
-    t = i / 21; side = (-1, 1)[i % 2]
-    p = (side * (0.06 + t * 0.5), -2.7 + t * 1.9, 2.05 + t * 0.45)
-    parts.append(spike(p, (side * (0.4 + t), 0.9, 0.5 + t * 0.6), 0.45 + t * 0.9, 0.09 + t * 0.08))
-jaw = faceted("Jaw", (0, -1.05, 1.78), (0.3, 0.7, 0.16), rot=(math.radians(-6), 0, 0), disp=0.06)
-parts.append(jaw)
-# brow ridges
+def loft(name, rings, cap_tip=True, smooth=False):
+    """Bridge a list of vertex rings (same count) into a closed tube; used for snout, neck, limbs, horns."""
+    bm = bmesh.new(); prev = None; first = None
+    for ring in rings:
+        vs = [bm.verts.new(v) for v in ring]
+        if prev:
+            n = len(vs)
+            for k in range(n):
+                bm.faces.new((prev[k], prev[(k + 1) % n], vs[(k + 1) % n], vs[k]))
+        else:
+            first = vs
+        prev = vs
+    bm.faces.new(list(reversed(first)))
+    if cap_tip: bm.faces.new(prev)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
+    o = bpy.data.objects.new(name, me); sc.collection.objects.link(o); o.data.materials.append(MAT)
+    t = bpy.data.textures.new(name + "_n", "CLOUDS"); t.noise_scale = 0.35
+    d = o.modifiers.new("disp", "DISPLACE"); d.texture = t; d.strength = 0.03; d.texture_coords = "OBJECT"
+    return o
+
+def tube(name, pts, radii, sides=6, twist=0.0):
+    rings = []
+    for i, c in enumerate(pts):
+        c = Vector(c)
+        fwd = (Vector(pts[min(i + 1, len(pts) - 1)]) - Vector(pts[max(i - 1, 0)])).normalized()
+        side = fwd.cross(Vector((0, 0, 1)))
+        if side.length < 1e-3: side = Vector((1, 0, 0))
+        side.normalize(); up = side.cross(fwd).normalized()
+        rings.append([c + (side * math.cos(a) + up * math.sin(a)) * radii[i]
+                      for a in (2 * math.pi * k / sides + twist * i for k in range(sides))])
+    return loft(name, rings)
+
+def arc(p0, p1, bulge, n):
+    p0, p1, b = Vector(p0), Vector(p1), Vector(bulge)
+    return [p0.lerp(p1, i / (n - 1)) + b * math.sin(math.pi * i / (n - 1)) for i in range(n)]
+
+# --- body: hunched torso, layered rocky shoulders ---
+parts.append(faceted("Torso", (0, 0.55, 1.05), (0.95, 0.8, 0.85), disp=0.18))
 for s in (-1, 1):
-    parts.append(spike((s * 0.22, -1.3, 2.2), (s * 0.7, 0.3, 0.6), 0.55, 0.08))
-# eyes
+    for k, (dx, dz, sc_) in enumerate(((0.95, 1.55, 0.5), (1.15, 1.85, 0.36), (0.8, 2.0, 0.3))):
+        parts.append(faceted(f"Shoulder{s}{k}", (s * dx, 0.35 + k * 0.1, dz), (sc_, sc_ * 0.9, sc_ * 0.75), disp=0.12))
+    # arms: shoulder -> elbow -> wrist, knuckles planted on the floor (gorilla stance)
+    arm = arc((s * 1.0, 0.2, 1.55), (s * 1.15, -1.1, 0.22), (s * 0.45, 0, 0.25), 7)
+    parts.append(tube(f"Arm{s}", arm, [0.36, 0.33, 0.27, 0.24, 0.22, 0.2, 0.18]))
+    for c in range(3):
+        parts.append(spike((s * (1.05 + c * 0.1), -1.25, 0.15), (s * (c - 1) * 0.3, -1, -0.15), 0.45, 0.06))
+    # forearm blades
+    for c in range(4):
+        q = Vector(arm[2 + c])
+        parts.append(spike(q, (s * 1, 0.5, 0.6), 0.5 + c * 0.1, 0.09))
+# neck: from chest up and forward to the back of the skull
+neck = arc((0, 0.35, 1.55), (0, -0.55, 2.15), (0, -0.05, 0.25), 6)
+parts.append(tube("Neck", neck, [0.55, 0.5, 0.45, 0.42, 0.4, 0.4], sides=8))
+
+# --- skull: lofted wedge snout seen head-on (tip at -Y) ---
+_before_head = set(bpy.data.objects)
+rings = []
+N = 14
+for i in range(N):
+    t = i / (N - 1)                      # 0 = snout tip, 1 = back of skull
+    y = -2.75 + t * 2.3
+    zc = 2.0 + t * 0.3
+    w = 0.04 + 0.55 * t ** 0.8
+    h = 0.03 + 0.42 * t ** 0.9
+    d = 0.03 + 0.3 * t
+    rings.append([Vector(v) for v in (
+        (0, y, zc + h), (w * 0.55, y, zc + h * 0.55), (w, y, zc), (w * 0.75, y, zc - d * 0.6),
+        (0, y, zc - d), (-w * 0.75, y, zc - d * 0.6), (-w, y, zc), (-w * 0.55, y, zc + h * 0.55))])
+skull = loft("Skull", list(reversed(rings)))
+parts.append(skull)
+# lower jaw, slightly open
+jaw = [[Vector((v.x * 0.8, v.y, v.z - 0.16 - (1 - i / (N - 1)) * 0.05)) for v in r] for i, r in enumerate(rings[2:])]
+parts.append(loft("Jaw", list(reversed(jaw))))
+def skull_point(t, side, row):
+    i = min(int(t * (N - 1)), N - 1); r = rings[i]
+    return r[{0: 1, 1: 2, 2: 3}[row]] if side > 0 else r[{0: 7, 1: 6, 2: 5}[row]]
+# layered plates fanning back from the face (3 rows) - the reference's signature silhouette
+for row in range(3):
+    for i in range(8):
+        t = 0.15 + i / 7 * 0.85
+        for s in (-1, 1):
+            p = skull_point(t, s, row)
+            dirv = (s * (0.7 + 0.3 * row), 0.9, 0.9 - 0.55 * row)
+            parts.append(spike(p, dirv, 0.25 + t * (1.1 - 0.25 * row), 0.08 + t * 0.15))
+# dorsal ridge blades
+for i in range(5):
+    t = 0.2 + i / 4 * 0.8
+    r = rings[int(t * (N - 1))][0]
+    parts.append(spike(r, (random.uniform(-0.1, 0.1), 0.6, 1), 0.3 + t * 0.9, 0.06 + t * 0.07))
+# tilt the whole face so the snout points down toward the viewer (reads as the V-shaped face in the reference)
+from mathutils import Matrix
+_pivot = Vector((0, -0.45, 2.35))
+_R = Matrix.Translation(_pivot) @ Matrix.Rotation(math.radians(52), 4, "X") @ Matrix.Translation(-_pivot)
+_eyes = []
+# swept horns: long curved tubes from the brow, back and outward
 for s in (-1, 1):
-    bpy.ops.mesh.primitive_uv_sphere_add(radius=0.075, location=(s * 0.25, -2.0, 2.2))
-    e = bpy.context.object; e.scale = (1.6, 0.6, 0.5); e.rotation_euler = (0, 0, s * 0.5); e.data.materials.append(EYE)
-# crown: central blade + radiating shards
-parts.append(spike((0, -0.8, 2.35), (0, 0.15, 1), 1.3, 0.16))
-for i in range(14):
-    a = (i / 13 - 0.5) * 2.6
-    parts.append(spike((math.sin(a) * 0.35, -0.6 + abs(a) * 0.12, 2.25), (math.sin(a) * 1.2, 0.5, 0.9), random.uniform(0.5, 1.1), random.uniform(0.07, 0.13)))
-# shoulder and back shard fields
+    h = arc((s * 0.32, -0.75, 2.45), (s * 1.25, 1.0, 3.3), (s * 0.15, -0.2, 0.55), 9)
+    parts.append(tube(f"Horn{s}", h, [0.17 - 0.019 * k for k in range(9)], sides=6))
+    h2 = arc((s * 0.42, -0.55, 2.2), (s * 1.4, 0.6, 2.35), (s * 0.1, 0, 0.35), 7)
+    parts.append(tube(f"HornB{s}", h2, [0.11 - 0.015 * k for k in range(7)], sides=5))
+# narrow slanted eyes on the upper flanks of the snout
 for s in (-1, 1):
-    for i in range(22):
-        p = Vector((s * random.uniform(0.5, 1.7), random.uniform(-0.1, 0.6), random.uniform(1.6, 2.1)))
-        parts.append(spike(p, (s * random.uniform(0.3, 1), random.uniform(0, 0.6), 1), random.uniform(0.5, 1.3), random.uniform(0.1, 0.2)))
-for i in range(30):
-    p = Vector((random.uniform(-1.0, 1.0), random.uniform(0.4, 0.9), random.uniform(1.6, 2.0)))
-    parts.append(spike(p, (p.x, 0.8, 1), random.uniform(0.6, 1.4), random.uniform(0.1, 0.18)))
-# cheek / jaw shards
+    p = Vector(skull_point(0.58, s, 0)) + Vector((s * 0.09, -0.05, 0.02))
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=1, location=p, segments=16, ring_count=8)
+    e = bpy.context.object; e.scale = (0.05, 0.2, 0.035)
+    e.rotation_euler = (math.radians(-14), math.radians(s * 28), math.radians(s * -14)); e.data.materials.append(EYE)
+    # heavy brow plate over each eye
+    parts.append(spike(p + Vector((s * 0.03, 0.05, 0.06)), (s * 0.5, 0.8, 0.35), 0.6, 0.08))
+for o in set(bpy.data.objects) - _before_head:
+    if not o.name.startswith("Horn"):
+        o.matrix_world = _R @ o.matrix_world
+# pull the eyes proud of the face plates so they read from the front
+for o in bpy.data.objects:
+    if o.data and hasattr(o.data, "materials") and EYE.name in [m.name for m in o.data.materials if m]:
+        o.location += Vector((0, -0.28, 0.04)); o.scale *= 1.25
+# back shard field
+for i in range(26):
+    p = Vector((random.uniform(-0.9, 0.9), random.uniform(0.3, 1.0), random.uniform(1.55, 1.95)))
+    parts.append(spike(p, (p.x * 1.2, 0.7, 1), random.uniform(0.5, 1.3), random.uniform(0.1, 0.17)))
 for s in (-1, 1):
-    for i in range(4):
-        parts.append(spike((s * 0.3, -0.7 - i * 0.15, 1.95), (s, 0.4, random.uniform(-0.2, 0.4)), random.uniform(0.25, 0.5), 0.05))
+    for i in range(14):
+        p = Vector((s * random.uniform(0.7, 1.4), random.uniform(0.1, 0.6), random.uniform(1.7, 2.15)))
+        parts.append(spike(p, (s * random.uniform(0.4, 1), random.uniform(0.1, 0.6), 1), random.uniform(0.4, 1.1), random.uniform(0.08, 0.16)))
 
 # bevel weighted edges for crisp crystal highlights
 for o in parts:
@@ -165,11 +246,11 @@ vol = w.node_tree.nodes.new("ShaderNodeVolumePrincipled"); vol.inputs["Density"]
 vol.inputs["Color"].default_value = (0.6, 0.5, 0.5, 1)
 w.node_tree.links.new(vol.outputs[0], w.node_tree.nodes["World Output"].inputs["Volume"])
 
-cam_d = bpy.data.cameras.new("Cam"); cam_d.lens = 42
-cam_d.dof.use_dof = True; cam_d.dof.aperture_fstop = 4.0; cam_d.dof.focus_distance = 5.4
+cam_d = bpy.data.cameras.new("Cam"); cam_d.lens = 36
+cam_d.dof.use_dof = True; cam_d.dof.aperture_fstop = 4.0; cam_d.dof.focus_distance = 5.0
 cam = bpy.data.objects.new("Cam", cam_d); sc.collection.objects.link(cam); sc.camera = cam
-cam.location = (0.6, -7.2, 1.2)
-cam.rotation_euler = (Vector((0, -1.3, 1.95)) - cam.location).to_track_quat("-Z", "Y").to_euler()
+cam.location = (0.25, -7.4, 1.35)
+cam.rotation_euler = (Vector((0, -1.1, 1.75)) - cam.location).to_track_quat("-Z", "Y").to_euler()
 
 sc.render.engine = "CYCLES"; sc.cycles.device = "CPU"; sc.cycles.samples = int(os.environ.get("SAMPLES", 48))
 sc.cycles.use_denoising = True; sc.cycles.volume_step_rate = 4

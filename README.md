@@ -61,7 +61,7 @@ No prefabs, fonts or art are needed. The UI is built at runtime with uGUI and th
    - **Android tab**: tick **Google ARCore**.
    - **iOS tab**: tick **Apple ARKit**.
    - **Windows / Editor tab**: tick **XR Simulation** if you want simulated AR in the Editor (optional, see §3).
-   - Under *XR Plug-in Management → Google ARCore*: Requirement = **Required**. Under *Apple ARKit*: Requirement = **Required**.
+   - Under *XR Plug-in Management → Google ARCore*: Requirement = **Required**. Under *Apple ARKit*: Requirement = **Required**. The project sets both automatically when it opens (menu **MonarkX → Set AR Required** forces it again).
 5. Menu **MonarkX → Create Vertical Slice Scene**. This generates:
    - `Assets/_Project/Data/*` (GameContent, PlayerConfig, XpCurve, GateRank_E, 3 MonsterDefinitions, Recovery Potion, MaterialLibrary)
    - `Assets/_Project/Materials/*.mat` (URP materials, so the shaders are included in builds)
@@ -149,3 +149,17 @@ Physical dodging works in every view.
 
 ## Monster art: Obsidian Shardmaw (first pass)
 `Art/Blender/shardmaw.py` builds the monster procedurally. Run `blender -b -P Art/Blender/shardmaw.py -- Art/Blender`, or pip `bpy` 5.0 with Python 3.11. It outputs `Shardmaw.blend`, `Shardmaw_LOD0.fbx` and `Shardmaw_preview.png`. This is a blockout, not the final model. Sculpting, retopology, bakes, rigging and LODs come next (see docs/03_BlenderAssets.md).
+
+## Players install only the game
+ARCore and ARKit are both set to **Required**.
+- **Android:** the Play Store only offers the game to ARCore-certified phones and installs *Google Play Services for AR* automatically with it. Most such phones already have it. Players never install anything by hand. When you sideload an APK while testing, the game asks to install it on first launch through ARCore's built-in prompt.
+- **iPhone:** ARKit is part of iOS. The App Store hides the game from devices that can't run it.
+
+## Opening sequence (first run)
+1. You wake up in your real room (black screen, breathing, blinks).
+2. Quiet hints, not the System, ask you to scan the floor. Then the safety screen.
+3. After a few calm seconds the room flickers, hums and cracks, then the camera view shatters like glass and you faint.
+4. You wake in a dungeon built around your real floor: obsidian pillars, walls, a low ceiling and fog sit about 3.4 m away, outside your 2 × 2 m space. The floor and anything near you stay visible, slightly dimmed.
+5. The System speaks for the first time, and the gate rift opens inside the dungeon.
+
+On a returning run, the game skips the break and goes straight into the dungeon.

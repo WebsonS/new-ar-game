@@ -38,16 +38,20 @@ A mobile AR action RPG in which your real room becomes the battlefield. You star
 | # | Scene / state | What happens | Player input | Exit condition |
 |---|---|---|---|---|
 | 1 | **Intro — dream** | Black screen. Breathing audio. Faint dream text ("A tower of black glass…"). | none | about 5 s |
-| 2 | **Intro — wake** | The eyelids (two black bars) open twice with blur, then fully open. The camera feed fades in. Blur goes from 1 to 0. | none | about 4 s |
-| 3 | **System hello** | System window: "…You are awake. Good." | tap to skip typing | auto |
-| 4 | **PlaneScan** | System: "Scan the floor. Move your phone slowly." Plane visualiser. | move phone | Horizontal plane of at least 0.5 m² found |
-| 5 | **Safety** | Modal: clear 2×2 m, check the surroundings, no stairs or glass, take breaks. Button "My area is clear". | tap | confirm |
+| 2 | **Intro — wake (real room)** | The eyelids (two black bars) open twice with blur, then fully open. The player's own room appears through the camera. **No System yet.** | none | about 4 s |
+| 3 | **PlaneScan (quiet)** | Plain hint text, not the System: "Look down at the floor around you…" No plane visualiser, so the room looks normal. | move phone | floor plane found |
+| 4 | **Safety** | Modal: clear 2×2 m, check the surroundings, no stairs or glass, take breaks. Button "My area is clear". | tap | confirm |
+| 4a | **Reality break** | About 2.5 s of calm. Then a soft flicker (under 3 Hz), a low hum, glowing cracks spreading across the view, and a growing tremor. The current camera frame **shatters into glass shards** that fall away to black. | none | about 6 s |
+| 4b | **Faint → wake in the Gate** | The eyes roll shut. While the screen is black, a **dungeon shell** is built around the real floor: obsidian pillars and walls 3.4 m out, a low ceiling, crystal veins and fog. There is no floor mesh, so the real floor and nearby objects stay visible, dimmed by 30%. The player wakes again with a shorter blink. | none | about 4 s |
+| 5 | **System hello (first time)** | System: "…You are awake. Good." → "Player detected. You have been selected. You are inside a Gate. Survive, and you may leave." | tap to skip typing | auto |
 | 6 | **PortalOpen** | 2 m ahead a vertical crack tears open, then widens into a 2.2 m Gate (pale-cyan, E-rank). Danger warning shown. Quest: **"Survival Quest: Defeat the intruders (0/3)"** with [Accept]. | tap Accept | accept |
 | 7 | **Combat** | Monsters come out one at a time: Shardling → Glasshorn Skitter → Cinderjaw Whelp. Tutorial prompts on the first punch, block and telegraph. | tap, hold, swipe (shows Locked), step | 3 kills or HP 0 |
 | 7a | Kill #1 | "+40 XP" | | |
 | 7b | Kill #2 | **Unlock:** Inventory, Recovery Potion ×1 (button appears), Skill Points (+1) | | |
 | 8 | **LevelUp** | Kill #3 → Level 2. Time freezes and the Status window opens. Allocate **3 stat points**. | +/− and Confirm | Confirm or Later |
 | 9 | **Results** | "GATE CLEARED" with kills, XP, time and title "Gate Survivor". Buttons: Enter Again / Reset Progress. | tap | |
+
+Returning players skip 4a and 4b and wake straight into the dungeon.
 
 Failure path: HP reaches 0 → "You have fallen" → Results (failed) → Enter Again (full heal, same Gate).
 

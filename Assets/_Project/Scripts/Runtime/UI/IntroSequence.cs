@@ -73,6 +73,36 @@ namespace MonarkX.UI
             yield return DreamLine("A tower of black glass…", 2.2f);
             yield return DreamLine("Something counts backwards from ten.", 2.2f);
 
+            yield return WakeCore(blur, keepPostProcessing);
+        }
+
+        /// <summary>Second awakening (after the reality break): no dream lines, quicker blinks.</summary>
+        public IEnumerator Reawaken(bool keepPostProcessing)
+        {
+            gameObject.SetActive(true);
+            var blur = IntroBlur.Create(_camera);
+            blur.SetAmount(1f);
+            if (_audio) _audio.StartBreathing();
+            yield return Wait(1.5f);
+            yield return WakeCore(blur, keepPostProcessing);
+        }
+
+        /// <summary>Eyes roll shut and the screen goes black (fainting). Leaves the intro overlay black.</summary>
+        public IEnumerator Faint()
+        {
+            gameObject.SetActive(true);
+            _black.color = Color.clear;
+            SetHaze(0f);
+            SetLids(1f);
+            yield return Lids(1f, 0.3f, 0.5f);
+            yield return Lids(0.3f, 0.45f, 0.3f);
+            yield return Lids(0.45f, 0f, 0.8f, k => SetHaze(0.7f * k));
+            _black.color = Color.black;
+            _black.raycastTarget = true;
+        }
+
+        private IEnumerator WakeCore(IntroBlur blur, bool keepPostProcessing)
+        {
             // 2. Black fades; eyelids still closed
             _black.color = Color.clear;
             _black.raycastTarget = false;
