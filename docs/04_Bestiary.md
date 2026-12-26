@@ -32,7 +32,7 @@
 - **Weapon:** its anvil jaw and a short ember breath.
 - **Routine:** gnaws glowing rocks, then sleeps on the warm pile.
 - **Fight:** jaw slam, tail sweep behind it, ember cough (the throat glows first). Hitting the glowing throat staggers it.
-- **Player gets:** *Anvil Knuckles* (gauntlets, heavy punch), Ember Gland (fire upgrade).
+- **Player gets:** *Emberjaw* (jawbone cleaver, slow and heavy), Ember Gland (fire upgrade).
 
 ## Harder monsters (appear after portals are cleared)
 
