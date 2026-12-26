@@ -408,13 +408,13 @@
    "hit_details": [
     {
      "part": "tail club",
-     "peak_speed": 23.1,
+     "peak_speed": 22.9,
      "forward": 2.42,
      "back": 0.62,
      "side": 1.34,
      "z": [
-      0.97,
-      1.32
+      0.9,
+      1.14
      ]
     }
    ],
