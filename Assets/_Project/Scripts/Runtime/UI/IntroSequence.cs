@@ -56,6 +56,7 @@ namespace MonarkX.UI
             seq._dreamText = UIFactory.Label(root, "Dream", "", 44, TextAnchor.MiddleCenter, new Color(0.9f, 0.75f, 0.7f, 0f));
             UIFactory.Stretch(seq._dreamText.rectTransform, 120);
             seq._dreamText.fontStyle = FontStyle.Italic;
+            root.gameObject.SetActive(false); // until Play: its black cover sits above the safety prompt and would hide it and eat its taps
             return seq;
         }
 
