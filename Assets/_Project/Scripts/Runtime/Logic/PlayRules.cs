@@ -31,7 +31,7 @@ namespace MonarkX.Logic
         {
             if (distance > strikeMax + 1.5f) return SoulsMove.Run;
             if (distance > strikeMax) return SoulsMove.Walk;
-            if (distance < strikeMin * 0.5f) return SoulsMove.BackStep;
+            if (distance < strikeMin * 0.75f) return SoulsMove.BackStep; // the player walked in: hop back so the camera stays out of the neck
             return SoulsMove.Hold;
         }
     }

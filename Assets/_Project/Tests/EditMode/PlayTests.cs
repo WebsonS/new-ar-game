@@ -36,8 +36,8 @@ namespace MonarkX.Tests
             Assert.AreEqual(SoulsMove.Run, SoulsRules.Decide(6f, 1.5f, 2.5f));
             Assert.AreEqual(SoulsMove.Walk, SoulsRules.Decide(3.5f, 1.5f, 2.5f));
             Assert.AreEqual(SoulsMove.Hold, SoulsRules.Decide(2f, 1.5f, 2.5f));
-            Assert.AreEqual(SoulsMove.Hold, SoulsRules.Decide(1f, 1.5f, 2.5f)); // a bit close still holds and strikes
-            Assert.AreEqual(SoulsMove.BackStep, SoulsRules.Decide(0.5f, 1.5f, 2.5f));
+            Assert.AreEqual(SoulsMove.Hold, SoulsRules.Decide(1.3f, 1.5f, 2.5f)); // a bit close still holds and strikes
+            Assert.AreEqual(SoulsMove.BackStep, SoulsRules.Decide(1.0f, 1.5f, 2.5f));
             Assert.AreEqual(4, Enum.GetNames(typeof(SoulsMove)).Length); // no strafe / circle option exists
         }
 

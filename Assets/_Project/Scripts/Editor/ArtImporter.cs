@@ -258,6 +258,7 @@ namespace MonarkX.EditorTools
                     var tex = file.Replace('\\', '/');
                     var key = Path.GetFileNameWithoutExtension(tex).Substring(2); // "Vesk_Fur"
                     var fur = CreateLit(key, tex, null, null, null, null);
+                    if (fur.HasProperty("_Smoothness")) fur.SetFloat("_Smoothness", 0.15f); // matte fur
                     fur.SetFloat("_AlphaClip", 1f);
                     fur.SetFloat("_Cutoff", 0.5f);
                     fur.EnableKeyword("_ALPHATEST_ON");

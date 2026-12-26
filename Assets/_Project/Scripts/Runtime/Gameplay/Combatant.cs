@@ -124,7 +124,7 @@ namespace MonarkX.Gameplay
                 foreach (var sk in _skins) sk.updateWhenOffscreen = true; // bounds follow the pose every frame
                 foreach (var r in inst.GetComponentsInChildren<Renderer>())
                 foreach (var m in r.materials) // instances, so crack colour and telegraph glow are per combatant
-                    if (m.HasProperty("_EmissionColor")) _glowMats.Add(m);
+                    if (m.HasProperty("_EmissionColor") && m.HasProperty("_EmissionMap") && m.GetTexture("_EmissionMap")) _glowMats.Add(m); // fur has no map: glowing it lit the whole coat
             }
             else
             {
@@ -137,7 +137,7 @@ namespace MonarkX.Gameplay
 
             var lightGo = new GameObject("CrackLight");
             lightGo.transform.SetParent(transform, false);
-            lightGo.transform.localPosition = new Vector3(0f, height * 0.55f, 0.25f * height);
+            lightGo.transform.localPosition = new Vector3(0f, height * 0.4f, 0.6f * height); // further out: at 0.25 it bleached Skrag's chest
             _light = lightGo.AddComponent<Light>();
             _light.type = LightType.Point;
             _light.range = Mathf.Max(1.5f, height * 1.2f);
