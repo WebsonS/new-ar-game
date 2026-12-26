@@ -49,6 +49,7 @@ namespace MonarkX.Gameplay
             {
                 var inst = Instantiate(art.dungeonHallPrefab, go.transform, false);
                 SetupColliders(inst);
+                HideOldPortalRing(inst);
             }
             else hall.BuildProcedural(mats);
 
@@ -59,6 +60,18 @@ namespace MonarkX.Gameplay
             DungeonAtmosphere.Push();
             hall.ApplyAtmosphere();
             return hall;
+        }
+
+        /// <summary>
+        /// The hall model still has the stone ring, dais and obelisks at the old portal spot 4.5 m from the start. The real
+        /// Gate opens at the far end, so the empty ring only confused players: hide it and its colliders.
+        /// </summary>
+        private static void HideOldPortalRing(GameObject inst)
+        {
+            string[] names = { "DaisSteps", "DaisSeal", "PortalVous_", "PortalBand", "Obelisk_", "COL_Obelisk_", "COL_PortalRing_" };
+            foreach (var t in inst.GetComponentsInChildren<Transform>(true))
+                foreach (var n in names)
+                    if (t.name.StartsWith(n, System.StringComparison.OrdinalIgnoreCase)) { t.gameObject.SetActive(false); break; }
         }
 
         /// <summary>COL_* meshes become MeshColliders with their renderers removed (also done by the importer).</summary>
@@ -170,6 +183,7 @@ namespace MonarkX.Gameplay
                 for (int i = 0; i < Layout.Lights.Count && i < maxLights; i++)
                 {
                     var l = Layout.Lights[i];
+                    if ((l.Position - Layout.Portal).sqrMagnitude < 4f) continue; // the old portal dais glow (ring is hidden)
                     AddLight(l.Position, l.Color, Mathf.Clamp(l.Intensity, 0.3f, 3f), l.Range);
                 }
                 return;
