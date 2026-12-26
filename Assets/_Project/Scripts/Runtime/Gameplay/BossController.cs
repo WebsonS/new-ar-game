@@ -27,6 +27,7 @@ namespace MonarkX.Gameplay
         private Vector3 _home;
         private State _state;
         private float _stateSeconds, _held, _hp;
+        private int _pressure; // punches taken since its last attack: 3 and it answers at once (no free tap-spam)
         private float _moveSpeed, _strikeMin, _strikeMax, _bodyRadius;
         private Vector3 _patrolTarget;
         private bool _engaged, _introDone, _punched, _backStep;
@@ -239,8 +240,8 @@ namespace MonarkX.Gameplay
 
         private void StartRecover()
         {
-            Enter(State.Recover, Roll(0.6f, 1.1f) * (_phase2 ? 0.7f : 1f));
-            _backStep = Rng.NextDouble() < 0.4;
+            Enter(State.Recover, Roll(0.5f, 0.9f) * (_phase2 ? 0.7f : 1f));
+            _backStep = Rng.NextDouble() < 0.25;
             HideDecal();
         }
 
@@ -290,7 +291,8 @@ namespace MonarkX.Gameplay
                     break;
             }
 
-            if (T < _stateSeconds || move == SoulsMove.Run || (move == SoulsMove.Hold && _held < 0.5f)) return;
+            bool answer = _pressure >= 3 && move != SoulsMove.Run;
+            if (!answer && (T < _stateSeconds || move == SoulsMove.Run || (move == SoulsMove.Hold && _held < 0.2f))) return;
             int pick = BossAi.PickAttack(Attacks, dist, _phase2, LastAttack, Rng.NextDouble(), allowRepeat: T > _stateSeconds + 2.5f);
             if (pick < 0)
             {
@@ -299,6 +301,7 @@ namespace MonarkX.Gameplay
                 _backStep = true;
                 return;
             }
+            _pressure = 0;
             Enter(State.Attack);
             StartAttack(pick);
         }
@@ -326,6 +329,7 @@ namespace MonarkX.Gameplay
         protected override void OnPunched()
         {
             _punched = true;
+            _pressure++;
             _hp = Hp;
             if (!_phase2 && Hp > 0 && Hp <= MaxHp * _def.phase2Threshold) _phase2Pending = true;
             if (!_engaged && (_state == State.Idle || _state == State.Patrol || _state == State.Return || _state == State.Roar))

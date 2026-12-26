@@ -446,7 +446,7 @@ namespace MonarkX.Gameplay
         {
             var c = CrackColor * (ModelGlow * intensity * (1f + HitFlash * 1.5f));
             foreach (var m in _glowMats) MaterialLibrary.SetEmission(m, c);
-            if (_light) _light.intensity = 0.4f + intensity * 0.5f;
+            if (_light) _light.intensity = 0.25f + intensity * 0.3f; // softer: close up it bleached the body
         }
 
         private void ShowDecal(int window, HitWindow h, float k)

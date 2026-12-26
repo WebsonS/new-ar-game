@@ -29,6 +29,7 @@ namespace MonarkX.Gameplay
         private float _stateSeconds;
         private Vector3 _wanderTarget;
         private bool _punched, _backStep;
+        private int _pressure; // punches since its last attack: 3 and it strikes back at once
         private float _held; // seconds spent holding at striking range: a brief pause before every strike
         private float _bodyRadius, _moveSpeed, _wanderSpeed, _strikeMin, _strikeMax;
         private string _wanderClip, _chaseClip, _alertClip, _hitClip;
@@ -245,7 +246,8 @@ namespace MonarkX.Gameplay
                     break;
             }
 
-            if (T < _stateSeconds || move == SoulsMove.Run || (move == SoulsMove.Hold && _held < 0.4f)) return;
+            bool answer = _pressure >= 3 && move != SoulsMove.Run;
+            if (!answer && (T < _stateSeconds || move == SoulsMove.Run || (move == SoulsMove.Hold && _held < 0.15f))) return;
             int pick = BossAi.PickAttack(Attacks, dist, false, LastAttack, Rng.NextDouble(), allowRepeat: T > _stateSeconds + 2.5f);
             if (pick < 0)
             {
@@ -254,6 +256,7 @@ namespace MonarkX.Gameplay
                 _backStep = true;
                 return;
             }
+            _pressure = 0;
             Enter(State.Attack);
             StartAttack(pick);
         }
@@ -261,8 +264,8 @@ namespace MonarkX.Gameplay
         /// <summary>After a strike: a short recovery (the player's window), sometimes a step back.</summary>
         private void StartRecover()
         {
-            Enter(State.Recover, Roll(0.5f, 0.9f));
-            _backStep = Rng.NextDouble() < 0.4;
+            Enter(State.Recover, Roll(0.4f, 0.7f));
+            _backStep = Rng.NextDouble() < 0.25;
             HideDecal();
         }
 
@@ -288,9 +291,10 @@ namespace MonarkX.Gameplay
         protected override void OnPunched()
         {
             _punched = true;
+            _pressure++;
             if (_state == State.Idle || _state == State.Sniff || _state == State.Wander || _state == State.Return)
                 TryAggro(ToPlayer().magnitude); // a punch wakes it at once (if no other monster is fighting)
-            else if (_state == State.Stalk) Play(_hitClip, true);
+            else if (_state == State.Stalk && _pressure < 3) Play(_hitClip, true); // a flinch, but it doesn't stun-lock
         }
 
         protected override void Die()

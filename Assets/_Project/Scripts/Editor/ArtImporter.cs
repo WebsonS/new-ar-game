@@ -97,8 +97,8 @@ namespace MonarkX.EditorTools
             if (e.boss.name == "Boss_Shardmaw")
             {
                 e.boss.attack = 18; // assets made by an older version keep their old numbers, so set the tuned ones here
-                e.boss.stalkMin = 0.4f; // round 7: with 1-2 s pauses, standing still and tapping won
-                e.boss.stalkMax = 0.9f;
+                e.boss.stalkMin = 0.25f; // round 7: with 1-2 s pauses, standing still and tapping won
+                e.boss.stalkMax = 0.6f;
                 e.boss.poise = 110f; // round 8: staggers and roars gave a player who only taps too many free hits
                 e.boss.maxHp = 450;
                 EditorUtility.SetDirty(e.boss);
@@ -221,6 +221,16 @@ namespace MonarkX.EditorTools
                 boss.attacks = AttackTimings.Apply(new BossAttack[0], timings.text);
                 foreach (var a in boss.attacks)
                     if (a.clip == "ShoulderBar") a.lungeDistance = 1.0f; // in-place clip: the code slides him forward
+                // round 8: Hask started only 4-7 attacks in 46-57 s. Fight from where two attacks land, pause less, close faster.
+                var reach = boss.attacks.Select(x => x.maxRange).OrderByDescending(r => r).ToArray();
+                if (reach.Length > 0)
+                {
+                    boss.preferredMax = reach[Mathf.Min(1, reach.Length - 1)];
+                    boss.preferredMin = Mathf.Max(1.2f, boss.preferredMax - 0.8f);
+                }
+                boss.stalkMin = 0.25f;
+                boss.stalkMax = 0.6f;
+                boss.moveSpeed = Mathf.Max(boss.moveSpeed, 1.3f); // a slight foot slide beats a boss that never reaches you in a big room
                 EditorUtility.SetDirty(boss);
 
                 var gateD = AssetDatabase.LoadAssetAtPath<GateRankDefinition>($"{DataDir}/GateRank_D.asset");
@@ -306,8 +316,9 @@ namespace MonarkX.EditorTools
                 // laptop rounds: a dodging bot beat every hall monster without losing HP → hit harder, wait less, break slower
                 m.attack = Mathf.Max(m.attack, 14);
                 m.poise *= 1.3f;
-                m.stalkMin = 0.5f;
-                m.stalkMax = 1.0f;
+                m.stalkMin = 0.3f; // round 8: Skrag died in 3-4 s having started 0-1 attacks
+                m.stalkMax = 0.7f;
+                m.maxHp = Mathf.RoundToInt(m.maxHp * 1.5f);
                 foreach (var a in m.attacks)
                 {
                     // in-place clips: follow the clip's own per-frame forward travel so feet don't slide
@@ -664,7 +675,7 @@ namespace MonarkX.EditorTools
             if (SetTex(mat, metal, "_MetallicGlossMap"))
             {
                 mat.EnableKeyword("_METALLICSPECGLOSSMAP");
-                if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 1f);
+                if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.55f); // round 8: fur and stone blew out to white up close at 1.0
                 if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 1f);
             }
             if (SetTex(mat, ao, "_OcclusionMap")) mat.EnableKeyword("_OCCLUSIONMAP");
