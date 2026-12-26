@@ -1,0 +1,113 @@
+{
+ "id": "whelp",
+ "name": "Cinderjaw Whelp",
+ "level": 3,
+ "length_m": 1.19,
+ "height_m": 0.69,
+ "note": "All numbers under stats, speeds, weak_point, loot chances and attacks.damage are untested starting points, not balanced values.",
+ "personality": "A bully that plays with its food, and sulks when hurt.",
+ "backstory": "Hatched from an egg the Shardmaw abandoned. It eats hot stone, trying to grow big enough to be noticed.",
+ "weapon": "Its anvil jaw and a short ember breath",
+ "routine": "Gnaws glowing rocks, then sleeps on the warm pile.",
+ "fight": "Jaw slam that hangs in the air too long, tail sweep at anyone behind it, ember cough (the throat glows first). Hitting the glowing throat staggers it.",
+ "stats": {
+  "untested": true,
+  "maxHealth": 260,
+  "posture": 80,
+  "defense": 10,
+  "attributes": {
+   "strength": 11,
+   "agility": 6,
+   "vitality": 10,
+   "intelligence": 3,
+   "perception": 7
+  },
+  "aggroRadius": 8,
+  "leashRadius": 20,
+  "xp": 70
+ },
+ "speeds": {
+  "untested": true,
+  "wander": 0.34,
+  "chase": 2.9,
+  "turnDegPerSec": 170
+ },
+ "weak_point": {
+  "untested": true,
+  "bone": "pouch",
+  "radius_m": 0.11,
+  "damageMultiplier": 1.8,
+  "staggers": {
+   "clip": "Stagger",
+   "during": "Attack_EmberCough",
+   "window": [
+    0.9,
+    1.87
+   ],
+   "note": "a hit on the full throat in this window plays Stagger"
+  }
+ },
+ "attacks": [
+  {
+   "clip": "Attack_JawSlam",
+   "damage": 34,
+   "postureDamage": 30,
+   "cooldown": 5,
+   "untested": true
+  },
+  {
+   "clip": "Attack_TailSweep",
+   "damage": 22,
+   "postureDamage": 24,
+   "cooldown": 4,
+   "use": "player behind or beside",
+   "untested": true
+  },
+  {
+   "clip": "Attack_EmberCough",
+   "damage": [
+    10,
+    10,
+    18
+   ],
+   "postureDamage": [
+    4,
+    4,
+    10
+   ],
+   "cooldown": 8,
+   "effect": "burn",
+   "untested": true
+  }
+ ],
+ "loot": [
+  {
+   "id": "anvil_knuckles",
+   "name": "Anvil Knuckles",
+   "type": "gauntlets",
+   "effect": "heavy punch"
+  },
+  {
+   "id": "ember_gland",
+   "name": "Ember Gland",
+   "type": "material",
+   "effect": "fire upgrade"
+  }
+ ],
+ "materials": {
+  "M_Whelp_Body": [
+   "T_Whelp_BaseColor",
+   "T_Whelp_Normal",
+   "T_Whelp_MetallicSmoothness",
+   "T_Whelp_Emission",
+   "T_Whelp_AO"
+  ],
+  "wings": "render both faces",
+  "emission_strength": 5.0
+ },
+ "bones": {
+  "weak_point": "pouch",
+  "muzzle": "jaw",
+  "tail_club": "tail5"
+ }
+}
