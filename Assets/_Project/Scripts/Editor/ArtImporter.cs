@@ -31,7 +31,7 @@ namespace MonarkX.EditorTools
         private const string DataDir = "Assets/_Project/Data";
         private const string MatDir = "Assets/_Project/Materials";
 
-        private static readonly string[] LoopClips = { BossClips.Idle, BossClips.Stalk, "Wander", "Chase", "Sniff" };
+        private static readonly string[] LoopClips = { BossClips.Idle, BossClips.Stalk, "Wander", "Chase", "Sniff", "Rummage" };
         private static readonly string[] RequiredClips =
             { "Idle", "Stalk", "Roar", "SwipeR", "SwipeL", "Combo3", "Slam", "Lunge", "ShardBurst", "Stagger", "Death" };
         private static readonly string[] MonsterClips = { "Idle", "Wander", "Alert", "Chase", "Hit", "Stagger", "Death" };
@@ -294,8 +294,20 @@ namespace MonarkX.EditorTools
                 m.staggerSeconds = Len("Stagger", m.staggerSeconds);
                 m.deathSeconds = Len("Death", m.deathSeconds);
                 m.attacks = AttackTimings.Apply(new BossAttack[0], art.timings.text);
-                foreach (var a in m.attacks) // in-place clips: slide by the clip's own forward travel
-                    a.lungeDistance = Mathf.Max(0f, (float)MiniJson.Num(MiniJson.Obj(MiniJson.Obj(clips, a.clip), "root_motion_forward"), "total", 0));
+                foreach (var a in m.attacks)
+                {
+                    // in-place clips: follow the clip's own per-frame forward travel so feet don't slide
+                    var rm = MiniJson.Obj(MiniJson.Obj(clips, a.clip), "root_motion_forward");
+                    var metres = MiniJson.Arr(rm, "metres");
+                    a.rootMotion = metres != null ? metres.Select(v => System.Convert.ToSingle(v)).ToArray() : null;
+                    a.rootMotionFps = (float)MiniJson.Num(rm, "fps", 30);
+                    a.lungeDistance = Mathf.Max(0f, (float)MiniJson.Num(rm, "total", 0));
+                    // the timings give the hand's reach; the thrown ash cloud carries much further
+                    if (a.clip.Contains("AshThrow"))
+                        foreach (var h in a.hits) h.zone = AttackTimings.Zone("line", 2.4f, h.zone);
+                }
+                bool rummage = clips != null && clips.ContainsKey("Rummage");
+                m.idleClip = rummage ? "Rummage" : "Idle"; // what it does while it hasn't noticed the player
                 EditorUtility.SetDirty(m);
                 defs.Add(m);
                 report.AppendLine($"• {art.name}: Monster_{art.name}.asset ({m.attacks.Length} attacks) roams the hall.");

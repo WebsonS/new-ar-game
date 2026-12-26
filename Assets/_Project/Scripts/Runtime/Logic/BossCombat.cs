@@ -92,6 +92,19 @@ namespace MonarkX.Logic
         public float trackLead = 0.35f;      // the boss stops turning this long before each hit window
         public float hyperArmorFrom = -1f;   // punches can't stagger it from here to the last hit (-1 = never)
         public float lungeDistance;          // root slides forward this far during the first hit window
+        [UnityEngine.Tooltip("Optional per-frame forward travel (metres, cumulative) of an in-place clip. Replaces lungeDistance so feet don't slide.")]
+        public float[] rootMotion;
+        public float rootMotionFps = 30f;
+
+        /// <summary>Cumulative forward travel at time t (linear between frames).</summary>
+        public float RootMotionAt(float t)
+        {
+            if (rootMotion == null || rootMotion.Length == 0) return 0f;
+            float f = UnityEngine.Mathf.Clamp(t * rootMotionFps, 0f, rootMotion.Length - 1);
+            int i = (int)f;
+            int j = UnityEngine.Mathf.Min(i + 1, rootMotion.Length - 1);
+            return UnityEngine.Mathf.Lerp(rootMotion[i], rootMotion[j], f - i);
+        }
         public HitWindow[] hits = new HitWindow[0];
 
         public bool AnyFullyBlockable

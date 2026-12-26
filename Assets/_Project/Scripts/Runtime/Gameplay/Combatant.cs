@@ -192,6 +192,9 @@ namespace MonarkX.Gameplay
                 if (at < a.hits[w].end) { next = w; break; }
             if (next < 0 || at < a.hits[next].start - lead) Face(ToPlayer(), dt);
 
+            bool curve = a.rootMotion != null && a.rootMotion.Length > 1;
+            if (curve) Lunge(a.RootMotionAt(at) - a.RootMotionAt(PrevT)); // follow the clip's own travel, frame by frame
+
             for (int w = 0; w < a.hits.Length; w++)
             {
                 var h = a.hits[w];
@@ -202,7 +205,7 @@ namespace MonarkX.Gameplay
                     _forward[w] = transform.forward;
                     _insideAtLock[w] = InZone(h, w);
                 }
-                if (w == 0 && a.lungeDistance > 0f && at >= h.start && PrevT <= h.end)
+                if (!curve && w == 0 && a.lungeDistance > 0f && at >= h.start && PrevT <= h.end)
                     Lunge(a.lungeDistance * dt / Mathf.Max(0.05f, h.end - h.start));
                 if (_done[w] || !_locked[w] || at < h.start) continue;
 
