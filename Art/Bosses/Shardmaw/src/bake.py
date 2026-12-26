@@ -94,7 +94,7 @@ srgb = lambda a: np.where(a < .0031308, a * 12.92, 1.055 * np.clip(a, 1e-9, 1) *
 
 def join():
     os.makedirs(TEX, exist_ok=True)
-    A = {}
+    A, part = {}, 0
     for n in BUD:
         b = np.load(f'{LOW}bake_{n}.npz')
         for k in ('BaseColor', 'Normal', 'ORE'):
@@ -102,6 +102,8 @@ def join():
             D = A.setdefault(k, np.zeros_like(a))
             hit = a[..., 3] > .5
             D[hit] = a[hit]
+        if n in ('claws', 'teeth', 'teethj', 'horns'):
+            part = np.maximum(part, hit * 1.)
     out = {}
     for k, im in A.items():
         bad = im[..., 3] < .5
@@ -111,13 +113,19 @@ def join():
         out[k] = im[ij[0], ij[1], :3]
     q = out['Normal'] * 2 - 1
     nrm = q / (np.linalg.norm(q, axis=2, keepdims=True) + 1e-9) * .5 + .5
-    b = out['BaseColor'] * .72
-    out['BaseColor'] = b / (1 + 4 * b)                                               # the game's light is strong: keep the edges from going pale
+    curv = lambda r: np.gradient(gaussian_filter(q[..., 0], r), axis=1) + np.gradient(gaussian_filter(q[..., 1], r), axis=0)
+    edge = np.clip(curv(1.) / .16 - .25, 0, 1) * .5 + np.clip(curv(3.) / .06 - .25, 0, 1) * .5
+    edge *= distance_transform_edt(~bad) > 4                                         # no wear along the seams
+    part = gaussian_filter(part, 1.)[..., None]
+    b = out['BaseColor'] * (3.2 + 2.6 * part)                                         # dark charcoal, not black: the game has no bounce light
+    b = b + edge[..., None] * (.10 + .10 * part) * np.array((.86, .97, 1.08))         # worn edges draw the plates, claws and teeth
+    out['BaseColor'] = b / (1 + 1.6 * b)
     ore = out['ORE']
     e = ore[..., 2] * 10
     e = np.maximum(e, .8 * gaussian_filter(grey_closing(e, 5), .5))                 # joins the beads of the cracks into lines
     e = np.clip(e / 7, 0, 1) ** .48
     e[e < .14] = 0
+    e = np.maximum(e, .3 * edge * part[..., 0])                                      # claw, horn and tooth edges glimmer
     glow = np.array((0x7F, 0xE3, 0xFF)) / 255
     im8 = lambda a, m: Image.fromarray((np.clip(a, 0, 1)[::-1] * 255 + .5).astype('u1')).save(f'{TEX}Shardmaw_{m}.png')
     ore[..., 1] = .55 + .40 * np.clip((ore[..., 1] - .30) / .60, 0, 1)                # never glossier than the game's light can take
