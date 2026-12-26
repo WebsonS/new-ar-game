@@ -33,6 +33,10 @@ namespace MonarkX.Tests
             Assert.IsTrue(MonsterRules.ShouldAggro(9f, true, true));   // punched from anywhere
             Assert.IsFalse(MonsterRules.ShouldAggro(1f, true, false)); // another monster holds the token
             Assert.IsTrue(MonsterRules.ShouldAggro(5.5f, false, true, 6f));
+            Assert.IsFalse(MonsterRules.ShouldAggro(3f, false, true, 4f, inFront: false));  // behind it: unseen
+            Assert.IsTrue(MonsterRules.ShouldAggro(1.5f, false, true, 4f, inFront: false)); // close enough to hear you
+            Assert.IsFalse(MonsterRules.ShouldAggro(1f, false, true, 4f, true, calm: true)); // just out of a portal
+            Assert.IsTrue(MonsterRules.ShouldAggro(1f, true, true, 4f, true, calm: true));   // a punch always wakes it
         }
 
         [Test]

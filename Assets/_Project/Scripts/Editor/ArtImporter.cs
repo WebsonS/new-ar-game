@@ -368,7 +368,7 @@ namespace MonarkX.EditorTools
                 m.defense = (int)MiniJson.Num(stats, "defense", m.defense);
                 m.poise = (float)MiniJson.Num(stats, "posture", MiniJson.Num(stats, "poise", m.poise));
                 m.xpReward = (int)MiniJson.Num(stats, "xp", m.xpReward);
-                m.aggroRadius = Mathf.Min(6f, (float)MiniJson.Num(stats, "aggroRadius", m.aggroRadius)); // one at a time in a 24 m hall
+                m.aggroRadius = Mathf.Min(4f, (float)MiniJson.Num(stats, "aggroRadius", m.aggroRadius)); // one at a time in a 24 m hall
                 m.wanderSpeed = Speed("Wander", m.wanderSpeed);
                 m.moveSpeed = Speed("Chase", m.moveSpeed); // matches the paw cycle, so feet don't slide
                 m.alertSeconds = Len("Alert", m.alertSeconds);

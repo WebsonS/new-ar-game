@@ -76,6 +76,7 @@ namespace MonarkX.Gameplay
         private GateRankDefinition _portalGate;
         private MonsterController[] _lairMonsters = new MonsterController[0];
         private float[] _lairEmptySince = new float[0]; // Time.time a lair went empty, -1 while its monster lives
+        private int[] _lairKills = new int[0];             // each kill makes that lair's next monster one tier stronger
         private string _equipped;                         // weapon key in the hand (MergeRules), null = fists
         private bool _bookRequested;
         private readonly Queue<(MonsterDefinition def, int xp)> _pendingKills = new Queue<(MonsterDefinition, int)>();
@@ -298,17 +299,20 @@ namespace MonarkX.Gameplay
             int n = _hall.Layout.Lairs.Count;
             _lairMonsters = new MonsterController[n];
             _lairEmptySince = new float[n];
+            if (_lairKills.Length != n) _lairKills = new int[n];
             for (int i = 0; i < n; i++) SpawnAt(i);
         }
 
         /// <summary>Lair i's monster (one per lair, definitions cycled), at the current tier.</summary>
-        private void SpawnAt(int i)
+        private void SpawnAt(int i, bool randomSpot = false)
         {
             _lairEmptySince[i] = -1f;
             var defs = _s.Content.Monsters;
             var def = defs != null && defs.Length > 0 ? defs[i % defs.Length] : null;
             if (!def) return;
-            _lairMonsters[i] = MonsterController.Spawn(def, _portalsCleared, _hall, _hall.ToWorld(_hall.Layout.Lairs[i]), i + 1,
+            var home = randomSpot ? RandomSpawnSpot(_hall.Layout.Lairs[i]) : _hall.Layout.Lairs[i];
+            // tier grows with portals cleared AND with how often this lair's monster was killed: XP and drops grow with it
+            _lairMonsters[i] = MonsterController.Spawn(def, _portalsCleared + _lairKills[i], _hall, _hall.ToWorld(home), i + 1,
                 _s.Content.art, _s.Content.materials, _s.Player, _s.Camera, _s.Audio);
         }
 
@@ -323,11 +327,44 @@ namespace MonarkX.Gameplay
                 if (_lairEmptySince[i] < 0f)
                 {
                     _lairEmptySince[i] = Time.time;
+                    _lairKills[i]++;
                     continue;
                 }
-                float dist = Flat(player - _hall.ToWorld(_hall.Layout.Lairs[i])).magnitude;
-                if (MonsterRules.ShouldRespawn(Time.time - _lairEmptySince[i], dist)) SpawnAt(i);
+                if (MonsterRules.ShouldRespawn(Time.time - _lairEmptySince[i], float.MaxValue)) SpawnAt(i, true); // the spot is chosen far from the player
             }
+        }
+
+        /// <summary>Every empty lair fills at once (after falling to a boss: the hall has monsters to train on again).</summary>
+        private void RefillEmptyLairs()
+        {
+            for (int i = 0; i < _lairMonsters.Length; i++)
+                if (!_lairMonsters[i] || !_lairMonsters[i].IsAlive)
+                {
+                    if (_lairEmptySince[i] >= 0f || _lairMonsters[i]) _lairKills[i] += _lairEmptySince[i] >= 0f ? 0 : 1;
+                    if (_lairMonsters[i]) Destroy(_lairMonsters[i].gameObject);
+                    SpawnAt(i, true);
+                }
+        }
+
+        /// <summary>
+        /// A random floor spot (hall space) for a respawn: inside the hall, reachable from the lair, and well away from the
+        /// player, the start and the portal so nothing pops in beside you or jumps you as you come out of a boss fight.
+        /// </summary>
+        private Vector3 RandomSpawnSpot(Vector3 lair)
+        {
+            var l = _hall.Layout;
+            var player = _hall.transform.InverseTransformPoint(PlayerTarget.Position(_s.Camera));
+            for (int tries = 0; tries < 24; tries++)
+            {
+                var p = new Vector3(Mathf.Lerp(l.BoundsMin.x + 2f, l.BoundsMax.x - 2f, (float)_rng.NextDouble()), 0f,
+                                    Mathf.Lerp(l.BoundsMin.z + 2f, l.BoundsMax.z - 2f, (float)_rng.NextDouble()));
+                if (Flat(p - player).magnitude < MonsterRules.RespawnMinDistance) continue;
+                if (Flat(p - l.FarEnd).magnitude < 8f || Flat(p - l.PlayerStart).magnitude < 6f) continue;
+                var reached = _hall.transform.InverseTransformPoint(_hall.Slide(_hall.ToWorld(lair), _hall.ToWorld(p), 0.8f));
+                if (Flat(reached - p).magnitude > 0.3f) continue; // behind a pillar or wall
+                return p;
+            }
+            return lair;
         }
 
         private void SetRealRoomVisible(bool visible)
@@ -530,6 +567,8 @@ namespace MonarkX.Gameplay
                     OpenHallPortal(false);
                     SpawnMonsters();
                 }
+                else RefillEmptyLairs();
+                MonsterController.CalmUntil = Time.time + 8f; // nobody jumps you as you step out of the portal
                 _s.Locomotion.Teleport(_portal.transform.position + _portal.transform.forward * ReturnDistance);
                 _s.Player.RecalculateStats(true);
             });

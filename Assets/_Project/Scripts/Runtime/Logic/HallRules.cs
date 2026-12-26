@@ -37,8 +37,13 @@ namespace MonarkX.Logic
         public const float WanderRadius = 4f;
 
         /// <summary>A passive monster turns on the player when they come close or punch it, and only with the token.</summary>
-        public static bool ShouldAggro(float distanceToPlayer, bool wasPunched, bool tokenAvailable, float aggroRadius = AggroRadius) =>
-            tokenAvailable && (wasPunched || distanceToPlayer <= aggroRadius);
+        public const float SightRadius = 4f;  // webson: monsters attacked from too far, even when he wasn't in front of them
+        public const float TouchRadius = 1.8f; // this close it notices you from any side
+
+        public static bool ShouldAggro(float distanceToPlayer, bool wasPunched, bool tokenAvailable, float aggroRadius = AggroRadius,
+            bool inFront = true, bool calm = false) =>
+            tokenAvailable && (wasPunched ||
+                               (!calm && (distanceToPlayer <= TouchRadius || (inFront && distanceToPlayer <= aggroRadius))));
 
         /// <summary>An aggressive monster gives up and walks home when dragged too far from its lair or the player runs away.</summary>
         public static bool ShouldLeash(float distanceFromLair, float distanceToPlayer, float leashRadius = LeashRadius) =>

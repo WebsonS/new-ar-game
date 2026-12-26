@@ -29,7 +29,9 @@ namespace MonarkX.Gameplay
         private float _stateSeconds;
         private Vector3 _wanderTarget;
         private bool _punched, _backStep;
-        private int _pressure; // punches since its last attack: 3 and it strikes back at once
+        private int _pressure;
+        /// <summary>Until this Time.time, hall monsters ignore the player unless punched (set on return from a portal).</summary>
+        public static float CalmUntil; // punches since its last attack: 3 and it strikes back at once
         private float _held; // seconds spent holding at striking range: a brief pause before every strike
         private float _bodyRadius, _moveSpeed, _wanderSpeed, _strikeMin, _strikeMax;
         private string _wanderClip, _chaseClip, _alertClip, _hitClip;
@@ -195,7 +197,12 @@ namespace MonarkX.Gameplay
             _punched = false;
             if (Player == null || Player.IsDead) return false;
             bool available = _hall.Aggro.IsFree || _hall.Aggro.IsHeldBy(_id);
-            if (!MonsterRules.ShouldAggro(toPlayer, punched, available, _def.aggroRadius) || !_hall.Aggro.TryAcquire(_id)) return false;
+            // it notices you only if you're in front of it (or very close), and not just after you step out of a portal
+            var to = ToPlayer();
+            bool inFront = Vector3.Angle(Flat(transform.forward), Flat(to)) < 60f;
+            bool calm = Time.time < CalmUntil;
+            if (!MonsterRules.ShouldAggro(toPlayer, punched, available, Mathf.Min(_def.aggroRadius, MonsterRules.SightRadius), inFront, calm)
+                || !_hall.Aggro.TryAcquire(_id)) return false;
             Model.localRotation = Quaternion.identity;
             Enter(State.Alert);
             Play(_alertClip, true);
