@@ -11,7 +11,9 @@
         "Unity.RenderPipelines.Universal.Runtime",
         "UnityEngine.UI",
         "Unity.XR.ARCore.Editor",
-        "Unity.XR.ARKit.Editor"
+        "Unity.XR.ARKit.Editor",
+        "Unity.XR.Management",
+        "Unity.XR.Management.Editor"
     ],
     "includePlatforms": [
         "Editor"
