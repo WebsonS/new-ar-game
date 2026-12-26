@@ -17,7 +17,7 @@ namespace MonarkX.Gameplay
         public Vector3 Center => transform.position;
         public Vector3 Forward => transform.forward;
 
-        public static ArenaRoot Create(Vector3 floorCenter, Vector3 facing, ArtLibrary art, MaterialLibrary mats, Color rankColor)
+        public static ArenaRoot Create(Vector3 floorCenter, Vector3 facing, ArtLibrary art, MaterialLibrary mats, Color rankColor, float scale = 1f)
         {
             facing.y = 0f;
             if (facing.sqrMagnitude < 0.0001f) facing = Vector3.forward;
@@ -35,13 +35,15 @@ namespace MonarkX.Gameplay
                 DungeonShell.Build(go.transform, mats.monsterBody, arena._glow);
             }
 
+            go.transform.localScale = Vector3.one * scale;
+
             // Light: a dim rank-coloured key from above plus two warm fills, so the boss reads against the walls.
-            AddLight(go.transform, new Vector3(0f, 2.9f, 0f), Normalised(rankColor), 1.4f, 5f);
-            AddLight(go.transform, new Vector3(-1.8f, 2.2f, 1.2f), new Color(1f, 0.55f, 0.3f), 0.9f, 4f);
-            AddLight(go.transform, new Vector3(1.8f, 2.2f, -1.2f), new Color(1f, 0.55f, 0.3f), 0.9f, 4f);
+            AddLight(go.transform, new Vector3(0f, 2.9f, 0f), Normalised(rankColor), 1.4f, 5f * scale);
+            AddLight(go.transform, new Vector3(-1.8f, 2.2f, 1.2f), new Color(1f, 0.55f, 0.3f), 0.9f, 4f * scale);
+            AddLight(go.transform, new Vector3(1.8f, 2.2f, -1.2f), new Color(1f, 0.55f, 0.3f), 0.9f, 4f * scale);
 
             DungeonAtmosphere.Push();
-            DungeonAtmosphere.Apply(Color.Lerp(Color.black, Normalised(rankColor), 0.08f), 2.5f, 9f, new Color(0.09f, 0.1f, 0.14f));
+            DungeonAtmosphere.Apply(Color.Lerp(Color.black, Normalised(rankColor), 0.08f), 2.5f * scale, 9f * scale, new Color(0.09f, 0.1f, 0.14f));
             return arena;
         }
 

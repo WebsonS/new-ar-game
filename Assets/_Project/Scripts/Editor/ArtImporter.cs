@@ -361,6 +361,7 @@ namespace MonarkX.EditorTools
             PrefabUtility.UnpackPrefabInstance(inst, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
             var anim = inst.GetComponent<Animator>();
             if (!anim) anim = inst.AddComponent<Animator>();
+            StandUpright(inst, fbx, report);
             anim.runtimeAnimatorController = controller;
             anim.applyRootMotion = false;
             anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
@@ -369,6 +370,35 @@ namespace MonarkX.EditorTools
             Object.DestroyImmediate(inst);
             report.AppendLine($"• {name}: prefab, controller ({clips.Length} clips) and material built.");
             return prefab;
+        }
+
+        /// <summary>
+        /// Some Blender exports come in lying face down (Z-up armature): most of the Idle pose is then under the floor.
+        /// Turns such a model upright by rotating its root, which no clip animates.
+        /// </summary>
+        private static void StandUpright(GameObject inst, string fbx, StringBuilder report)
+        {
+            var idle = AssetDatabase.LoadAllAssetsAtPath(fbx).OfType<AnimationClip>().FirstOrDefault(c => c.name == BossClips.Idle);
+            if (!idle) return;
+            var probe = Object.Instantiate(inst);
+            idle.SampleAnimation(probe, 0f);
+            float min = float.MaxValue, max = float.MinValue;
+            foreach (var smr in probe.GetComponentsInChildren<SkinnedMeshRenderer>())
+            {
+                var mesh = new Mesh();
+                smr.BakeMesh(mesh, true);
+                foreach (var v in mesh.vertices)
+                {
+                    float y = smr.transform.TransformPoint(v).y;
+                    min = Mathf.Min(min, y);
+                    max = Mathf.Max(max, y);
+                }
+                Object.DestroyImmediate(mesh);
+            }
+            Object.DestroyImmediate(probe);
+            if (min > -0.25f * (max - min)) return;
+            inst.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
+            report.AppendLine($"• {inst.name}: model was lying face down; turned upright.");
         }
 
         private static AnimatorController BuildController(string fbx, string path, string[] requiredClips, StringBuilder report)

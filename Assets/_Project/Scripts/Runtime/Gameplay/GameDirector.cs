@@ -50,6 +50,7 @@ namespace MonarkX.Gameplay
     {
         private const float PortalHeight = 2.6f;
         private const float BossSpawnDistance = 1.8f;
+        private const float LaptopArenaScale = 1.8f; // no real room to fit into without AR: a bigger arena shows the whole boss and leaves space to dodge
         private const float ReturnDistance = 2.2f;   // stand this far in front of the Gate when coming back
         private const float AssumedEyeHeight = 1.45f; // floor estimate when no floor plane is found
         private const float HallFarClip = 45f;
@@ -84,6 +85,8 @@ namespace MonarkX.Gameplay
         private int _tooFarHints;
 
         public GameStateMachine Fsm { get; } = new GameStateMachine();
+
+        private float ArenaScale => _s.ArMode ? 1f : LaptopArenaScale;
 
         private bool Tutorial => _s.Progression.TotalKills == 0;
 
@@ -460,9 +463,13 @@ namespace MonarkX.Gameplay
             _s.Locomotion.SetHall(null);
             var c = _s.Camera.transform.position;
             var center = new Vector3(c.x, _floorY, c.z);
-            _arena = ArenaRoot.Create(center, facing, _s.Content.art, _s.Content.materials, gate.portalColor);
-            _s.Boundary.SetArena(center);
-            _s.Locomotion.SetArena(center, ArenaBoundary.SoftRadius + 0.1f); // walls: no walking out; physical steps in AR still fade
+            _arena = ArenaRoot.Create(center, facing, _s.Content.art, _s.Content.materials, gate.portalColor, ArenaScale);
+            if (_s.ArMode)
+            {
+                _s.Boundary.SetArena(center); // real room: darken past the cleared space and pause the boss
+                _s.Locomotion.SetArena(center, ArenaBoundary.SoftRadius + 0.1f);
+            }
+            else _s.Locomotion.SetArena(center, 2f * ArenaScale); // just inside the walls (clear radius 2.2 m)
         }
 
         private IEnumerator ReturnToHall(bool cleared)
@@ -502,9 +509,9 @@ namespace MonarkX.Gameplay
             RefreshHud();
             PublishQuest("QUEST: Gatekeeper", $"Defeat {bossDef.displayName}");
 
-            var pos = _arena.Center + _arena.Forward * BossSpawnDistance;
+            var pos = _arena.Center + _arena.Forward * (BossSpawnDistance * ArenaScale);
             _boss = BossController.Spawn(bossDef, gate, _s.Content.art, _s.Content.materials, _s.Player, _s.Camera,
-                _s.Audio, _arena.Center, pos, Quaternion.LookRotation(-_arena.Forward, Vector3.up));
+                _s.Audio, _arena.Center, pos, Quaternion.LookRotation(-_arena.Forward, Vector3.up), 1.9f * ArenaScale);
             _s.System.Enqueue(Tutorial
                 ? "[QUEST] Defeat the Gatekeeper.\nTap to strike when you are close. Hold to block. Step to dodge."
                 : $"<b>{gate.displayName}</b> · {bossDef.displayName}\n<color=#ff9a9a>{gate.dangerWarning}</color>", 4f);

@@ -20,6 +20,7 @@ namespace MonarkX.Gameplay
 
         private const float TelegraphShow = 0.9f; // hit-zone marker and glow ramp start this long before a hit
         private const float SinkSeconds = 1.5f;
+        private const float ModelGlow = 0.3f; // the imported emission maps are bright: at full strength bloom turns the whole body white
 
         protected PlayerCombat Player;
         protected Camera Cam;
@@ -324,7 +325,7 @@ namespace MonarkX.Gameplay
 
         protected void Glow(float intensity)
         {
-            var c = CrackColor * (intensity * (1f + HitFlash * 1.5f));
+            var c = CrackColor * (ModelGlow * intensity * (1f + HitFlash * 1.5f));
             foreach (var m in _glowMats) MaterialLibrary.SetEmission(m, c);
             if (_light) _light.intensity = 0.4f + intensity * 0.5f;
         }

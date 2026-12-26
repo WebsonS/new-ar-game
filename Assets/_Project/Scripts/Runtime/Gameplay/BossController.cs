@@ -17,7 +17,7 @@ namespace MonarkX.Gameplay
 
         public static BossController Current { get; private set; }
 
-        private const float ArenaLimit = 1.9f; // boss root stays within this distance of the arena centre
+        private float _arenaLimit; // boss root stays within this distance of the arena centre
         private const float EmergeSeconds = 1.2f;
 
         private BossDefinition _def;
@@ -41,13 +41,14 @@ namespace MonarkX.Gameplay
         private static void ResetStatics() => Current = null;
 
         public static BossController Spawn(BossDefinition def, GateRankDefinition gate, ArtLibrary art, MaterialLibrary mats,
-            PlayerCombat player, Camera cam, AudioHub audio, Vector3 arenaCenter, Vector3 position, Quaternion rotation)
+            PlayerCombat player, Camera cam, AudioHub audio, Vector3 arenaCenter, Vector3 position, Quaternion rotation, float arenaLimit = 1.9f)
         {
             var root = new GameObject("Boss_" + def.displayName);
             root.transform.SetPositionAndRotation(position, rotation);
             var b = root.AddComponent<BossController>();
             b._def = def;
             b._center = arenaCenter;
+            b._arenaLimit = arenaLimit;
             b.DisplayName = def.displayName;
             b.Defense = def.defense;
             b.TurnSpeed = def.turnSpeed;
@@ -220,7 +221,7 @@ namespace MonarkX.Gameplay
         protected override Vector3 Constrain(Vector3 from, Vector3 to)
         {
             var off = Flat(to - _center);
-            if (off.magnitude > ArenaLimit) off = off.normalized * ArenaLimit;
+            if (off.magnitude > _arenaLimit) off = off.normalized * _arenaLimit;
             return new Vector3(_center.x + off.x, FloorY, _center.z + off.z);
         }
 
