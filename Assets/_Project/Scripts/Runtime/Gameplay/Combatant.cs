@@ -361,10 +361,13 @@ namespace MonarkX.Gameplay
         }
 
         /// <summary>Death clip, then crumble into the floor. Sets DeathFinished at the end.</summary>
-        protected void TickDeath(float dt, float deathSeconds)
+        /// <summary>Death: the glow fades over the clip, or holds full and goes out between <paramref name="fadeFrom"/> and
+        /// <paramref name="fadeTo"/> seconds when the clip has its own last breath (the remade Shardmaw: 2.3 → 2.9 s).</summary>
+        protected void TickDeath(float dt, float deathSeconds, float fadeFrom = -1f, float fadeTo = -1f)
         {
             T += dt;
-            Glow(Mathf.Lerp(3f, 0f, T / deathSeconds));
+            Glow(fadeTo > fadeFrom && fadeFrom >= 0f ? Mathf.Lerp(1f, 0f, Mathf.InverseLerp(fadeFrom, fadeTo, T))
+                                                    : Mathf.Lerp(3f, 0f, T / deathSeconds));
             if (T < deathSeconds) return;
             float k = Mathf.Clamp01((T - deathSeconds) / SinkSeconds);
             Model.localPosition = new Vector3(0f, -Height * 0.6f * k * k, 0f);

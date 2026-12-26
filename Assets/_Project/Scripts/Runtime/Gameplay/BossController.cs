@@ -27,6 +27,7 @@ namespace MonarkX.Gameplay
         private Vector3 _home;
         private State _state;
         private float _stateSeconds, _held, _hp;
+        private bool _crashed;
         private int _pressure; // punches taken since its last attack: 3 and it answers at once (no free tap-spam)
         private float _moveSpeed, _strikeMin, _strikeMax, _bodyRadius;
         private Vector3 _patrolTarget;
@@ -96,7 +97,16 @@ namespace MonarkX.Gameplay
             float dt = Time.deltaTime;
             if (_state == State.Dead)
             {
-                TickDeath(dt, _def.deathSeconds);
+                bool shardmaw = _def.modelName == "Shardmaw";
+                if (shardmaw && !_crashed && T + dt >= 1.5f) // the body hits the floor: thud, dust, a buzz on phones
+                {
+                    _crashed = true;
+                    if (Audio) Audio.Play(Sfx.Slam, 1f);
+                    HitMarker.Spawn(transform.position + Vector3.up * 0.05f, new Color(0.45f, 0.42f, 0.4f, 0.6f), 0.5f, Height * 1.6f, 0.9f);
+                    if (Application.isMobilePlatform) Handheld.Vibrate();
+                }
+                if (shardmaw) TickDeath(dt, _def.deathSeconds, 2.3f, 2.9f);
+                else TickDeath(dt, _def.deathSeconds);
                 return;
             }
             if (Paused)
