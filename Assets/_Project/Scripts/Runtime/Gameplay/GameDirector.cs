@@ -107,7 +107,7 @@ namespace MonarkX.Gameplay
             {
                 data.ApplyTo(_s.Progression, _s.Inventory);
                 _introSeen = data.introSeen;
-                _tutorialDone = data.tutorialDone || data.totalKills > 0; // saves from before the tutorial existed
+                _tutorialDone = data.tutorialDone; // older saves see the tutorial once too; it has a skip button
                 _highestRankCleared = data.highestRankCleared;
                 _portalsCleared = Mathf.Max(0, data.portalsCleared);
                 if (data.codex != null) _codex.UnionWith(data.codex);

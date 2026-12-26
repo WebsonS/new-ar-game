@@ -17,8 +17,8 @@ namespace MonarkX.Tests
             Assert.IsFalse(TerritoryRules.ShouldEngage(8.1f, false));
             Assert.IsTrue(TerritoryRules.ShouldEngage(8f, false));
             Assert.IsTrue(TerritoryRules.ShouldEngage(25f, true)); // a hit from anywhere wakes it
-            Assert.IsFalse(TerritoryRules.ShouldLeash(14f));
-            Assert.IsTrue(TerritoryRules.ShouldLeash(14.1f));
+            Assert.IsFalse(TerritoryRules.ShouldLeash(18f));
+            Assert.IsTrue(TerritoryRules.ShouldLeash(18.1f));
         }
 
         [Test]
