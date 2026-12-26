@@ -2,13 +2,13 @@
  "id": "skrag",
  "name": "Skrag, the Lamp Thief",
  "level": 1,
- "height_m": 1.1,
+ "height_m": 1.78,
  "note": "All numbers under stats, speeds and attacks.damage are untested starting points, not balanced values.",
- "personality": "Greedy and cowardly, but proud of his collection. Mutters while he sorts it, and laughs when he lands a hit.",
+ "personality": "Greedy and cowardly, but cornered he is a brute. Proud of his collection; mutters while he sorts it.",
  "backstory": "His clan lit the mines before the shards came. The lamps went out and the clan followed the dark down. Skrag stole the last lamp and has been afraid to let it go out ever since.",
  "weapon": "Wickhook, a miner's hook with a caged ember lamp on the end",
  "routine": "Squats by a rubble pile, sorting loot, and looks over his shoulder.",
- "fight": "Fake retreat into a hook sweep; two quick hacks; throws ash and hops back. Punish the long recovery after the sweep.",
+ "fight": "Squares up at hook length. Winds right round into one flat sweep; chops twice and holds the third back; raises the hook over his head and buries it in the floor. Punish him while it is stuck, or after the sweep. Pressed close, he throws ash and hops away.",
  "stats": {
   "untested": true,
   "maxHealth": 90,
@@ -27,9 +27,9 @@
  },
  "speeds": {
   "untested": true,
-  "wander": 0.52,
-  "chase": 3.1,
-  "turnDegPerSec": 300
+  "wander": 0.8,
+  "chase": 3.5,
+  "turnDegPerSec": 200
  },
  "attacks": [
   {
@@ -37,19 +37,32 @@
    "damage": 20,
    "postureDamage": 18,
    "cooldown": 5,
+   "stop_at": 2.4,
    "untested": true
   },
   {
    "clip": "Attack_Hack",
    "damage": [
     9,
-    13
+    9,
+    15
    ],
    "postureDamage": [
     6,
-    10
+    6,
+    14
    ],
-   "cooldown": 2.8,
+   "cooldown": 4,
+   "stop_at": 2.2,
+   "untested": true
+  },
+  {
+   "clip": "Attack_OverheadSlam",
+   "damage": 30,
+   "postureDamage": 30,
+   "cooldown": 8,
+   "stop_at": 2.4,
+   "use": "slow; the hook stays in the floor from 1.5 s to 2.8 s",
    "untested": true
   },
   {
@@ -57,6 +70,7 @@
    "damage": 4,
    "postureDamage": 0,
    "cooldown": 7,
+   "stop_at": 1.8,
    "use": "player close and pressing; the ash leaves the hand inside the hit window",
    "untested": true
   }
@@ -66,7 +80,7 @@
    "id": "wickhook",
    "name": "Wickhook",
    "type": "weapon",
-   "effect": "fast, short reach"
+   "effect": "slow, long reach"
   },
   {
    "id": "goblin_buckle",
@@ -95,5 +109,6 @@
   "weapon": "weapon",
   "lamp_light": "lantern",
   "left_hand": "hand.L"
- }
+ },
+ "stop_at_note": "stop_at = metres between his origin and the player when the clip starts; combat clips start and end in the CombatIdle pose"
 }

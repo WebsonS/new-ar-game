@@ -16,6 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); DST = os.path.join(HERE, '../
 D = lambda *v: np.array(v, float); unit = lambda v: np.asarray(v, float) / np.linalg.norm(v); hq = lambda *v: np.asarray(HO, float) + np.asarray(HR, float) @ D(*v) * HS
 COUNTS = dict(body=(2120, 4250), head=(493, 1100), mask=(902, 1800), ridge=(593, 1229), eyes=(34, 60), teeth=(282, 480), tongue=(47, 90), claws=(216, 360), leather=(125, 254), metal=(162, 300))   # vertices, tris in Vesk.fbx
 FPS = 30
+SCALE = 1.9; U = 1 / SCALE                                                                  # the hound is sculpted at dog size and leaves at 1.9 times that; inside the clips x * U means x metres in the game
 
 # ---------------------------------------------------------------- skeleton, built on the prowl pose of the mesh
 J = {s: [D(*p) for p in FORE[s]] + [D(*p) for p in HIND[s]] for s in (-1, 1)}
@@ -185,13 +186,15 @@ HRT = np.asarray(HR, float); H_ = lambda n: HEAD[IX[n]]; C0 = H_('spine2').copy(
 FEET = [('F', 1), ('F', -1), ('H', 1), ('H', -1)]; FN_ = ['FL', 'FR', 'HL', 'HR']; HOME = {('F', 1): D(.108, -.47, 0), ('F', -1): D(-.108, -.47, 0), ('H', 1): D(.105, .47, 0), ('H', -1): D(-.105, .47, 0)}
 FWD = .066; DOWN = {('F', 1): .070, ('F', -1): .063, ('H', 1): .068, ('H', -1): .068}; M0 = {'F': unit((0, -.22, -.97)), 'H': unit((0, -.08, -.99))}
 BASE = dict(x=0, y=0, z=-.03, P=0, F=4, Y=0, B=0, R=0, T=0, n1=-8, n2=-6, ny=0, hp=14, hy=0, hr=0, jaw=-15, tp=0, tc=0, ty=0, ear=0, earR=0, br=0, g=0, stiff=1, sc=0)
+CB = dict(z=-.045, P=-3, F=7, n1=-35, n2=-27, hp=8, jaw=-12, ear=-14, tp=6, br=.006)              # combat stance
 
 
 class Solver:
     """Turns channels + foot targets into world rotations and joint positions; tail, tag, neck and head follow through on springs."""
+    heavy = 1
     def __init__(s): s.st = {}; s.bad = []
     def spring(s, k, target, w, z, dt=1 / FPS, n=6):
-        t = np.asarray(target, float)
+        w = w * s.heavy; t = np.asarray(target, float)
         if k not in s.st: s.st[k] = [t.copy(), np.zeros_like(t), t.copy()]
         x, v, old = s.st[k]; h = dt / n
         for i in range(n): g = old + (t - old) * (i + 1) / n; v = v + h * (w * w * (g - x) - 2 * z * w * (v - .6 * (t - old) / dt)); x = x + h * v
@@ -256,8 +259,28 @@ class Clip:
     def key(s, i, **kw):
         for c, v in kw.items(): s.k[i][c] = [q for q in s.k[i][c] if q[0] < v[0][0]] + list(v)
         return s
+    def air(s, i, w, **k):
+        """Paw i leaves its ground path and hangs from the chest while w = 1: y, z from spine3 in the chest's own axes, m, t relative to the chest."""
+        h = HOME[FEET[i]]; w = curve(w, s.T); k = {n: curve(k.get(n, [(0, 0)]), s.T) for n in 'xyzmt'}; gr = None
+        def f(t):
+            nonlocal gr
+            gr = gr or {c: curve(v, s.T) for c, v in s.k[i].items()}; d = {n: q(t) for n, q in gr.items()}; a = w(t)
+            if a <= 0: return d
+            c = {n: q(t) for n, q in s.ch.items()}; e = [E(c['P'] + u * c['F'], c['Y'] + u * c['B'], c['R'] + u * c['T']) for u in (.12, .5)]; i2, i3 = IX['spine2'], IX['spine3']; o = C0 + D(c['x'], c['y'], c['z']) + e[0] @ (HEAD[i3] - HEAD[i2]); q = o + e[1] @ D(h[0] + k['x'](t), k['y'](t), k['z'](t)); pt = c['P'] + .5 * c['F']; v = dict(x=q[0] - h[0], y=q[1] - h[1] - c['g'], z=max(q[2], .02), m=pt + k['m'](t), t=pt + k['t'](t)); a = a * a * (3 - 2 * a)
+            return {**d, **{n: d[n] * (1 - a) + v[n] * a for n in v}}
+        s.feet[i] = f
+    def skid(s, i, a, b, y):
+        """Planted but sliding (kept a hair off the floor so the planted-paw check ignores it)."""
+        k = s.k[i]; y0 = k['y'][-1][1]; L = b - a; k['y'] += [(a + L * .3, y0 + .55 * (-y - y0)), (a + L * .6, y0 + .88 * (-y - y0)), (b, -y)]; k['z'] += [(a + .5, 2e-5), (b - .5, 2e-5), (b, 0)]
+    def warp(s, a, b):
+        """Retime: old key times a become b."""
+        T = b[-1]; s.ch = {k: (lambda f: lambda t: f(float(np.interp(t, b, a))))(f) for k, f in s.ch.items()}; s.T = T; s.k = [{c: [(float(np.interp(q[0], a, b)), q[1]) for q in v] for c, v in k.items()} for k in s.k]; s.strike = [(n, q, int(np.interp(u, a, b)), int(np.ceil(np.interp(v, a, b)))) for n, q, u, v in s.strike]; return s
+    def lift(s, w, names):
+        """Add the difference between the combat stance and this clip's own first frame, weighted by w(t)."""
+        for n in names: s.ch[n] = (lambda f, d: lambda t: f(t) + d * w(t))(s.ch[n], CB[n] - s.ch[n](0))
+        return s
     def solve(s):
-        S = Solver(); F = [{c: curve(v, s.T) for c, v in k.items()} for k in s.k]; out = []; log = []
+        S = Solver(); S.heavy = getattr(s, 'heavy', 1); F = [{c: curve(v, s.T) for c, v in k.items()} for k in s.k]; out = []; log = []
         def at(t):
             c = {k: f(t) for k, f in s.ch.items()}; ft = []
             for i, f in enumerate(FEET):
@@ -274,43 +297,73 @@ class Clip:
 
 
 def sines(T, base, *w): return lambda t: base + sum(a * np.sin(2 * np.pi * (n * t / T + ph)) for a, n, ph in w)
+def ring(keys, *hits):
+    """Keys plus damped bounces (frame, size, period, decay), all in frames: mass settling after a landing."""
+    f = curve(keys, keys[-1][0]); return lambda t: f(t) - sum(a * np.sin(2 * np.pi * (t - t0) / per) * np.exp(-(t - t0) / dec) for t0, a, per, dec in hits if t > t0)
+def hips(P, F, py, pz):
+    """Body channels y, z which hold the pelvis at (py, pz) from its rest place whatever the pitch: for rearing."""
+    d = H_('spine2') - H_('spine1'); o = lambda t: Rx(P(t) - .22 * F(t)) @ d - d
+    return (lambda t: py(t) + o(t)[1]), (lambda t: pz(t) + o(t)[2])
 def clips():
     C = {}; b = BASE; s_ = sines
     # Idle: two slow breaths, weight drifting between the forelegs, one long look to each side
     c = Clip(120, True, br=s_(120, .006, (.013, 2, 0)), z=s_(120, -.035, (.005, 2, .05)), x=s_(120, 0, (.014, 1, .1)), P=s_(120, .5, (.7, 2, .1)), F=s_(120, 5, (1.6, 2, .03)), R=s_(120, 0, (1.3, 1, .1)), Y=s_(120, 0, (1.2, 1, .3)), sc=s_(120, 0, (.004, 2, 0)),
              ny=[(0, 0), (14, 1), (26, 20), (44, 22), (52, 20), (64, -16), (72, -20), (94, -21), (108, -2)], hy=[(0, 0), (16, 0), (24, 14), (46, 16), (60, -12), (92, -13), (106, 0)], hr=[(0, 0), (24, 5), (30, 7), (46, 4), (62, -5), (74, -11), (92, -9), (108, 0)], hp=[(0, 14), (24, 10), (44, 8), (56, 17), (70, 9), (92, 8), (108, 15)], n1=[(0, -8), (30, -11), (56, -6), (76, -13), (92, -12), (108, -8)],
              jaw=s_(120, -16, (2.2, 2, .1)), ear=[(0, 0), (22, 0), (25, 22), (40, 20), (46, 4), (66, 0), (69, 24), (88, 20), (96, 0)], earR=[(0, 0), (30, 0), (32, -22), (35, 0), (78, 0), (80, 18), (84, 0)], tp=s_(120, -3, (3, 1, .2)), ty=s_(120, 0, (9, 1, .0), (3, 2, .3))); C['Idle'] = c
-    # Wander: four-beat prowl, head low and level, shoulder blades rolling
-    T, v = 40, .62; c = Clip(T, True, v, z=s_(T, -.055, (.007, 2, .20)), x=s_(T, 0, (.013, 1, .55)), P=s_(T, 1.5, (1.0, 2, .1)), F=s_(T, 6, (1.8, 2, .35)), R=s_(T, 0, (2.4, 1, .57)), T=s_(T, 0, (4.5, 1, .30)), B=s_(T, 0, (6.5, 1, .05)), Y=s_(T, 0, (2.2, 1, .3)), n1=s_(T, 8, (2.0, 2, .5)), n2=s_(T, 3, (1.5, 2, .45)), hp=s_(T, 9, (1.8, 2, .3)), ny=s_(T, 0, (4, 1, .55)), hy=s_(T, 0, (-3, 1, .55)), hr=s_(T, 0, (1.5, 1, .1)), jaw=s_(T, -14, (2, 2, 0)), ear=s_(T, 3, (3, 2, .2)), tp=s_(T, 2, (3, 2, .2)), ty=s_(T, 0, (11, 1, .2)), br=s_(T, .004, (.007, 1, 0)))
-    for i, ph in enumerate((.25, .75, 0, .5)): c.feet[i] = gait(ph, T, v, .66, .29 if i < 2 else .20, .085 if i < 2 else .065, 62 if i < 2 else 40)
+    # Wander: heavy four-beat walk, 1.8 s a stride; the head swings low and level, shoulder blades rolling
+    T, v = 54, .46; c = Clip(T, True, v, z=s_(T, -.050, (.010, 2, .20)), x=s_(T, 0, (.018, 1, .55)), P=s_(T, 1.0, (1.2, 2, .1)), F=s_(T, 6, (2.0, 2, .35)), R=s_(T, 0, (3.0, 1, .57)), T=s_(T, 0, (5, 1, .30)), B=s_(T, 0, (6.5, 1, .05)), Y=s_(T, 0, (2.2, 1, .3)), n1=s_(T, -4, (3.2, 2, .5)), n2=s_(T, -2, (2, 2, .45)), hp=s_(T, 11, (2, 2, .3)), ny=s_(T, 0, (4, 1, .55)), hy=s_(T, 0, (-3, 1, .55)), hr=s_(T, 0, (2, 1, .1)), jaw=s_(T, -14, (2, 2, 0)), ear=s_(T, 3, (3, 2, .2)), tp=s_(T, 2, (3, 2, .2)), ty=s_(T, 0, (11, 1, .2)), br=s_(T, .004, (.007, 1, 0)))
+    for i, ph in enumerate((.25, .75, 0, .5)): c.feet[i] = gait(ph, T, v, .68, .29 if i < 2 else .20, .085 if i < 2 else .065, 62 if i < 2 else 40)
     C['Wander'] = c
-    # Alert: caught mid-breath; the head snaps up and overshoots, then nothing moves except the breath
-    C['Alert'] = Clip(30, n1=[(0, -8), (2, -5), (6, -30), (9, -26), (30, -27)], n2=[(0, -6), (2, -3), (6, -26), (9, -21), (30, -22)], hp=[(0, 14), (3, 20), (6, 0), (10, 7), (30, 6)], ny=[(0, 0), (3, -6), (7, 3), (30, 0)], hr=[(0, 0), (9, 0), (15, -7), (30, -8)], z=[(0, -.035), (3, -.055), (7, -.012), (10, -.022), (30, -.026)], P=[(0, .5), (3, 2), (7, -4), (11, -3), (30, -3)], F=[(0, 5), (3, 9), (7, 0), (30, 1)], y=[(0, 0), (3, -.01), (7, .03), (11, .022), (30, .025)], jaw=[(0, -16), (3, -20), (30, -20.5)], ear=[(0, 0), (4, 34), (30, 30)], tp=[(0, -3), (6, 16), (12, 12), (30, 13)], br=[(0, .006), (6, -.008), (22, -.008), (30, .006)])
-    # Chase: rotary gallop, 15 frames, two suspensions, spine whips from bunched to stretched
-    T, v = 15, 5.6; c = Clip(T, True, v, z=s_(T, -.055, (.034, 2, .555)), P=s_(T, 0, (7.0, 1, .33)), F=s_(T, 6, (25, 1, .37), (4, 2, .1)), y=s_(T, 0, (.03, 1, .1)), R=s_(T, 0, (2.5, 1, .1)), n1=s_(T, 6, (8, 1, .87)), n2=s_(T, -2, (6, 1, .82)), hp=s_(T, 10, (4, 1, .75)), jaw=s_(T, -4, (5, 1, .1)), ear=lambda t: -10, tp=s_(T, 26, (12, 1, .1)), tc=s_(T, 6, (8, 1, .85)), ty=s_(T, 0, (4, 1, .3)), br=s_(T, .0, (.008, 1, .4)), stiff=lambda t: 1.5)
-    for i, ph in enumerate((.44, .55, 0, .09)): c.feet[i] = gait(ph, T, v, .20, .36 if i < 2 else .42, .20 if i < 2 else .17, 95 if i < 2 else 55, 50)
+    # Alert: caught mid-breath; the head snaps up and overshoots, then nothing moves except the breath. Ends in the combat stance
+    c = Clip(36, n1=[(0, -8), (3, -5), (8, -38), (12, -31), (36, -35)], n2=[(0, -6), (3, -3), (8, -31), (12, -24), (36, -27)], hp=[(0, 14), (4, 20), (8, 0), (13, 9), (36, 8)], ny=[(0, 0), (4, -6), (9, 3), (36, 0)], hr=[(0, 0), (11, 0), (18, -8), (30, -6), (36, 0)], z=[(0, -.035), (4, -.06), (9, -.005), (13, -.022), (36, -.045)], P=[(0, .5), (4, 2), (9, -5), (14, -3), (36, -3)], F=[(0, 5), (4, 9), (9, 0), (36, 7)], y=[(0, 0), (4, -.01), (9, .035), (14, .022), (36, 0)], jaw=[(0, -16), (4, -20), (24, -20.5), (36, -12)], ear=[(0, 0), (5, 34), (24, 30), (36, -14)], tp=[(0, -3), (7, 16), (14, 12), (36, 6)], br=[(0, .006), (8, -.008), (26, -.008), (36, .006)]); C['Alert'] = c
+    # Chase: heavy rotary gallop, 20 frames, 6 m/s: hind pair drives, long gathered flight, the chest drops hard onto the forelegs
+    T, v = 20, 6 * U; c = Clip(T, True, v, z=s_(T, -.065, (.042, 2, .555), (.012, 1, .15)), P=s_(T, -1, (8.0, 1, .33)), F=s_(T, 6, (25, 1, .37), (4, 2, .1)), y=s_(T, 0, (.03, 1, .1)), R=s_(T, 0, (3.5, 1, .1)), n1=s_(T, -30, (10, 1, .87)), n2=s_(T, -22, (7, 1, .82)), hp=s_(T, 7, (5, 1, .75)), jaw=s_(T, -4, (6, 1, .1)), ear=lambda t: -14, tp=s_(T, 22, (13, 1, .1)), tc=s_(T, 6, (8, 1, .85)), ty=s_(T, 0, (4, 1, .3)), br=s_(T, .0, (.009, 1, .4)), sc=s_(T, .01, (.02, 1, .15)), stiff=lambda t: 1.5)
+    for i, ph in enumerate((.45, .56, 0, .10)): c.feet[i] = gait(ph, T, v, .26, .27 if i < 2 else .40, .21 if i < 2 else .17, 95 if i < 2 else 55, 50)
     C['Chase'] = c
-    # Lunge: sinks and coils by f26, a false twitch at f34, sits there far too long, goes at f47
-    c = Clip(104, g=[(0, 0), (46, 0), (48.5, .30), (57.5, 2.02), (62, 2.32), (68, 2.42), (104, 2.42)], y=[(0, 0), (8, -.02), (26, .115), (33, .12), (35, .10), (38, .125), (46, .14), (49, -.10), (54, -.10), (59, -.06), (64, -.115), (74, -.05), (88, -.03), (104, 0)],
-             z=[(0, -.035), (6, -.02), (26, -.165), (33, -.17), (35, -.155), (38, -.18), (45.5, -.19), (48, -.06), (52, .10), (56, .02), (59, -.115), (62, -.175), (68, -.15), (76, -.155), (92, -.05), (104, -.035)], P=[(0, .5), (8, -2), (26, 7), (34, 7.5), (45, 9), (48, -15), (52, -7), (57, 13), (61, 9), (66, 3), (80, 4), (104, .5)], F=[(0, 5), (26, 20), (34, 17), (38, 22), (45.5, 26), (49, -17), (53, -19), (58, 12), (61, 26), (67, 13), (80, 11), (104, 5)],
-             n1=[(0, -8), (26, 2), (45, 4), (49, 5), (53, -2), (57, 13), (62, 18), (70, 9), (82, 9), (104, -8)], n2=[(0, -6), (26, -12), (45, -16), (49, 5), (53, 3), (57, 10), (63, 12), (82, 6), (104, -6)], hp=[(0, 14), (26, 7), (45, 5), (49, 2), (53, 0), (56, 14), (60, 24), (70, 18), (84, 17), (104, 14)], ny=[(0, 0), (30, 3), (45, 0), (56, 0), (62, 9), (72, -5), (84, -4), (104, 0)], hr=[(0, 0), (28, 9), (45, 12), (50, 2), (56, -7), (62, -14), (72, 4), (104, 0)],
-             jaw=[(0, -16), (20, -18), (30, -10), (45, -14), (49, 13), (54, 16), (56, -21), (62, -21), (68, -8), (84, -10), (104, -16)], ear=[(0, 0), (20, -24), (60, -24), (90, 0)], tp=[(0, -3), (26, 4), (45, 14), (49, -6), (54, 32), (60, 38), (68, 8), (104, -3)], ty=[(0, 0), (26, 8), (32, -10), (38, 10), (44, -8), (50, 0), (104, 0)], sc=[(0, 0), (26, .03), (45, .035), (49, 0), (60, .035), (70, .025), (104, 0)], br=[(0, .006), (26, -.004), (40, .012), (46, -.008), (60, 0), (68, .018), (74, -.006), (80, .016), (87, -.004), (95, .012), (104, .006)], x=[(0, 0), (30, 0), (32, .004), (34, -.004), (45, 0), (62, .02), (76, -.012), (104, 0)], R=[(0, 0), (52, 0), (60, 5), (68, -3), (80, 0), (104, 0)])
-    for i, (a, b) in enumerate(((47, 57), (46.5, 58), (48, 60.5), (48, 62))): c.step(i, a, b, 2.42 + (.10 if i == 0 else .02 if i == 1 else -.03 if i == 2 else .04), 0, .24 if i < 2 else .17, 80 if i < 2 else 45)
-    c.key(0, m=[(46, 0), (48, 70), (51, 55), (54, 8), (57, -10), (60, 0)], z=[(47, 0), (50, .27), (53.5, .30), (57, 0)], t=[(47, 0), (50, 40), (54, -30), (57, 0)]).key(1, m=[(45.5, 0), (48, 75), (51, 60), (55, 5), (58, -10), (61, 0)], z=[(46.5, 0), (50, .25), (54, .26), (58, 0)], t=[(46.5, 0), (50, 45), (55, -30), (58, 0)])
-    c.step(0, 84, 93, 2.42, 0, .05).step(1, 77, 86, 2.42, 0, .05).step(3, 90, 99, 2.42, 0, .04).step(2, 95, 103, 2.42, 0, .04); c.strike = [('head', 'jaw', 47, 60)]; c.zone = 'line'; C['Attack_Lunge'] = c
-    # Bite, then the shoulder goes in behind it
-    c = Clip(74, g=[(0, 0), (13, 0), (17, .34), (28, .40), (33, .43), (37, .84), (41, .90), (74, .90)], y=[(0, 0), (12, .10), (14, .10), (17.5, -.13), (22, -.09), (31, .07), (33, .06), (37, -.12), (42, -.07), (56, -.04), (74, 0)], z=[(0, -.035), (12, -.075), (17, -.06), (24, -.08), (32, -.135), (36.5, -.085), (41, -.10), (52, -.095), (74, -.035)],
-             P=[(0, .5), (12, -5), (17, 4), (24, 1), (32, 6), (36.5, -7), (42, 3), (54, 2), (74, .5)], F=[(0, 5), (12, 15), (17, -8), (24, 6), (32, 18), (36.5, -8), (43, 10), (74, 5)], n1=[(0, -8), (12, -28), (14, -28), (17, 6), (22, -2), (32, 10), (36, 2), (44, 4), (74, -8)], n2=[(0, -6), (12, -32), (14, -31), (17, 8), (22, -2), (32, 12), (36, 2), (74, -6)], hp=[(0, 14), (12, -6), (14.5, -10), (17.5, 20), (23, 14), (32, 32), (37, 14), (46, 20), (74, 14)],
-             ny=[(0, 0), (12, -15), (14, -14), (17.5, 7), (23, 4), (32, 34), (37, 26), (44, -6), (56, 0), (74, 0)], hr=[(0, 0), (12, 14), (17.5, -12), (24, -4), (32, 12), (37, 4), (74, 0)], hy=[(0, 0), (32, 8), (38, 5), (48, 0)], jaw=[(0, -16), (9, -10), (14.5, 18), (16, 16), (17.6, -21), (26, -20.5), (36, -14), (46, -8), (60, -12), (74, -16)], Y=[(0, 0), (12, -5), (17, 2), (24, 0), (32, 12), (37, -13), (44, -7), (60, 0)], B=[(0, 0), (12, -8), (17, 4), (32, 18), (37, -16), (46, -4), (60, 0)], R=[(0, 0), (12, 4), (17, -3), (32, -13), (36.5, 11), (43, 4), (60, 0)], x=[(0, 0), (12, .025), (17, -.01), (32, .055), (37, -.06), (45, -.02), (62, 0)],
-             ear=[(0, 0), (8, -24), (52, -22), (70, 0)], tp=[(0, -3), (12, 14), (17, 20), (24, 4), (37, 22), (48, 0), (74, -3)], ty=[(0, 0), (12, 14), (17, -8), (32, -22), (37, 24), (46, 0)], sc=[(0, 0), (32, .035), (37, 0), (46, .02), (74, 0)], br=[(0, .006), (12, .014), (17, -.008), (32, .012), (38, -.008), (48, .016), (56, -.004), (65, .012), (74, .006)])
-    c.step(0, 12.5, 17, .42, .01, .06).step(3, 14.5, 20, .42, 0, .05).step(2, 19, 25, .34, 0, .04).step(1, 32.5, 37, .98, -.05, .09).step(0, 34.5, 40, .94, 0, .06).step(2, 33, 38.5, .86, 0, .05).step(3, 35, 42, .92, 0, .05).step(1, 58, 66, .90, 0, .04); c.strike = [('head', 'jaw', 13, 19), ('shoulder', 'upperarm.R', 32, 39)]; c.zone = 'arc'; C['Attack_Bite'] = c
+    # ---- everything from here on starts and ends in the combat stance CB: head high, eyes level with a standing person
+    def fight(N, /, loop=False, g=None, **ch):
+        k = {}
+        for n in BASE:
+            v = CB.get(n, BASE[n]); q = ch.get(n, []); k[n] = q if callable(q) else [(0, v)] + list(q) + [(N, v)]
+        if g: k['g'] = g
+        c = Clip(N, loop, **k); return c
+    # CombatIdle: squared up, weight rolling from one foreleg to the other, a growl shaking the jaw, one paw reset; the head never leaves the player
+    T = 72; c = fight(T, True, x=s_(T, 0, (.030, 1, 0)), R=s_(T, 0, (3.0, 1, .02)), Y=s_(T, 0, (2.6, 1, .08)), B=s_(T, 0, (4, 1, .55)), z=s_(T, CB['z'], (.011, 2, .1), (.002, 9, 0)), y=s_(T, 0, (.018, 1, .3)), P=s_(T, CB['P'], (1.3, 2, .2)), F=s_(T, CB['F'], (2.5, 2, .05)), n1=s_(T, CB['n1'], (2.6, 2, .3), (.5, 12, 0)), n2=s_(T, CB['n2'], (2.0, 2, .2)), hp=s_(T, CB['hp'], (2.2, 2, .6), (.8, 12, .3)), ny=s_(T, 0, (3.2, 1, .52)), hr=s_(T, 0, (6, 1, .2)), jaw=s_(T, -7, (3, 1, .1), (2.4, 12, .5)), ear=s_(T, -16, (5, 2, .2)), tp=s_(T, 7, (3, 2, .2)), ty=s_(T, 0, (13, 1, .1), (4, 3, .3)), br=s_(T, .004, (.013, 2, .1)), sc=s_(T, .006, (.010, 1, .25)))
+    c.step(1, 14, 24, .03, -.01, .06, 45).step(1, 58, 66, 0, 0, .035, 30); C['CombatIdle'] = c
+    # BackStep: a dip, one shove off all four, lands haunches first and rocks back up
+    g = [(0, 0), (4, 0), (6, -.13), (13, -.76), (16, -1.6 * U), (22, -1.6 * U)]
+    c = fight(22, g=g, y=[(4, -.05), (8, .02), (14, -.05), (18, .02)], z=ring([(0, CB['z']), (4, -.135), (8, .045), (11, .035), (15, -.12), (19, -.06), (22, CB['z'])]), P=[(4, 3), (8, -12), (12, -5), (15, 2), (19, -2)], F=[(4, 18), (8, -2), (12, 20), (15, 20), (19, 9)], n1=[(4, -46), (9, -26), (15, -46)], n2=[(4, -34), (9, -16), (15, -25)], hp=[(4, 10), (9, 1), (15, 13)], jaw=[(5, 4), (12, -4)], tp=[(6, 22), (14, -6)], br=[(5, -.006), (15, .012)])
+    c.step(0, 3.5, 13, -1.6 * U, 0, .15, 70).step(1, 4, 14, -1.6 * U, 0, .14, 70).step(2, 5.5, 14.5, -1.6 * U, 0, .11, 30).step(3, 5.5, 15.5, -1.6 * U, 0, .11, 30); C['BackStep'] = c
+    # Lunge: sits right back on its haunches with the neck cocked like a snake, holds it too long, then leaves the ground jaws first
+    g = [(0, 0), (37, 0), (39, .55 * U), (47, 2.75 * U), (50, 3.22 * U), (54, 3.42 * U), (60, 3.5 * U), (116, 3.5 * U)]
+    c = fight(116, g=g, y=[(6, -.03), (20, .15), (28, .165), (30, .15), (36, .19), (39, -.08), (46, -.06), (51, .02), (56, -.07), (64, -.03), (88, -.03), (104, .01)],
+              z=ring([(0, CB['z']), (6, -.035), (20, -.185), (35, -.215), (37, -.16), (39, -.06), (43, .065), (47, .045), (51, -.14), (55, -.20), (62, -.12), (88, -.115), (104, -.05), (116, CB['z'])], (55, .022, 9, 9)), P=[(6, -3), (20, -7), (36, -9), (39.5, -24), (43, -12), (47, -3), (51, 8), (56, 4), (64, 1), (88, 1), (104, -3)], F=[(20, 24), (36, 30), (40, -14), (44, -18), (48, 4), (54, 28), (64, 15), (88, 14)],
+              n1=[(6, -22), (20, -48), (36, -56), (40, -14), (44, -10), (48, -20), (54, -34), (60, -22), (68, -34), (88, -33)], n2=[(6, -20), (20, -30), (36, -34), (40, -4), (44, -4), (48, -12), (54, -18), (60, -14), (68, -26), (88, -25)], hp=[(20, 12), (36, 14), (40, -4), (44, -4), (48, 6), (54, 14), (64, 10), (88, 11)], ny=[(20, 5), (36, 0), (48, 0), (54, 10), (64, -7), (80, 5), (100, 0)], hr=[(20, 12), (36, 16), (41, 0), (49, -14), (56, -8), (68, 5), (100, 0)],
+              jaw=[(12, -16), (24, -4), (36, 4), (40, 20), (46, 24), (48.2, -21), (54, -21), (62, -6), (72, -12), (82, -5), (92, -13)], ear=[(16, -28), (60, -28)], tp=[(20, 14), (36, 26), (41, -4), (48, 34), (54, 36), (64, 6)], ty=[(20, 10), (25, -12), (30, 12), (35, -8), (41, 0)], sc=[(20, .03), (36, .035), (40, 0), (53, .045), (64, .02), (88, .02)], br=[(26, .012), (36, -.008), (52, 0), (62, .018), (70, -.006), (78, .018), (86, -.004)], R=[(44, 0), (53, 7), (60, -4), (70, 0)], x=[(24, .012), (32, -.01), (37, 0), (55, .02), (64, -.012), (76, 0)])
+    for i, (a, b_, d) in enumerate(((36, 50, 3.30), (36.5, 51, 3.18), (39, 52.5, 3.42), (39.5, 54, 3.5))): c.step(i, a, b_, d * U, 0, .24 if i < 2 else .16, 80 if i < 2 else 40)
+    c.air(0, [(36, 0), (40, 1), (46, 1), (50, 0)], y=[(0, -.62), (41, -.70), (44, -.84), (48, -.74)], z=[(0, -.50), (41, -.52), (44, -.42), (47, -.42), (50, -.6)], m=[(38, 60), (42, 25), (44, -52), (49, -28)], t=[(38, 40), (44, -50), (49, -15)]); c.air(1, [(36.5, 0), (40.5, 1), (47, 1), (51, 0)], y=[(0, -.60), (41, -.66), (45, -.82), (49, -.72)], z=[(0, -.50), (41, -.56), (45, -.47), (48, -.48), (51, -.6)], m=[(38, 65), (42, 40), (45, -45), (50, -25)], t=[(38, 40), (45, -45), (50, -15)])
+    c.skid(0, 50, 60, 3.56 * U); c.skid(1, 51, 60, 3.44 * U); c.step(3, 90, 99, 3.5 * U, 0, .05).step(2, 97, 106, 3.5 * U, 0, .05).step(1, 86, 95, 3.5 * U, 0, .06).step(0, 102, 111, 3.5 * U, 0, .06); c.strike = [('jaws and paws', 'jaw', 38, 49)]; c.zone = 'line'; C['Attack_Lunge'] = c
+    # Bite: the whole neck hauls round to its right and up, waits, scythes across at chest height; then the shoulder goes in behind it
+    g = [(0, 0), (25, 0), (29, .95 * U), (33, 1.1 * U), (45, 1.13 * U), (49, 1.45 * U), (53, 1.52 * U), (106, 1.52 * U)]
+    c = fight(106, g=g, y=[(14, .11), (25, .14), (29, -.10), (34, -.05), (44, .08), (49, -.12), (55, -.05), (84, -.03)], z=ring([(0, CB['z']), (14, -.09), (25, -.11), (29, -.09), (34, -.10), (44, -.15), (48.5, -.06), (54, -.15), (62, -.12), (84, -.12), (106, CB['z'])], (54, .018, 9, 8)),
+              P=[(14, -6), (25, -8), (29, 1), (34, 0), (44, 3), (48.5, -8), (54, 4), (84, 3)], F=[(14, 14), (25, 18), (29, -4), (34, 6), (44, 22), (48.5, -8), (55, 14), (84, 12)], n1=[(14, -40), (25, -46), (28, -40), (30, -36), (34, -32), (44, -40), (49, -32), (56, -22), (66, -30), (84, -32)], n2=[(14, -30), (25, -34), (28, -26), (30, -24), (34, -22), (44, -28), (49, -22), (56, -16), (66, -24), (84, -25)], hp=[(14, 2), (25, -2), (28, 0), (30, 8), (34, 10), (44, 12), (49, 10), (56, 15), (84, 11)],
+              ny=[(14, -44), (22, -52), (25, -54), (29.5, 14), (32, 24), (36, 16), (44, 44), (49, 40), (56, -4), (70, 5), (84, 0)], hr=[(14, 24), (25, 30), (29, -18), (34, -8), (44, 12), (49, 4), (60, 0)], hy=[(14, -4), (25, 4), (29, 4), (44, 8), (50, 0)], jaw=[(10, -14), (22, 10), (27, 24), (29, 18), (30.2, -21), (38, -20), (50, -14), (58, -4), (68, -13), (78, -4), (90, -12)], Y=[(14, -8), (25, -11), (30, 5), (34, 1), (44, 13), (49, -14), (56, -7), (76, 0)], B=[(14, -14), (25, -18), (30, 8), (44, 20), (49, -18), (58, -4), (76, 0)], R=[(14, 6), (25, 8), (30, -5), (44, -14), (48.5, 12), (55, 5), (76, 0)], x=[(14, .035), (25, .045), (30, -.02), (44, .06), (49, -.06), (57, -.02), (76, 0)],
+              ear=[(10, -28), (70, -26)], tp=[(14, 16), (25, 20), (30, 26), (36, 6), (49, 24), (60, 2)], ty=[(14, 16), (25, 22), (30, -14), (44, -22), (49, 24), (60, 0)], sc=[(14, .02), (44, .04), (49, 0), (55, .035), (84, .015)], br=[(16, .014), (25, -.004), (30, -.010), (44, .012), (50, -.008), (60, .018), (68, -.005), (76, .018), (84, -.004)])
+    c.step(0, 25, 29.5, 1.05 * U, .02, .09).step(1, 26.5, 31, .85 * U, -.02, .07).step(3, 25.5, 31.5, 1.08 * U, 0, .06).step(2, 26.5, 33, 1.0 * U, 0, .05).step(1, 44.5, 49.5, 1.70 * U, -.05, .11).step(0, 46, 52, 1.55 * U, 0, .07).step(2, 45, 51, 1.47 * U, 0, .06).step(3, 47, 54, 1.55 * U, 0, .06).step(1, 86, 95, 1.52 * U, 0, .05).step(0, 95, 102, 1.52 * U, 0, .04); c.strike = [('head', 'jaw', 25, 32), ('shoulder', 'upperarm.R', 43, 51)]; c.zone = 'arc'; C['Attack_Bite'] = c
+    # PawSlam: dips, heaves itself upright on its hind legs, hangs over the player a beat too long, then drops everything through both forepaws
+    T = 126; g = [(0, 0), (9, 0), (24, .30 * U), (37, .34 * U), (41, 1.0 * U), (43, 1.15 * U), (46, 1.2 * U), (T, 1.2 * U)]
+    P = curve([(0, CB['P']), (8, 6), (16, -26), (24, -53), (29, -58), (37, -61), (39, -52), (41, -24), (43, 4), (46, 11), (54, 5), (92, 4), (110, -2), (T, CB['P'])], T); Fx = curve([(0, CB['F']), (8, 24), (16, 4), (24, -16), (37, -26), (39.5, 10), (43, 30), (46, 26), (56, 18), (92, 16), (T, CB['F'])], T)
+    hy_ = curve([(0, 0), (8, .04), (24, .06), (37, .07), (40, .02), (42.5, 0), (T, 0)], T); hz_ = ring([(0, CB['z']), (8, -.14), (16, -.05), (24, -.02), (37, .005), (39, 0), (43, -.08), (47, -.12), (56, -.09), (92, -.09), (110, -.06), (T, CB['z'])], (43.5, .022, 5, 7), (47, .012, 14, 14))
+    y, z = hips(P, Fx, hy_, hz_)
+    c = fight(T, g=g, P=P, F=Fx, y=y, z=z, n1=[(8, -42), (18, -44), (24, -22), (37, -14), (40, -30), (43, -36), (48, -33), (58, -36), (92, -36)], n2=[(8, -20), (18, -30), (24, -2), (37, 8), (40, -14), (43, -26), (50, -18), (60, -26), (92, -26)], hp=[(8, 16), (18, -8), (24, 22), (37, 30), (40, 16), (43, 6), (48, 16), (60, 11), (92, 11)], jaw=[(8, -20), (20, 8), (30, 20), (37, 24), (41, 22), (43, -20), (52, -4), (62, -12), (72, -3), (82, -11), (92, -4)], hr=[(24, 5), (31, -7), (37, 0), (48, -7), (62, 5), (92, 0)], ny=[(24, 0), (48, 6), (62, -5), (80, 4), (100, 0)], ear=[(8, -24), (24, 14), (37, -26), (90, -24)], tp=[(8, 16), (24, -34), (37, -38), (41, 10), (44, 34), (54, 4), (92, 0)], ty=[(24, 10), (31, -12), (37, 6), (44, 0)], br=[(8, -.006), (22, .020), (37, .022), (42, -.010), (54, .018), (63, -.006), (72, .018), (81, -.005), (90, .016)], sc=[(42, .05), (50, .04), (92, .03)], R=[(24, 3), (31, -3), (37, 0), (48, -4), (60, 2), (92, 0)], stiff=[(0, 1.2)])
+    for i, a in ((0, 9), (1, 10.5)): c.step(i, a, 43 + i * .3, (1.42 - .06 * i) * U, 0, .3, 60)
+    for i, a in ((0, 9), (1, 10.5)):
+        o_ = i * 1.2; c.air(i, [(a, 0), (a + 7, 1), (40.8, 1), (43 + i * .3, 0)], x=[(0, .0), (26, (-1) ** i * .06), (37, (-1) ** i * .07), (42, 0)], y=[(0, -.50), (16, -.46), (25 + o_, -.32), (31, -.25 - .05 * i), (36, -.33), (39.5, -.84), (43, -.74)], z=[(0, -.60), (16, -.48), (25 + o_, -.52), (31, -.54), (36, -.55), (39.5, -.32), (41, -.36), (43, -.55)], m=[(a, 20), (17, 75), (25 + o_, 40), (31, 48), (37, 20), (39.5, -40), (43, -30)], t=[(a, 30), (17, 70), (25, 62), (33, 58), (37, 20), (39.5, -50), (43, -25)])
+    c.step(3, 13, 20, .26 * U, -.03, .05).step(2, 18, 24, .22 * U, .03, .05).step(2, 47, 54, 1.0 * U, .01, .06).step(3, 52, 59, 1.1 * U, -.01, .06).step(1, 94, 102, 1.2 * U, 0, .05).step(0, 100, 108, 1.2 * U, 0, .05).step(2, 106, 113, 1.2 * U, 0, .04).step(3, 111, 118, 1.2 * U, 0, .04); c.strike = [('both paws', 'foretoes.L', 37, 44)]; c.zone = 'line'; C['Attack_PawSlam'] = c
     # Tail flick: looks back over the shoulder, winds the hips away, cracks the tail shards round behind it
     c = Clip(60, ny=[(0, 0), (12, 30), (18, 34), (24, 14), (34, -6), (60, 0)], hy=[(0, 0), (12, 26), (18, 28), (25, 6), (60, 0)], hp=[(0, 14), (14, 6), (24, 16), (60, 14)], hr=[(0, 0), (12, -12), (24, 6), (60, 0)], n1=[(0, -8), (14, -10), (24, 2), (60, -8)], Y=[(0, 0), (15, 7), (18, 7.5), (23, -8), (29, -5), (60, 0)], B=[(0, 0), (15, 26), (18, 28), (22.5, -34), (28, -24), (38, -8), (60, 0)], R=[(0, 0), (16, 5), (23, -7), (34, 0)], x=[(0, 0), (16, -.03), (23, .035), (36, .01), (60, 0)], y=[(0, 0), (16, -.05), (23, .03), (34, .01), (60, 0)], z=[(0, -.035), (16, -.085), (22, -.03), (28, -.075), (42, -.06), (60, -.035)], P=[(0, .5), (16, -3), (22, 6), (30, 1), (60, .5)], F=[(0, 5), (16, 12), (23, 0), (32, 8), (60, 5)],
              tp=[(0, -3), (14, 30), (18, 36), (22, 24), (30, 20), (44, 2), (60, -3)], tc=[(0, 0), (15, 16), (18.5, 14), (21, -4), (30, 4), (60, 0)], ty=[(0, 0), (14, 34), (18.5, 40), (20.5, -10), (22.5, -46), (28, -36), (36, 10), (46, -4), (60, 0)], ear=[(0, 0), (8, -18), (34, -14), (50, 0)], jaw=[(0, -16), (14, -19), (22, -4), (32, -12), (60, -16)], sc=[(0, 0), (16, .02), (30, .01), (60, 0)])
     c.step(3, 7, 13, -.03, .06, .05).step(2, 18.5, 23.5, .02, .07, .06).step(3, 24, 29, 0, 0, .05).step(2, 38, 45, 0, 0, .04); c.strike = [('tail', 'tail4', 18, 26)]; c.zone = 'radial'; C['Attack_TailFlick'] = c
-    # Hit: struck on the front right, head thrown, catches itself with a step
-    c = Clip(20, g=[(0, 0), (4, -.05), (20, -.05)], y=[(0, 0), (2, .055), (6, .045), (20, 0)], x=[(0, 0), (2, .045), (9, .02), (20, 0)], z=[(0, -.035), (2.5, -.01), (6, -.095), (12, -.05), (20, -.035)], P=[(0, .5), (2, -8), (6, 5), (12, 1), (20, .5)], F=[(0, 5), (2, 16), (7, 8), (20, 5)], R=[(0, 0), (2, 8), (7, -3), (20, 0)], T=[(0, 0), (2, 8), (8, 0), (20, 0)], B=[(0, 0), (2, 14), (8, -3), (20, 0)], n1=[(0, -8), (2, -26), (7, 2), (13, -9), (20, -8)], n2=[(0, -6), (2, -24), (7, 3), (20, -6)], ny=[(0, 0), (2, 26), (7, 12), (14, -3), (20, 0)], hr=[(0, 0), (2, 20), (8, -7), (20, 0)], hp=[(0, 14), (2, -10), (7, 24), (20, 14)], jaw=[(0, -16), (2, 10), (8, -12), (20, -16)], ear=[(0, 0), (2, -26), (12, -14), (20, 0)], tp=[(0, -3), (3, -22), (10, -8), (20, -3)], stiff=[(0, 1.6)])
-    c.step(0, 3, 8, -.05, .03, .05).step(1, 6, 11, -.05, 0, .04).step(3, 9, 14, -.05, 0, .03).step(0, 12, 17, -.05, 0, .03).step(2, 13, 18, -.05, 0, .03); C['Hit'] = c
     # Stagger: posture breaks; forelegs fold, muzzle hits the floor, sways there, drags itself up
     c = Clip(84, z=[(0, -.035), (3, .005), (10, -.13), (15, -.20), (19, -.175), (24, -.195), (44, -.185), (54, -.20), (66, -.08), (74, -.045), (84, -.035)], P=[(0, .5), (3, -13), (10, 9), (15, 19), (19, 15), (24, 17), (46, 16), (54, 18), (64, 3), (72, -3), (84, .5)], F=[(0, 5), (3, 18), (12, 12), (24, 9), (54, 14), (66, 3), (84, 5)], y=[(0, 0), (3, .08), (14, -.03), (54, -.01), (66, .03), (84, 0)], x=[(0, 0), (3, .04), (10, -.04), (18, .015), (30, .03), (42, -.02), (56, 0), (84, 0)], R=[(0, 0), (3, 12), (10, -9), (18, 5), (31, 7), (43, -5), (56, 0), (70, -3), (84, 0)], Y=[(0, 0), (4, 6), (14, -4), (60, 0)],
              n1=[(0, -8), (3, -34), (11, 8), (16, 0), (54, 2), (62, 10), (72, -14), (84, -8)], n2=[(0, -6), (3, -28), (11, 10), (16, 0), (46, 3), (54, 5), (72, -10), (84, -6)], hp=[(0, 14), (3, -26), (12, 40), (17, 24), (30, 28), (44, 24), (56, 34), (68, 8), (84, 14)], hr=[(0, 0), (3, 24), (11, -16), (19, -9), (32, 15), (45, -11), (58, 0), (62, 16), (66, -16), (70, 9), (76, 0)], ny=[(0, 0), (3, 22), (11, -14), (22, -8), (33, 14), (46, -12), (58, 0), (62, 14), (66, -14), (70, 7), (76, 0)], jaw=[(0, -16), (3, 14), (12, -18), (22, -2), (44, -5), (58, -14), (66, -4), (84, -16)], ear=[(0, 0), (3, -30), (56, -24), (74, 6), (84, 0)], tp=[(0, -3), (4, 20), (12, -24), (56, -20), (72, 4), (84, -3)], br=[(0, .006), (12, -.008), (24, .02), (32, -.006), (40, .02), (48, -.006), (58, .016), (84, .006)], sc=[(0, 0), (15, .05), (54, .045), (70, 0)])
@@ -324,6 +377,14 @@ def clips():
         s0 = 30 + i % 2 * 1.5 + (i > 1) * 3; k = c.k[i]; e = lambda q: k[q][-1][1]; low = .035 if i % 2 == 0 else .13
         c.key(i, x=[(s0, e('x')), (41, x * .35), (47, x * .85), (52, x), (56, x * .97), (100, x * .97)], y=[(s0, e('y')), (52, y), (100, y)], z=[(s0, 0), (42, z * .55), (47, z * .9), (52, low), (55, low + .02), (60, low), (100, low)], m=[(s0, 0), (40, m), (54, m * .7), (100, m * .75)], t=[(s0, 0), (42, t), (58, t * .8), (100, t * .9)], lay=lay)
     c.ground = True; C['Death'] = c
+    # Hit: struck on the front right; the head is thrown right across, the forehand is knocked sideways and it has to catch itself twice
+    c = fight(28, g=[(0, 0), (5, -.13), (12, -.17), (28, -.17)], y=[(2, .06), (6, .05), (14, 0)], x=[(2, .07), (6, .05), (14, -.01)], z=ring([(0, CB['z']), (2.5, -.015), (7, -.14), (14, -.08), (28, CB['z'])]), P=[(2, -14), (7, 5), (14, 0)], F=[(2, 20), (8, 14)], R=[(2, 14), (8, -6), (16, 1)], T=[(2, 8), (9, 0)], B=[(2, 20), (9, -5), (18, 0)], n1=[(2.5, -52), (8, -28), (15, -40)], n2=[(2.5, -40), (8, -20), (15, -31)], ny=[(2.5, 50), (8, 30), (16, -8), (22, 2)], hr=[(2.5, 42), (9, -14), (17, 4)], hp=[(2.5, -22), (8, 15), (15, 6)], jaw=[(2, 22), (9, -14)], ear=[(2, -32), (18, -26)], tp=[(3, -26), (12, 10)], stiff=[(0, 1.6)])
+    c.step(0, 3, 9, -.17, .06, .09).step(1, 7, 13, -.17, 0, .06).step(3, 9, 15, -.17, 0, .05).step(0, 16, 22, -.17, 0, .05).step(2, 14, 20, -.17, 0, .05); C['Hit'] = c
+    # the older clips: slowed to this size, and carried from and back to the combat stance
+    c = C['Attack_TailFlick']; c.warp([0, 18, 24, 28, 44, 60], [0, 30, 35, 44, 78, 98]).lift(curve([(0, 1), (98, 1)], 98), ('n1', 'n2', 'hp', 'ear', 'z')); c.ch['tp'] = (lambda f: lambda t: f(t) + 10 * np.exp(-((t - 32) / 5) ** 2))(c.ch['tp'])
+    c = C['Stagger']; c.warp([0, 3, 15, 54, 84], [0, 4, 20, 72, 108]).lift(curve([(0, 1), (8, 1.15), (76, 1.15), (94, 1)], 108), ('n1', 'n2')); c.lift(curve([(0, 1), (6, 0), (84, 0), (108, 1)], 108), ('z', 'F', 'P', 'hp', 'jaw', 'ear', 'tp')); c.ch['z'] = (lambda f: lambda t: .65 * f(t))(c.ch['z'])
+    c = C['Death']; c.warp([0, 4, 31, 49, 100], [0, 5, 38, 58, 116]).lift(curve([(0, 1), (24, .5), (38, 0)], 116), ('n1', 'n2', 'z', 'F', 'P', 'hp', 'jaw', 'ear', 'tp'))
+    for c in C.values(): c.heavy = .8
     return C
 
 
@@ -342,11 +403,13 @@ def anim(only=''):
             if both.any(): pad.append(np.linalg.norm(np.diff(w, axis=0)[both], axis=1).max())
         for k in range(0, c.T + 1, 4): lowest = min(lowest, (round(float(lbs(GV, GW, c.Q[k], c.p[k])[:, 2].min()) * 100, 1), k))
         dA = np.array([np.degrees(np.arccos(np.clip((np.einsum('bji,bji->b', c.Q[k], c.Q[k + 1]) - 1) / 2, -1, 1))) for k in range(c.T)]); dq = dA.max(); wh = [(NAME[b], int(dA[:, b].argmax()), int(dA[:, b].max())) for b in np.argsort(-dA.max(0))[:4]]; loop = np.abs(c.p[0] - c.p[-1]).max(); m = dict(frames=c.T, loop=c.loop, speed=c.v, slip=max(pad) if pad else 0, short=max([b[1] for b in c.bad], default=0), hits=[]); wd = lambda b: np.array([c.p[k][IX[b]] + c.Q[k][IX[b]] @ (TIP[IX[b]] - HEAD[IX[b]]) for k in range(c.T + 1)]) - np.outer(c.g, D(0, 1, 0))
+        def zext(c, what, i, j):                                                          # real height span of the striking part's own vertices over the window
+            bs = {'head': ('head', 'jaw'), 'shoulder': ('upperarm.R', 'scapula.R', 'spine3'), 'jaws and paws': ('head', 'jaw', 'foretoes.L', 'carpus.L', 'foretoes.R', 'carpus.R'), 'both paws': ('foretoes.L', 'carpus.L', 'foretoes.R', 'carpus.R'), 'tail': ('tail3', 'tail4')}[what]; v = np.flatnonzero(W[:nf][:, [IX[b] for b in bs]].sum(1) > .6); q = [lbs(V[v], W[v], c.Q[k], c.p[k])[:, 2] for k in range(i, j + 1)]; return [round(float(min(x.min() for x in q)), 3), round(float(max(x.max() for x in q)), 3)]
         for what, b, a, e in c.strike:                                                     # hit window = frames in which the striking point moves faster than 45% of its peak
             w = wd(b); sp = np.r_[0, np.linalg.norm(np.diff(w, axis=0), axis=1)] * FPS; pk = a + int(sp[a:e + 1].argmax()); i = j = pk; th = .45 * sp[pk]
             while i - 1 >= a and sp[i - 1] > th: i -= 1
             while j + 1 <= e and sp[j + 1] > th: j += 1
-            m['hits'].append(dict(part=what, window=[round((i - 1) / FPS, 3), round(j / FPS, 3)], peak_speed=round(float(sp[pk]), 1), forward=round(float(-w[i:j + 1, 1].min()), 2), back=round(float(w[i:j + 1, 1].max()), 2), side=round(float(np.abs(w[i:j + 1, 0]).max()), 2), z=[round(float(x), 2) for x in (w[i:j + 1, 2].min(), w[i:j + 1, 2].max())]))
+            m['hits'].append(dict(part=what, window=[round((i - 1) / FPS, 3), round(j / FPS, 3)], peak_speed=round(float(sp[pk]), 1), forward=round(float(-w[i:j + 1, 1].min()), 2), back=round(float(w[i:j + 1, 1].max()), 2), side=round(float(np.abs(w[i:j + 1, 0]).max()), 2), z=zext(c, what, i, j)))
         m['zone'] = c.zone; m['root'] = [round(float(x), 4) for x in c.g] if np.ptp(c.g) > 1e-6 else None; meta[n] = m; out[n + '_Q'], out[n + '_p'] = c.Q, c.p
         print(f"{n:17s} {c.T / FPS:.2f}s slip {m['slip'] * 1000:.2f}mm short {c.bad[:9]} lowest(cm,f) {lowest} maxturn {wh} loopgap {loop * 1000 if c.loop else 0:.2f}mm", [(h['part'], h['window'], h['peak_speed'], h['forward'], h['back']) for h in m['hits']], flush=True)
     np.savez(keep, **out); json.dump(meta, open(TMP + '/clips.json', 'w'))
@@ -387,14 +450,15 @@ def rest_rolls(eb):
     for n in NAME: eb[n].align_roll(Vector(YUP @ (D(0, 0, 1) if abs(unit(TIP[IX[n]] - HEAD[IX[n]])[2]) < .8 else D(0, 1, 0))))
 
 
+RAD = {'head': .25, 'shoulder': .35, 'jaws and paws': .25, 'both paws': .15, 'tail': .15}; STOP = dict(Attack_Lunge=5.2, Attack_Bite=3.3, Attack_PawSlam=3.1, Attack_TailFlick=1.8)   # metres
 def export():
     import bpy
     from mathutils import Matrix, Vector
     reset(); S = bpy.context.scene; S.render.fps = FPS; S.unit_settings.system = 'METRIC'; z = np.load(TMP + '/rig.npz'); cl = np.load(TMP + '/clips.npz'); meta = json.load(open(TMP + '/clips.json')); names = list(clips()); turn = Matrix.Rotation(np.pi / 2, 4, 'X')
     a = bpy.data.armatures.new('VeskRig'); arm = bpy.data.objects.new('VeskRig', a); S.collection.objects.link(arm); bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode='EDIT')
-    for i, n in enumerate(NAME): e = a.edit_bones.new(n); e.head, e.tail = Vector(YUP @ HEAD[i]), Vector(YUP @ TIP[i]); e.parent = a.edit_bones[NAME[PAR[i]]] if PAR[i] >= 0 else None; e.use_connect = False
+    for i, n in enumerate(NAME): e = a.edit_bones.new(n); e.head, e.tail = Vector(YUP @ HEAD[i] * SCALE), Vector(YUP @ TIP[i] * SCALE); e.parent = a.edit_bones[NAME[PAR[i]]] if PAR[i] >= 0 else None; e.use_connect = False
     rest_rolls(a.edit_bones); bpy.ops.object.mode_set(mode='OBJECT'); mats = [bpy.data.materials.new('M_Vesk_Body'), bpy.data.materials.new('M_Vesk_Fur')]
-    o = mesh_object(z['V'] @ YUP.T, z, mats); m = o.data; nb = len(z['V']) - len(z['FN']); vn = np.array([v.normal for v in m.vertices]); vn[nb:] = z['FN'] @ YUP.T; m.normals_split_custom_set_from_vertices(vn.tolist())
+    o = mesh_object(z['V'] @ YUP.T * SCALE, z, mats); m = o.data; nb = len(z['V']) - len(z['FN']); vn = np.array([v.normal for v in m.vertices]); vn[nb:] = z['FN'] @ YUP.T; m.normals_split_custom_set_from_vertices(vn.tolist())
     for i, n in enumerate(NAME):
         g = o.vertex_groups.new(name=n)
         for w in np.unique(z['W'][:, i].round(4)):
@@ -403,7 +467,7 @@ def export():
     B0 = np.array([a.bones[n].matrix_local for n in NAME]); C4 = np.eye(4); C4[:3, :3] = YUP; Z0 = np.linalg.inv(C4) @ B0; ad = arm.animation_data_create(); t0 = 1
     for pb in arm.pose.bones: pb.rotation_mode = 'QUATERNION'
     for n in names:
-        Q, p = cl[n + '_Q'], cl[n + '_p']; T = len(Q); M = np.tile(np.eye(4), (T, NB, 1, 1)); M[:, :, :3, :3] = Q; M[:, :, :3, 3] = p - np.einsum('tbij,bj->tbi', Q, HEAD); M = M @ Z0[None]; act = bpy.data.actions.new(n); act.use_fake_user = True; ad.action = act
+        Q, p = cl[n + '_Q'], cl[n + '_p'] * SCALE; T = len(Q); M = np.tile(np.eye(4), (T, NB, 1, 1)); M[:, :, :3, :3] = Q; M[:, :, :3, 3] = p - np.einsum('tbij,bj->tbi', Q, HEAD * SCALE); M = M @ Z0[None]; act = bpy.data.actions.new(n); act.use_fake_user = True; ad.action = act
         for i, b in enumerate(NAME):
             j = PAR[i]; loc = np.linalg.inv(np.linalg.inv(Z0[j]) @ Z0[i])[None] @ np.linalg.inv(M[:, j]) @ M[:, i] if j >= 0 else np.linalg.inv(Z0[i])[None] @ M[:, i]; q = np.array([Matrix(x[:3, :3]).to_quaternion() for x in loc])
             for k in range(1, T): q[k] *= np.sign(q[k] @ q[k - 1]) or 1
@@ -415,18 +479,20 @@ def export():
     S.frame_start, S.frame_end = 1, t0; os.makedirs(DST, exist_ok=True)
     for x in S.objects: x.select_set(x in (arm, o))
     bpy.ops.export_scene.fbx(filepath=DST + '/Vesk.fbx', use_selection=True, object_types={'MESH', 'ARMATURE'}, axis_forward='-Z', axis_up='Y', global_scale=1, apply_scale_options='FBX_SCALE_ALL', bake_space_transform=False, mesh_smooth_type='OFF', use_tspace=False, add_leaf_bones=False, use_armature_deform_only=True, bake_anim=True, bake_anim_use_nla_strips=True, bake_anim_use_all_actions=False, bake_anim_force_startend_keying=True, bake_anim_simplify_factor=0, path_mode='STRIP')
-    out = {}
+    out = {}; X = lambda v, k=2: round(v * SCALE, k); names = list(names)
     for n in names:
         m = meta[n]; c = dict(length=round(m['frames'] / FPS, 3), loop=m['loop'], hits=[h['window'] for h in m['hits']])
-        if m['zone']: far = max(h['back'] if m['zone'] == 'radial' else h['forward'] for h in m['hits']); c.update(zone=m['zone'], range=round(far, 2), hit_details=[{k: h[k] for k in ('part', 'peak_speed', 'forward', 'back', 'side', 'z')} for h in m['hits']])
-        if m['speed']: c['ground_speed'] = m['speed']
-        if m['root']: r = m['root']; c['root_motion_forward'] = dict(total=r[-1], fps=FPS, metres=r)
+        if m['zone']:
+            H = [dict(part=h['part'], peak_speed=X(h['peak_speed'], 1), forward=round(X(h['forward']) + RAD[h['part']], 2), back=round(X(h['back']) + RAD[h['part']], 2), side=round(X(h['side']) + RAD[h['part']], 2), z=[X(q) for q in h['z']], radius=RAD[h['part']]) for h in m['hits']]
+            c.update(zone=m['zone'], range=max(h['back'] if m['zone'] == 'radial' else h['forward'] for h in H), start_distance=STOP[n], hit_details=H)
+        if m['speed']: c['ground_speed'] = X(m['speed'])
+        if m['root']: r = [X(x, 4) for x in m['root']]; c['root_motion_forward'] = dict(total=r[-1], fps=FPS, metres=r)
         out[n] = c
-    note = dict(units='seconds and metres; range is measured from the origin at the start of the clip', hits='a hit window is the span in which the striking point moves faster than 45% of its peak speed, measured on the exported keys', root_motion_forward='clips are in place: move the monster forward by this curve (one value per frame) and planted paws stay put', ground_speed='move at exactly this speed (scale the clip speed with it) and planted paws stay put')
+    note = dict(units='seconds and metres; range is measured from the origin at the start of the clip', hits='a hit window is the span in which the striking point moves faster than 45% of its peak speed, measured on the exported keys; forward, back and side include the size of the striking part (radius); z is the real height span of its mesh over the window', start_distance='distance from the origin to the player at which the attack was staged: begin it there; do not let the origin come closer than 2 m to the player', root_motion_forward='clips are in place: move the monster forward by this curve (one value per frame) and planted paws stay put', ground_speed='move at exactly this speed (scale the clip speed with it) and planted paws stay put')
     json.dump(dict(notes=note, fps=FPS, clips=out), open(DST + '/README_timings.json', 'w'), indent=1)
-    info = dict(id='vesk', name='Vesk, the Shardling Hound', level=2, height_m=.9, note='All numbers under stats, speeds and attacks.damage are untested starting points, not balanced values.', personality='Patient and loyal. It stares, circles, and never barks.', backstory='A Bureau tracking dog left behind when its handler died in the first Gate. It still wears the collar and still guards the spot.', weapon='Mask-fangs and shard-claws', routine='Walks the same circle around an old pack, then lies down beside it.', fight='Circles, delayed lunge (it waits longer than expected), bite into a shoulder check, tail-shard flick.',
-                stats=dict(untested=True, maxHealth=170, posture=55, defense=6, attributes=dict(strength=7, agility=11, vitality=6, intelligence=2, perception=12), aggroRadius=9, leashRadius=22, xp=45), speeds=dict(untested=True, wander=meta['Wander']['speed'], chase=meta['Chase']['speed'], turnDegPerSec=260),
-                attacks=[dict(clip='Attack_Lunge', damage=26, postureDamage=22, cooldown=4.5, untested=True), dict(clip='Attack_Bite', damage=[14, 18], postureDamage=[8, 20], cooldown=2.6, untested=True), dict(clip='Attack_TailFlick', damage=16, postureDamage=10, cooldown=3.2, use='player behind', untested=True)],
+    info = dict(id='vesk', name='Vesk, the Shardling Hound', level=2, height_m=round(.9 * SCALE, 2), shoulder_m=1.65, eye_m=1.45, note='All numbers under stats, speeds and attacks.damage are untested starting points, not balanced values.', personality='Patient and loyal. It stares, circles, and never barks.', backstory='A Bureau tracking dog left behind when its handler died in the first Gate. It still wears the collar and still guards the spot.', weapon='Mask-fangs and shard-claws', routine='Walks the same circle around an old pack, then lies down beside it.', fight='Squares up at eye level. Delayed lunge (it waits longer than expected), sideways bite into a shoulder check, rears up and slams both paws down (long opening after it), hops back, tail-shard flick at anyone behind.',
+                stats=dict(untested=True, maxHealth=170, posture=55, defense=6, attributes=dict(strength=7, agility=11, vitality=6, intelligence=2, perception=12), aggroRadius=12, leashRadius=22, xp=45), speeds=dict(untested=True, wander=X(meta['Wander']['speed']), chase=X(meta['Chase']['speed']), turnDegPerSec=140),
+                attacks=[dict(clip='Attack_Lunge', damage=26, postureDamage=22, cooldown=4.5, start_distance=STOP['Attack_Lunge'], untested=True), dict(clip='Attack_Bite', damage=[14, 18], postureDamage=[8, 20], cooldown=2.6, start_distance=STOP['Attack_Bite'], untested=True), dict(clip='Attack_PawSlam', damage=34, postureDamage=30, cooldown=6.0, start_distance=STOP['Attack_PawSlam'], untested=True), dict(clip='Attack_TailFlick', damage=16, postureDamage=10, cooldown=3.2, start_distance=STOP['Attack_TailFlick'], use='player behind', untested=True)],
                 loot=[dict(id='hounds_fang', name="Hound's Fang", type='dagger', effect='bleed'), dict(id='handlers_tag', name="Handler's Tag", type='story', effect='+1 Perception')], materials=dict(M_Vesk_Body=['T_Vesk_BaseColor', 'T_Vesk_Normal', 'T_Vesk_MetallicSmoothness', 'T_Vesk_Emission', 'T_Vesk_AO'], M_Vesk_Fur=['T_Vesk_Fur'], fur='alpha test at 0.35, render both faces, smoothness about 0.35', emission_strength=EMI))
     json.dump(info, open(DST + '/Vesk.json', 'w'), indent=1); print('  written', DST, round(os.path.getsize(DST + '/Vesk.fbx') / 1e6, 2), 'MB')
 
@@ -453,8 +519,8 @@ def verify():
     for n in clips():
         act = play(arm, n); f0, f1 = act.frame_range; err = 0; low = 9; T = len(cl[n + '_Q']) - 1
         for k in sorted({0, T // 3, T // 2, T}):
-            bpy.context.scene.frame_set(int(round(f0)) + k); e = o.evaluated_get(bpy.context.evaluated_depsgraph_get()); P = np.empty(len(m.vertices) * 3, F32); e.data.vertices.foreach_get('co', P); M = np.array(e.matrix_world); P = P.reshape(-1, 3) @ M[:3, :3].T + M[:3, 3]; R = lbs(z['V'], z['W'], cl[n + '_Q'][k], cl[n + '_p'][k]); err = max(err, np.linalg.norm(P - R, axis=1).max()); low = min(low, P[:int(sum(c[0] for c in COUNTS.values())), 2].min())
-            if n == 'Idle' and k == 0: hd = np.array(arm.matrix_world @ arm.pose.bones['head'].tail); print('  muzzle at', hd.round(2), 'faces -Y in Blender = +Z in Unity:', bool(hd[1] < -.6))
+            bpy.context.scene.frame_set(int(round(f0)) + k); e = o.evaluated_get(bpy.context.evaluated_depsgraph_get()); P = np.empty(len(m.vertices) * 3, F32); e.data.vertices.foreach_get('co', P); M = np.array(e.matrix_world); P = P.reshape(-1, 3) @ M[:3, :3].T + M[:3, 3]; R = SCALE * lbs(z['V'], z['W'], cl[n + '_Q'][k], cl[n + '_p'][k]); err = max(err, np.linalg.norm(P - R, axis=1).max()); low = min(low, P[:int(sum(c[0] for c in COUNTS.values())), 2].min())
+            if n == 'Idle' and k == 0: hd = np.array(arm.matrix_world @ arm.pose.bones['head'].tail); print('  muzzle at', hd.round(2), 'faces -Y in Blender = +Z in Unity:', bool(hd[1] < -.6), 'eyes at', P.reshape(-1, 3)[4108:4142, 2].mean().round(2), 'top of the back', P.reshape(-1, 3)[:, 2].max().round(2))
         print(f'  {n:17s} {(f1 - f0) / FPS:.3f}s  max vertex error against the solver {err * 1000:.2f}mm  lowest vertex {low * 100:.1f}cm')
 
 

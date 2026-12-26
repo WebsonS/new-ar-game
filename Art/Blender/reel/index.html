@@ -9,11 +9,12 @@ const m=new T.MeshStandardMaterial({map:bc,normalMap:no,metalnessMap:ms,metalnes
 const o=await new FBXLoader().loadAsync(dir+'/'+nm+'.fbx'); s.add(o); const bb=new T.Box3().setFromObject(o)
 o.traverse(c=>{if(c.isMesh){const f=x=>/fur|cloth/i.test(x.name)&&fur?fm:m; c.material=Array.isArray(c.material)?c.material.map(f):f(c.material); c.castShadow=c.receiveShadow=true; c.frustumCulled=false}})
 const g=new T.Mesh(new T.PlaneGeometry(60,60),new T.MeshStandardMaterial({color:0x0b0c0e,roughness:1})); g.rotation.x=-Math.PI/2; g.receiveShadow=true; s.add(g); const gr=new T.GridHelper(60,120,0x1c2026,0x1c2026); gr.position.y=.002; s.add(gr)
+const dz=+(q.get('dummy')||0); if(dz){const mm=new T.MeshStandardMaterial({color:0xb8c0c8,roughness:.8}),d=new T.Group(),ad=(g,x,y,z)=>{const a=new T.Mesh(g,mm);a.position.set(x,y,z||0);a.castShadow=true;d.add(a)}; ad(new T.CapsuleGeometry(.17,.42,6,16),0,1.2);ad(new T.SphereGeometry(.12,20,14),0,1.65);for(const k of[-1,1]){ad(new T.CapsuleGeometry(.08,.75,6,12),k*.1,.47);ad(new T.CapsuleGeometry(.055,.5,6,12),k*.25,1.15)} d.name='dummy';d.position.z=dz; s.add(d)}
 const L=(c,i,p,sh)=>{const l=new T.DirectionalLight(c,i); l.userData.p=new T.Vector3(...p).multiplyScalar(sz); if(sh){l.castShadow=true;l.shadow.mapSize.set(2048,2048);const k=l.shadow.camera;k.left=k.bottom=-2.2*sz;k.right=k.top=2.2*sz;l.shadow.bias=-.0006;l.shadow.normalBias=.01} s.add(l,l.target);return l}
 const ls=[L(0xffeedd,3.2,[-1.6,3,2.4],1),L(0x86b4ff,4.5,[2,2,-2.6]),L(0x9fc0ff,2,[-2.6,1.6,-1.6])]
 const cam=new T.PerspectiveCamera(32,W/H,.05,60), mix=new T.AnimationMixer(o); let cur=''
 window.info={clips:o.animations.map(a=>[a.name,a.duration]),bb:[bb.min.toArray(),bb.max.toArray()]}
 window.frame=(clip,t,z,az,dist,h)=>{if(cur!=clip){mix.stopAllAction();const a=o.animations.find(a=>a.name.split('|').pop()==clip);const x=mix.clipAction(a);x.reset().setLoop(T.LoopOnce);x.clampWhenFinished=true;x.play();cur=clip} mix.setTime(t); o.position.z=z.at
- const c=z.cam,a=az*Math.PI/180; cam.position.set(Math.sin(a)*dist,h*1.5,c+Math.cos(a)*dist); cam.lookAt(0,h,c); for(const l of ls){l.position.copy(l.userData.p);l.position.z+=c;l.target.position.set(0,0,c)} r.render(s,cam); return r.domElement.toDataURL('image/jpeg',.93)}
+ const c=z.cam,a=az*Math.PI/180; cam.position.set(Math.sin(a)*dist,h*1.5,c+Math.cos(a)*dist); cam.lookAt(0,h,c); cam.fov=az>=900?72:32; cam.updateProjectionMatrix(); s.traverse(x=>{if(x.name=='dummy')x.visible=az<900}); if(az>=900){cam.position.set(0,1.6,dz);cam.lookAt(0,1.45,z.at)} for(const l of ls){l.position.copy(l.userData.p);l.position.z+=c;l.target.position.set(0,0,c)} r.render(s,cam); return r.domElement.toDataURL('image/jpeg',.93)}
 window.ready=1
 </script>
