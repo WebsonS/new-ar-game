@@ -73,7 +73,11 @@ namespace MonarkX.Gameplay
 
             // Services
             var save = SaveService.CreateDefault();
-            if (resetSaveOnStart) save.Delete();
+            if (resetSaveOnStart)
+            {
+                Debug.LogWarning("[MonarkX] Reset Save On Start is ON: the save was moved to save_backups. Turn it off to keep progress.");
+                save.Delete();
+            }
             var progression = new PlayerProgression(content.player.startingStats, content.player.ToRules(content.xpCurve),
                 content.player.startingTitle);
             var inventory = new Inventory();

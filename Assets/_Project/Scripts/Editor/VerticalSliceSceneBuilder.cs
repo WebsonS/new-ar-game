@@ -100,8 +100,10 @@ namespace MonarkX.EditorTools
         [MenuItem("MonarkX/Delete Save File", priority = 20)]
         public static void DeleteSave()
         {
-            SaveService.CreateDefault().Delete(); // this project copy's save only
-            Debug.Log($"[MonarkX] Save deleted from {Application.persistentDataPath}");
+            if (!EditorUtility.DisplayDialog("Delete save?", "Start this project copy's game from Level 1?\nThe old save is kept in save_backups.",
+                    "Delete", "Cancel")) return;
+            SaveService.CreateDefault().Delete(); // moved into save_backups, never destroyed
+            Debug.Log($"[MonarkX] Save moved to {Application.persistentDataPath}/save_backups");
         }
 
         [MenuItem("MonarkX/Open Save Folder", priority = 21)]

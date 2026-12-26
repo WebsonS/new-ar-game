@@ -123,6 +123,9 @@ namespace MonarkX.Gameplay
                 _s.Player.RecalculateStats(true);
                 Equip(data.equippedWeapon);
             }
+            // only now may the game save: a quit, pause or exception before this point would have written Level 1 over it
+            _saveLoaded = !_s.Save.LastLoadFailed;
+            if (!_saveLoaded) Debug.LogError("[MonarkX] The save file could not be read; this session will not overwrite it.");
         }
 
         private void OnEnable()
@@ -918,9 +921,11 @@ namespace MonarkX.Gameplay
             _s.Player.PublishVitals();
         }
 
+        private bool _saveLoaded; // false until Init has read the save (a quit or pause before that must not write Level 1)
+
         private void SaveNow()
         {
-            if (_s?.Save == null) return;
+            if (_s?.Save == null || !_saveLoaded) return;
             var data = SaveData.FromRuntime(_s.Progression, _s.Inventory, _introSeen, _highestRankCleared, _portalsCleared, _codex, _equipped);
             data.tutorialDone = _tutorialDone;
             _s.Save.Save(data);
