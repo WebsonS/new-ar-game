@@ -69,6 +69,16 @@ namespace MonarkX.Gameplay
             // Own model + timings once imported; until then the Shardmaw model stands in with its own clip names.
             var own = art ? art.FindMonster(def.modelName) : null;
             var attacks = own != null && own.timings ? AttackTimings.Apply(def.attacks, own.timings.text) : def.attacks;
+            // the importer measured these reaches from the pivot; the timings file has them from the muzzle or claw (the Whelp's
+            // ember cough reached 1.4 m instead of 5 and could never hit anyone)
+            if (def.attacks != null)
+                foreach (var row in attacks)
+                {
+                    var measured = System.Array.Find(def.attacks, x => x != null && x.clip == row.clip);
+                    if (measured?.hits == null || row.hits == null) continue;
+                    for (int i = 0; i < row.hits.Length && i < measured.hits.Length; i++)
+                        row.hits[i].zone.range = Mathf.Max(row.hits[i].zone.range, measured.hits[i].zone.range);
+                }
             float height = BodyScale.MonsterHeight(def.height);
             float k = height / Mathf.Max(0.1f, def.height);
             m.Attacks = BodyScale.Scale(attacks, k);

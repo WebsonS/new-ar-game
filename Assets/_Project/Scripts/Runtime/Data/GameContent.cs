@@ -40,6 +40,18 @@ namespace MonarkX.Data
         public GateRankDefinition[] NextGates =>
             nextGates != null && nextGates.Length > 0 ? nextGates : new[] { Defaults.nextGates[0], startingGate };
 
+        /// <summary>Different Gates before the first one comes round again.</summary>
+        public int GateCount
+        {
+            get
+            {
+                var seen = new System.Collections.Generic.HashSet<GateRankDefinition> { startingGate };
+                foreach (var g in NextGates)
+                    if (g) seen.Add(g);
+                return Mathf.Max(1, seen.Count);
+            }
+        }
+
         /// <summary>The hall's Gate after <paramref name="cleared"/> clears: starting Gate, then nextGates, cycling.</summary>
         public GateRankDefinition GateAfter(int cleared)
         {

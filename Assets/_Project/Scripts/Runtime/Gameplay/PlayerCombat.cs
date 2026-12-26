@@ -194,6 +194,7 @@ namespace MonarkX.Gameplay
                 var tip = WeaponPart(PrimitiveType.Cube, blade, new Vector3(0f, 0f, 0.5f), new Vector3(0.032f, 0.012f, 0.032f));
                 tip.localRotation = Quaternion.Euler(0f, 45f, 0f);
             }
+            FirstPersonHands.SetLayer(_weapon.gameObject);
             SetFistsVisible(_fistsWanted);
             FollowFist();
         }

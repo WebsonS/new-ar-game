@@ -155,10 +155,10 @@ namespace MonarkX.Tests
         public void SwipeR_HitsFrontAndBossRight_MissesBossLeft()
         {
             var z = BossDefinition.DefaultAttacks()[0].hits[0].zone; // SwipeR
-            Assert.IsTrue(z.Contains(0f, 1.8f));    // straight ahead
+            Assert.IsTrue(z.Contains(0f, 2.7f));    // straight ahead
             Assert.IsTrue(z.Contains(1.2f, 1.2f));  // boss's right
             Assert.IsFalse(z.Contains(-0.6f, 1.8f)); // one step to the boss's left
-            Assert.IsFalse(z.Contains(0f, 2.5f));   // stepped back out of reach
+            Assert.IsFalse(z.Contains(0f, 3.0f));   // stepped back out of reach (the remade body is longer)
         }
 
         [Test]

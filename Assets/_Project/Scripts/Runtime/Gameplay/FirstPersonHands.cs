@@ -12,6 +12,14 @@ namespace MonarkX.Gameplay
         private const float PunchLength = 0.433f, SwingLength = 0.533f, DrinkLength = 1.3f;
         private const float PotionShow = 0.167f, PotionHide = 1.1f;
 
+        /// <summary>Built-in TransparentFX layer: enemy body lights skip it (see Combatant).</summary>
+        public const int Layer = 1;
+
+        public static void SetLayer(GameObject root)
+        {
+            foreach (var t in root.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = Layer;
+        }
+
         public Transform WeaponR { get; private set; }
         private Animator _anim;
         private GameObject _potion;
@@ -41,6 +49,7 @@ namespace MonarkX.Gameplay
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 if (r is SkinnedMeshRenderer sk) sk.updateWhenOffscreen = true; // the arms sit at the camera: never cull them
             }
+            SetLayer(inst);
             if (cam.nearClipPlane > 0.05f) cam.nearClipPlane = 0.05f; // the bottle comes within ~0.2 m
             return h;
         }

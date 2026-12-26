@@ -51,7 +51,7 @@ namespace MonarkX.Gameplay
         private static void ResetStatics() => Current = null;
 
         public static BossController Spawn(BossDefinition def, GateRankDefinition gate, ArtLibrary art, MaterialLibrary mats,
-            PlayerCombat player, Camera cam, AudioHub audio, DungeonHall realm, Vector3 home, Quaternion rotation)
+            PlayerCombat player, Camera cam, AudioHub audio, DungeonHall realm, Vector3 home, Quaternion rotation, int round = 0)
         {
             var root = new GameObject("Boss_" + def.displayName);
             root.transform.SetParent(realm.MonsterRoot, false);
@@ -70,9 +70,10 @@ namespace MonarkX.Gameplay
             b._strikeMin = def.preferredMin * k;
             b._strikeMax = def.preferredMax * k;
             b._bodyRadius = Mathf.Min(0.45f * k, 0.9f);
-            b.MaxHp = b.Hp = Mathf.Max(1, Mathf.RoundToInt(def.maxHp * gate.hpMultiplier));
+            // each time all portals come round again the bosses are stronger, like the hall monsters (a level 4 player tapped the first one dead in 9 s)
+            b.MaxHp = b.Hp = Mathf.Max(1, Mathf.RoundToInt(def.maxHp * gate.hpMultiplier * (1f + 0.8f * round)));
             b._hp = b.Hp;
-            b.AttackPower = def.attack * gate.attackMultiplier;
+            b.AttackPower = def.attack * gate.attackMultiplier * (1f + 0.5f * round);
             b.XpReward = XpMath.MonsterXp(def.xpReward, gate.xpMultiplier);
             b.Poise = new PoiseMeter(def.poise, def.poiseRegenPerSecond, def.poiseRegenDelay);
             b.BuildBody(art ? art.BossPrefab(def.modelName) : null, mats, player, cam, audio, def.crackColor, height);

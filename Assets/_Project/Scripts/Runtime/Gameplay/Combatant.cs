@@ -31,6 +31,25 @@ namespace MonarkX.Gameplay
         private Transform _lift;
         private int _settleFrames;
         private float _base; // standing-pose offset that puts the feet on the floor
+        private float _slack; // how far the renderer's loose bounds reach below the real mesh (0.25 m on the Shardmaw)
+        private static Mesh _baked;
+        private static readonly System.Collections.Generic.List<Vector3> _verts = new System.Collections.Generic.List<Vector3>();
+
+        /// <summary>World height of the lowest real vertex in this frame's pose (slow: standing pose and death only).</summary>
+        private float ExactMin()
+        {
+            if (!_baked) _baked = new Mesh { name = "FloorProbe" };
+            float min = float.MaxValue;
+            foreach (var sk in _skins)
+            {
+                if (!sk || !sk.enabled) continue;
+                sk.BakeMesh(_baked, true);
+                _baked.GetVertices(_verts);
+                var m = sk.transform.localToWorldMatrix;
+                for (int i = 0; i < _verts.Count; i++) min = Mathf.Min(min, m.MultiplyPoint3x4(_verts[i]).y);
+            }
+            return min;
+        }
         private SkinnedMeshRenderer[] _skins;
 
         /// <summary>Some clips (Stagger, Death, Lunge) dip limbs below the floor: lift the body just enough to keep them above it.
@@ -56,8 +75,22 @@ namespace MonarkX.Gameplay
             // Once the animator has posed it (a few frames in), seat the lowest point of its standing pose on the floor, up OR
             // down: a pivot above the feet left the Shardmaw hovering, and the old lift only ever pushed up.
             bool onPurpose = Model.localPosition.y < -0.01f; // emerging from or sinking into the floor
-            if (_settleFrames < 3 && !onPurpose) { _settleFrames++; _base = FloorY - min; }
-            float effMin = min + _base;
+            if (!IsAlive)
+            {
+                // the fall: follow the real mesh, or the loose bounds push the body up to 0.65 m in the air
+                if (onPurpose || Time.frameCount % 2 != 0) return;
+                float y = _lift.localPosition.y, want = y + FloorY - ExactMin();
+                _lift.localPosition = new Vector3(0f, Mathf.Clamp(Mathf.MoveTowards(y, want, 4f * Time.deltaTime), -2f, 2f), 0f);
+                return;
+            }
+            if (_settleFrames < 3 && !onPurpose)
+            {
+                _settleFrames++;
+                float exact = ExactMin() - _lift.localPosition.y;
+                _slack = exact - min;
+                _base = FloorY - exact;
+            }
+            float effMin = min + _slack + _base;
             float extra = !onPurpose && effMin < FloorY - 0.02f ? Mathf.Min(FloorY - effMin, 2f) : 0f; // a pose dips a limb under
             _lift.localPosition = new Vector3(0f, Mathf.Clamp(_base, -2f, 2f) + extra, 0f);
         }
@@ -151,6 +184,7 @@ namespace MonarkX.Gameplay
             _light.range = Mathf.Max(1.5f, height * 1.2f);
             _light.shadows = LightShadows.None;
             _light.color = Normalised(crackColor);
+            _light.cullingMask = ~(1 << FirstPersonHands.Layer); // it hangs where the player's hands are and bleached them white
 
             var decalGo = new GameObject("HitZoneMarker");
             decalGo.transform.SetParent(transform.parent, false); // world-placed; parented beside us so it hides with the hall

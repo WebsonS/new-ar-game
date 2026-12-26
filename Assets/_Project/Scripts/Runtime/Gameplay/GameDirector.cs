@@ -605,7 +605,7 @@ namespace MonarkX.Gameplay
             var toStart = _realm.ToWorld(_realm.Layout.PlayerStart) - home;
             toStart.y = 0f;
             _boss = BossController.Spawn(bossDef, gate, _s.Content.art, _s.Content.materials, _s.Player, _s.Camera, _s.Audio,
-                _realm, home, Quaternion.LookRotation(toStart.sqrMagnitude > 0.01f ? toStart.normalized : -_realm.transform.forward, Vector3.up));
+                _realm, home, Quaternion.LookRotation(toStart.sqrMagnitude > 0.01f ? toStart.normalized : -_realm.transform.forward, Vector3.up), _portalsCleared / _s.Content.GateCount);
             _s.System.Enqueue($"<b>{gate.displayName}</b> · {bossDef.displayName}\n<color=#ff9a9a>{gate.dangerWarning}</color>", 3.5f);
             _s.Locomotion.StickEnabled = true;
             _s.Hud.Stick.SetVisible(true);
