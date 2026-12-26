@@ -24,6 +24,8 @@ namespace MonarkX.Gameplay
         private float _nextMessage;
 
         public bool OutOfBounds { get; private set; }
+        /// <summary>Past HardRadius: screen almost black, the fight pauses until the player steps back.</summary>
+        public bool PastHardLine { get; private set; }
 
         public static ArenaBoundary Create(Camera cam)
         {
@@ -48,6 +50,7 @@ namespace MonarkX.Gameplay
         {
             _active = false;
             OutOfBounds = false;
+            PastHardLine = false;
             Apply(0f);
         }
 
@@ -58,6 +61,7 @@ namespace MonarkX.Gameplay
             d.y = 0f;
             float dist = d.magnitude;
             OutOfBounds = dist > SoftRadius;
+            PastHardLine = dist > HardRadius - 0.05f;
             Apply(Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(SoftRadius, HardRadius, dist)));
 
             if (OutOfBounds && !_wasOut && Time.unscaledTime >= _nextMessage)

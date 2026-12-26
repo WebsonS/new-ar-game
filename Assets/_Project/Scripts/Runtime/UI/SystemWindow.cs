@@ -33,6 +33,14 @@ namespace MonarkX.UI
 
         public bool IsBusy => _queue.Count > 0 || _typing;
 
+        /// <summary>Combat layout: a short strip low on the screen, above the control hints, clear of the HP/stamina and boss bars.</summary>
+        public void SetCompact(bool compact)
+        {
+            var rt = (RectTransform)transform;
+            if (compact) UIFactory.Place(rt, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0, 230), new Vector2(940, 170));
+            else UIFactory.Place(rt, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0, -170), new Vector2(980, 360));
+        }
+
         public static SystemWindow Build(Transform canvasRoot, AudioHub audio)
         {
             var panel = UIFactory.Panel(canvasRoot, "SystemWindow", UIFactory.PanelDark, true);

@@ -294,6 +294,11 @@ namespace MonarkX.EditorTools
                 m.staggerSeconds = Len("Stagger", m.staggerSeconds);
                 m.deathSeconds = Len("Death", m.deathSeconds);
                 m.attacks = AttackTimings.Apply(new BossAttack[0], art.timings.text);
+                // laptop rounds: a dodging bot beat every hall monster without losing HP → hit harder, wait less, break slower
+                m.attack = Mathf.Max(m.attack, 14);
+                m.poise *= 1.3f;
+                m.stalkMin = 0.5f;
+                m.stalkMax = 1.0f;
                 foreach (var a in m.attacks)
                 {
                     // in-place clips: follow the clip's own per-frame forward travel so feet don't slide

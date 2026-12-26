@@ -59,6 +59,8 @@ namespace MonarkX.Data
         [Header("Look")]
         [ColorUsage(false, true)] public Color crackColor = new Color(0.5f, 0.89f, 1f) * 3f;
         public float height = 2.6f;
+        [Tooltip("Multiplies the baked base colour: the reference look is near-black obsidian / dark iron.")]
+        [Range(0.1f, 1f)] public float bodyTint = 0.45f;
 
         [Header("Attacks")]
         public BossAttack[] attacks;

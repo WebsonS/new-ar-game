@@ -26,6 +26,32 @@ namespace MonarkX.Gameplay
         protected Camera Cam;
         protected AudioHub Audio;
         protected Transform Model;
+        private Transform _lift;
+        private SkinnedMeshRenderer[] _skins;
+
+        /// <summary>Some clips (Stagger, Death, Lunge) dip limbs below the floor: lift the body just enough to keep them above it.
+        /// Runs after the Animator, so the skinned bounds match this frame's pose. Skipped while the body sinks on death.</summary>
+        /// <summary>Darkens the imported base colour (instanced materials, so only this combatant).</summary>
+        public void TintBody(float k)
+        {
+            if (!_lift) return; // procedural body already uses the dark library material
+            foreach (var r in _lift.GetComponentsInChildren<Renderer>())
+            foreach (var m in r.materials)
+                if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", m.GetColor("_BaseColor") * new Color(k, k, k, 1f));
+        }
+
+        protected virtual void LateUpdate()
+        {
+            if (!_lift || _skins == null || _skins.Length == 0) return;
+            float prev = _lift.localPosition.y; // the bounds were computed with last frame's lift still applied
+            _lift.localPosition = Vector3.zero;
+            if (Model.localPosition.y < -0.01f) return; // emerging from or sinking into the floor on purpose
+            float min = float.MaxValue;
+            foreach (var sk in _skins)
+                if (sk && sk.enabled) min = Mathf.Min(min, sk.bounds.min.y);
+            min -= prev;
+            if (min < FloorY - 0.02f) _lift.localPosition = new Vector3(0f, FloorY - min, 0f);
+        }
         protected Animator Anim;
         protected ProceduralShardmaw Proc;
         protected Color CrackColor;
@@ -80,7 +106,9 @@ namespace MonarkX.Gameplay
             Model.SetParent(transform, false);
             if (prefab)
             {
-                var inst = Instantiate(prefab, Model, false);
+                _lift = new GameObject("FloorLift").transform; // raised only when a pose would sink limbs under the floor
+                _lift.SetParent(Model, false);
+                var inst = Instantiate(prefab, _lift, false);
                 Anim = inst.GetComponentInChildren<Animator>();
                 if (Anim)
                 {
@@ -88,6 +116,8 @@ namespace MonarkX.Gameplay
                     Anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
                 }
                 NormaliseHeight(inst.transform, height);
+                _skins = inst.GetComponentsInChildren<SkinnedMeshRenderer>();
+                foreach (var sk in _skins) sk.updateWhenOffscreen = true; // bounds follow the pose every frame
                 foreach (var r in inst.GetComponentsInChildren<Renderer>())
                 foreach (var m in r.materials) // instances, so crack colour and telegraph glow are per combatant
                     if (m.HasProperty("_EmissionColor")) _glowMats.Add(m);

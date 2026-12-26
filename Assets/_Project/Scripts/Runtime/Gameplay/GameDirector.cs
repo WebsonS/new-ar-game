@@ -515,16 +515,18 @@ namespace MonarkX.Gameplay
             _s.System.Enqueue(Tutorial
                 ? "[QUEST] Defeat the Gatekeeper.\nTap to strike when you are close. Hold to block. Step to dodge."
                 : $"<b>{gate.displayName}</b> · {bossDef.displayName}\n<color=#ff9a9a>{gate.dangerWarning}</color>", 4f);
+            _s.System.SetCompact(true);
             _s.Player.SetCombatEnabled(true);
             _fightStart = Time.time;
 
             while (!_playerDied && !_boss.DeathFinished)
             {
-                _boss.Paused = _s.Boundary.OutOfBounds;
+                _boss.Paused = _s.Boundary.PastHardLine; // only for safety: standing at the soft line no longer freezes the fight
                 yield return null;
             }
             _s.Player.SetCombatEnabled(false);
             _s.Hud.SetCombatHints(false);
+            _s.System.SetCompact(false);
 
             if (_playerDied)
             {

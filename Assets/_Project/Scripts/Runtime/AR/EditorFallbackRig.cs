@@ -31,6 +31,7 @@ namespace MonarkX.AR
 
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0.07f, 0.08f, 0.1f);
+            cam.fieldOfView = 72f; // portrait preview: at 60° a boss up close showed only its horns
             var rig = cam.gameObject.AddComponent<EditorFallbackRig>();
             rig.Ground = ground;
             cam.transform.position = new Vector3(0f, rig.eyeHeight, 0f);

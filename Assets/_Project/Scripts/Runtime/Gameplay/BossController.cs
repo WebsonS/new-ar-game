@@ -58,6 +58,7 @@ namespace MonarkX.Gameplay
             b.XpReward = XpMath.MonsterXp(def.xpReward, gate.xpMultiplier);
             b.Poise = new PoiseMeter(def.poise, def.poiseRegenPerSecond, def.poiseRegenDelay);
             b.BuildBody(art ? art.BossPrefab(def.modelName) : null, mats, player, cam, audio, def.crackColor, def.height);
+            b.TintBody(def.bodyTint);
 
             Current = b;
             b.Enter(State.Emerging);
