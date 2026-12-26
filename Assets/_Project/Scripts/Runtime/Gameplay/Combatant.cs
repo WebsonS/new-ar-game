@@ -186,6 +186,20 @@ namespace MonarkX.Gameplay
             _light.color = Normalised(crackColor);
             _light.cullingMask = ~(1 << FirstPersonHands.Layer); // it hangs where the player's hands are and bleached them white
 
+            if (height > 2.5f) // bosses: a cool rim light above and behind, so a near-black body reads against the dark room
+            {
+                var rimGo = new GameObject("RimLight");
+                rimGo.transform.SetParent(transform, false);
+                rimGo.transform.localPosition = new Vector3(0f, height * 1.15f, -height * 0.45f);
+                var rim = rimGo.AddComponent<Light>();
+                rim.type = LightType.Point;
+                rim.range = height * 1.8f;
+                rim.intensity = 1.4f;
+                rim.color = new Color(0.62f, 0.72f, 0.95f);
+                rim.shadows = LightShadows.None;
+                rim.cullingMask = ~(1 << FirstPersonHands.Layer);
+            }
+
             var decalGo = new GameObject("HitZoneMarker");
             decalGo.transform.SetParent(transform.parent, false); // world-placed; parented beside us so it hides with the hall
             _decalFilter = decalGo.AddComponent<MeshFilter>();

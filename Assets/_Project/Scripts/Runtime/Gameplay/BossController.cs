@@ -28,6 +28,7 @@ namespace MonarkX.Gameplay
         private State _state;
         private float _stateSeconds, _held, _hp;
         private bool _crashed;
+        private float _tempo = 1f;
         private int _pressure; // punches taken since its last attack: 3 and it answers at once (no free tap-spam)
         private float _moveSpeed, _strikeMin, _strikeMax, _bodyRadius;
         private Vector3 _patrolTarget;
@@ -71,11 +72,12 @@ namespace MonarkX.Gameplay
             b._strikeMax = def.preferredMax * k;
             b._bodyRadius = Mathf.Min(0.45f * k, 0.9f);
             // each time all portals come round again the bosses are stronger, like the hall monsters (a level 4 player tapped the first one dead in 9 s)
-            b.MaxHp = b.Hp = Mathf.Max(1, Mathf.RoundToInt(def.maxHp * gate.hpMultiplier * (1f + 0.8f * round)));
+            b.MaxHp = b.Hp = Mathf.Max(1, Mathf.RoundToInt(def.maxHp * gate.hpMultiplier * (1f + 0.5f * round)));
             b._hp = b.Hp;
-            b.AttackPower = def.attack * gate.attackMultiplier * (1f + 0.5f * round);
+            b.AttackPower = def.attack * gate.attackMultiplier * (1f + 0.35f * round);
+            b._tempo = 1f / (1f + 0.25f * round); // later rounds: shorter pauses, so tapping loses but reading and dodging still wins
             b.XpReward = XpMath.MonsterXp(def.xpReward, gate.xpMultiplier);
-            b.Poise = new PoiseMeter(def.poise, def.poiseRegenPerSecond, def.poiseRegenDelay);
+            b.Poise = new PoiseMeter(def.poise * (1f + 0.5f * round), def.poiseRegenPerSecond, def.poiseRegenDelay);
             b.BuildBody(art ? art.BossPrefab(def.modelName) : null, mats, player, cam, audio, def.crackColor, height);
             b.TintBody(def.bodyTint);
 
@@ -243,7 +245,7 @@ namespace MonarkX.Gameplay
 
         private void StartStalk()
         {
-            Enter(State.Stalk, Roll(_def.stalkMin, _def.stalkMax) * (_phase2 ? 0.6f : 1f));
+            Enter(State.Stalk, Roll(_def.stalkMin, _def.stalkMax) * (_phase2 ? 0.6f : 1f) * _tempo);
             AttackIndex = -1;
             _held = 0f;
             HideDecal();
@@ -251,7 +253,7 @@ namespace MonarkX.Gameplay
 
         private void StartRecover()
         {
-            Enter(State.Recover, Roll(0.6f, 1.1f) * (_phase2 ? 0.7f : 1f));
+            Enter(State.Recover, Roll(0.6f, 1.1f) * (_phase2 ? 0.7f : 1f) * Mathf.Lerp(1f, _tempo, 0.5f)); // the hit-back window shrinks only half as much
             _backStep = Rng.NextDouble() < 0.25;
             HideDecal();
         }

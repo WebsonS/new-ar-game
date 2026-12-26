@@ -77,8 +77,8 @@ namespace MonarkX.Data
             b.name = "Boss_Shardmaw";
             b.description = "A hunched giant of black glass. Its cracks flare before every blow.";
             b.attacks = DefaultAttacks();
-            b.preferredMin = 2.7f;
-            b.preferredMax = 3.0f;
+            b.preferredMin = 2.9f; // a step further back: up close the whole screen was black body
+            b.preferredMax = 3.2f;
             return b;
         }
 
