@@ -178,6 +178,24 @@ namespace MonarkX.Gameplay
             SetHurtBox(c.x - b.extents.x - pad, c.x + b.extents.x + pad, c.z - b.extents.z - pad, c.z + b.extents.z + pad);
         }
 
+        /// <summary>Moves a floor point out of every living body, so the camera never looks out from inside one.</summary>
+        public static Vector3 KeepOutside(Vector3 p)
+        {
+            foreach (var c in All)
+            {
+                if (!c || !c.IsAlive) continue;
+                var l = c.transform.InverseTransformPoint(new Vector3(p.x, c.transform.position.y, p.z));
+                float x0 = c._hurtMinX * 0.6f, x1 = c._hurtMaxX * 0.6f, z0 = c._hurtMinZ * 0.9f, z1 = c._hurtMaxZ * 0.9f; // arms and spikes may brush past
+                if (l.x <= x0 || l.x >= x1 || l.z <= z0 || l.z >= z1) continue;
+                float dx = Mathf.Min(l.x - x0, x1 - l.x), dz = Mathf.Min(l.z - z0, z1 - l.z);
+                if (dx < dz) l.x = l.x - x0 < x1 - l.x ? x0 : x1;
+                else l.z = l.z - z0 < z1 - l.z ? z0 : z1;
+                var w = c.transform.TransformPoint(l);
+                p = new Vector3(w.x, p.y, w.z);
+            }
+            return p;
+        }
+
         /// <summary>Footprint in root space (x right, z forward) that punches can land on.</summary>
         protected void SetHurtBox(float minX, float maxX, float minZ, float maxZ)
         {

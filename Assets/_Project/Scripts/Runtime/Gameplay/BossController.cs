@@ -200,6 +200,8 @@ namespace MonarkX.Gameplay
             bool hit = _punched;
             _punched = false;
             if (Player == null || Player.IsDead || !TerritoryRules.ShouldEngage(dist, hit)) return false;
+            // 1 m inside the leash, or it would give up and start again on the same step
+            if (Flat(PlayerTarget.Position(Cam) - _home).magnitude > TerritoryRules.LeashRadius - 1f) return false;
             _engaged = true;
             PublishVitals(true);
             if (_introDone) StartStalk();

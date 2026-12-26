@@ -733,7 +733,7 @@ namespace MonarkX.Gameplay
 
         private void OnPunchMissed(PunchMissedEvent e)
         {
-            if (!e.TooFar || _tooFarHints >= 2) return;
+            if (!_tutorialDone || !e.TooFar || _tooFarHints >= 2) return; // the tutorial card already says what to do
             _tooFarHints++;
             EventBus.Publish(new CenterFlashEvent("TOO FAR", new Color(0.8f, 0.8f, 0.8f)));
             if (_tooFarHints == 1) _s.System.Enqueue("Too far! Step closer, punch, step back.", 3f);

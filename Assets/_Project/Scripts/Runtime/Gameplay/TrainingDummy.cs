@@ -37,7 +37,7 @@ namespace MonarkX.Gameplay
             d.SetHurtBox(-0.4f, 0.4f, -0.4f, 0.4f);
             d._glow = glow;
             d._glowMat = new Material(mats.monsterGlow);
-            MaterialLibrary.SetColor(d._glowMat, glow);
+            MaterialLibrary.SetColor(d._glowMat, glow * 0.16f); // glow is an HDR colour: at full strength the crystal was a white slab
 
             Part(root.transform, PrimitiveType.Cylinder, new Vector3(0f, 0.12f, 0f), new Vector3(0.8f, 0.12f, 0.8f), mats.monsterBody);
             d._crystal = Part(root.transform, PrimitiveType.Cube, new Vector3(0f, 0.95f, 0f), new Vector3(0.45f, 1.5f, 0.45f), d._glowMat);
@@ -61,7 +61,7 @@ namespace MonarkX.Gameplay
             HitFlash = Mathf.Max(0f, HitFlash - Time.deltaTime * 3f);
             _wobble = Mathf.Max(0f, _wobble - Time.deltaTime * 2.5f);
             _crystal.localRotation = Quaternion.Euler(Mathf.Sin(Time.time * 30f) * 12f * _wobble, 45f, 0f);
-            MaterialLibrary.SetEmission(_glowMat, _glow * (0.6f + 2.5f * HitFlash));
+            MaterialLibrary.SetEmission(_glowMat, _glow * (0.1f + 0.5f * HitFlash));
         }
 
         protected override void OnPunched()

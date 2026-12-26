@@ -99,7 +99,7 @@ namespace MonarkX.UI
             var head = UIFactory.CreateImage(hud._compassArrow, "Head", UIFactory.SystemBlue);
             UIFactory.Place(head.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 12f), new Vector2(22f, 22f));
             head.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
-            hud._compassText = UIFactory.Label(hud._compass, "Distance", "", 26, TextAnchor.MiddleLeft, Color.white);
+            hud._compassText = UIFactory.Label(hud._compass, "Distance", "", 22, TextAnchor.MiddleLeft, Color.white);
             UIFactory.Place(hud._compassText.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(82f, 0f), new Vector2(165f, 70f));
             hud._compass.gameObject.SetActive(false);
             hud._bagButton.gameObject.SetActive(false);

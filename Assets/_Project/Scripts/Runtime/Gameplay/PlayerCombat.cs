@@ -191,7 +191,7 @@ namespace MonarkX.Gameplay
             if (target == null)
             {
                 if (_audio) _audio.Play(Sfx.PunchWhiff);
-                HitMarker.Spawn(_cam.transform.position + _cam.transform.forward * 0.85f - Vector3.up * 0.08f, new Color(0.8f, 0.8f, 0.8f, 0.6f), 0.12f, 0.35f, 0.3f);
+                HitMarker.Spawn(_cam.transform.position + _cam.transform.forward * 0.85f - Vector3.up * 0.08f, new Color(0.8f, 0.8f, 0.8f, 0.6f), 0.06f, 0.18f, 0.25f);
                 if (tooFar) EventBus.Publish(new PunchMissedEvent { TooFar = true });
                 return;
             }
@@ -210,7 +210,7 @@ namespace MonarkX.Gameplay
             int dmg = CombatMath.ComputeDamage(input);
             target.TakeHit(dmg, crit, PoiseMeter.PunchPoiseDamage(_derived.PhysicalPower));
             if (_audio) _audio.Play(Sfx.PunchHit, crit ? 1f : 0.8f);
-            HitMarker.Spawn(contact, crit ? new Color(1f, 0.85f, 0.3f) : new Color(1f, 0.95f, 0.8f), 0.15f, crit ? 0.7f : 0.5f, 0.25f);
+            HitMarker.Spawn(contact, crit ? new Color(1f, 0.85f, 0.3f, 0.7f) : new Color(1f, 0.95f, 0.8f, 0.6f), 0.05f, crit ? 0.3f : 0.2f, 0.2f);
             EventBus.Publish(new CenterFlashEvent(crit ? $"CRITICAL  {dmg}" : dmg.ToString(),
                 crit ? new Color(1f, 0.85f, 0.3f) : Color.white));
         }

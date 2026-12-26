@@ -7,7 +7,7 @@ namespace MonarkX.Logic
     {
         public const float TerritoryRadius = 5f; // where it idles, patrols and roars while it hasn't noticed you
         public const float EngageRadius = 8f;    // come this close (or hit it) and it fights
-        public const float LeashRadius = 14f;    // retreat this far from its territory and it walks home
+        public const float LeashRadius = 18f;    // retreat this far from its territory and it walks home
         public const float RegenPerSecond = 0.03f; // fraction of max HP regained per second while it is not fighting
 
         public static bool ShouldEngage(float playerToBoss, bool wasHit, float engageRadius = EngageRadius) =>

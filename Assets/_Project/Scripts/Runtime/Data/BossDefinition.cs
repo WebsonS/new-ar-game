@@ -40,8 +40,8 @@ namespace MonarkX.Data
         [Tooltip("The boss keeps the player between these distances (m) while it stalks.")]
         public float preferredMin = 1.6f;
         public float preferredMax = 2.2f;
-        public float stalkMin = 1.0f;
-        public float stalkMax = 2.0f;
+        public float stalkMin = 0.4f;
+        public float stalkMax = 0.9f;
 
         [Header("Phase 2")]
         [Range(0f, 1f)] public float phase2Threshold = 0.5f;

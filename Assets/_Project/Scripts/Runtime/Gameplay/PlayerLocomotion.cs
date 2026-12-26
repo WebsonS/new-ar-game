@@ -73,7 +73,10 @@ namespace MonarkX.Gameplay
                 _hasLast = false;
                 return;
             }
-            var resolved = _hall.Slide(_hasLast ? _last : body, body + move, BodyRadius);
+            var from = _hasLast ? _last : body;
+            var resolved = _hall.Slide(from, body + move, BodyRadius);
+            if (_rig == _cam.transform) // laptop only: in AR the world must not shift because a monster walks up
+                resolved = _hall.Slide(resolved, Combatant.KeepOutside(resolved), BodyRadius);
             _rig.position += new Vector3(resolved.x - body.x, 0f, resolved.z - body.z);
             _last = resolved;
             _hasLast = true;

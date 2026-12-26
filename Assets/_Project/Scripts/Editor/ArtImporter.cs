@@ -92,6 +92,12 @@ namespace MonarkX.EditorTools
             if (!e.boss)
             {
                 e.boss = LoadOrCreate($"{DataDir}/Boss_Shardmaw.asset", BossDefinition.CreateShardmaw);
+                e.boss.attack = 18; // assets made by an older version keep their old numbers, so set the tuned ones here
+                e.boss.stalkMin = 0.4f; // round 7: with 1-2 s pauses, standing still and tapping won
+                e.boss.stalkMax = 0.9f;
+                e.boss.poise = 110f; // round 8: staggers and roars gave a player who only taps too many free hits
+                e.boss.maxHp = 450;
+                EditorUtility.SetDirty(e.boss);
                 EditorUtility.SetDirty(e);
             }
             if (content.nextGates == null || content.nextGates.Length == 0)
