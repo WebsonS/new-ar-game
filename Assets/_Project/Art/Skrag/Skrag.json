@@ -1,0 +1,99 @@
+{
+ "id": "skrag",
+ "name": "Skrag, the Lamp Thief",
+ "level": 1,
+ "height_m": 1.1,
+ "note": "All numbers under stats, speeds and attacks.damage are untested starting points, not balanced values.",
+ "personality": "Greedy and cowardly, but proud of his collection. Mutters while he sorts it, and laughs when he lands a hit.",
+ "backstory": "His clan lit the mines before the shards came. The lamps went out and the clan followed the dark down. Skrag stole the last lamp and has been afraid to let it go out ever since.",
+ "weapon": "Wickhook, a miner's hook with a caged ember lamp on the end",
+ "routine": "Squats by a rubble pile, sorting loot, and looks over his shoulder.",
+ "fight": "Fake retreat into a hook sweep; two quick hacks; throws ash and hops back. Punish the long recovery after the sweep.",
+ "stats": {
+  "untested": true,
+  "maxHealth": 90,
+  "posture": 35,
+  "defense": 3,
+  "attributes": {
+   "strength": 5,
+   "agility": 8,
+   "vitality": 4,
+   "intelligence": 5,
+   "perception": 8
+  },
+  "aggroRadius": 7,
+  "leashRadius": 18,
+  "xp": 20
+ },
+ "speeds": {
+  "untested": true,
+  "wander": 0.52,
+  "chase": 3.1,
+  "turnDegPerSec": 300
+ },
+ "attacks": [
+  {
+   "clip": "Attack_HookSweep",
+   "damage": 20,
+   "postureDamage": 18,
+   "cooldown": 5,
+   "untested": true
+  },
+  {
+   "clip": "Attack_Hack",
+   "damage": [
+    9,
+    13
+   ],
+   "postureDamage": [
+    6,
+    10
+   ],
+   "cooldown": 2.8,
+   "untested": true
+  },
+  {
+   "clip": "Attack_AshThrow",
+   "damage": 4,
+   "postureDamage": 0,
+   "cooldown": 7,
+   "use": "player close and pressing; the ash leaves the hand inside the hit window",
+   "untested": true
+  }
+ ],
+ "loot": [
+  {
+   "id": "wickhook",
+   "name": "Wickhook",
+   "type": "weapon",
+   "effect": "fast, short reach"
+  },
+  {
+   "id": "goblin_buckle",
+   "name": "Goblin Buckle",
+   "type": "material",
+   "effect": "sell or upgrade"
+  },
+  {
+   "id": "recovery_potion",
+   "name": "Recovery Potion",
+   "type": "consumable",
+   "chance": 0.25
+  }
+ ],
+ "materials": {
+  "M_Skrag_Body": [
+   "T_Skrag_BaseColor",
+   "T_Skrag_Normal",
+   "T_Skrag_MetallicSmoothness",
+   "T_Skrag_Emission",
+   "T_Skrag_AO"
+  ],
+  "emission_strength": 6.0
+ },
+ "bones": {
+  "weapon": "weapon",
+  "lamp_light": "lantern",
+  "left_hand": "hand.L"
+ }
+}
