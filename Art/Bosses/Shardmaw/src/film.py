@@ -31,7 +31,7 @@ if __name__ == '__main__':
         fr += [(c, f) for f in range(0, 30 if c == 'Idle' else n, 2)] + ([(c, n)] * 12 if c == 'Death' else [])
     if mode == 'join':
         import imageio_ffmpeg
-        subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), '-y', '-loglevel', 'error', '-framerate', '15', '-i', R + '%05d.jpg', '-vf', 'eq=gamma=1.2:contrast=1.12:saturation=1.1', '-r', '30', '-c:v', 'libx264', '-crf', '19', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', OUTF], check=True)
+        subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), '-y', '-loglevel', 'error', '-framerate', '15', '-i', R + '%05d.jpg', '-vf', "eq=gamma=1.2:contrast=1.12:saturation=1.1,crop=1152:648:30:24,scale=1280:720:flags=lanczos,curves=all='0/0 0.3/0.15 0.55/0.45 1/1'", '-r', '30', '-c:v', 'libx264', '-crf', '19', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', OUTF], check=True)
         print(len(fr), 'frames', len(fr) / 15, 's'); sys.exit()
     arm, ob, acts, an = build()
     floor()
