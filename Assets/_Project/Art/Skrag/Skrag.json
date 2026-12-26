@@ -37,7 +37,7 @@
    "damage": 20,
    "postureDamage": 18,
    "cooldown": 5,
-   "stop_at": 2.4,
+   "stop_at": 2.0,
    "untested": true
   },
   {

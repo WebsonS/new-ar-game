@@ -311,7 +311,7 @@ namespace MonarkX.EditorTools
                     if (a.clip.Contains("AshThrow"))
                         foreach (var h in a.hits) h.zone = AttackTimings.Zone("line", 2.4f, h.zone);
                     if (a.clip.Contains("EmberCough")) // the ember breath carries well past the head's reach
-                        foreach (var h in a.hits) h.zone = AttackTimings.Zone("line", 2.0f, h.zone);
+                        foreach (var h in a.hits) h.zone = AttackTimings.Zone("line", 4.5f, h.zone);
                     foreach (var h in a.hits) // 2–3 frame windows: keep at least 0.1 s so a slow frame can't skip them
                         if (h.end - h.start < 0.1f) h.end = h.start + 0.1f;
                 }
@@ -333,7 +333,10 @@ namespace MonarkX.EditorTools
                     {
                         var a = m.attacks.FirstOrDefault(x => x.clip == MiniJson.Str(row, "clip"));
                         float start = (float)MiniJson.Num(row, "start_distance", MiniJson.Num(row, "stop_at", 0));
-                        if (a != null && start > 0f) a.maxRange = start;
+                        if (a == null || start <= 0f) continue;
+                        // never start further out than the hit reaches (reach already has +0.3 body radius), unless it lunges in
+                        float reach = a.hits.Max(h => h.zone.range) - 0.3f;
+                        a.maxRange = a.lungeDistance > 0.5f ? start : Mathf.Min(start, reach - 0.2f);
                     }
                 // body radius for hall collision and how close it may stand (Vesk's head reaches far forward)
                 m.bodyRadius = (float)MiniJson.Num(data, "body_radius_m",
