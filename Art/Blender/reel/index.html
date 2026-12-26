@@ -1,7 +1,7 @@
 <body style="margin:0;background:#000"><script type="importmap">{"imports":{"three":"/tmp/three/node_modules/three/build/three.module.js"}}</script><script type="module">
 import * as T from 'three'; import {FBXLoader} from '/tmp/three/node_modules/three/examples/jsm/loaders/FBXLoader.js'; import {RoomEnvironment} from '/tmp/three/node_modules/three/examples/jsm/environments/RoomEnvironment.js'
 const q=new URLSearchParams(location.search), dir=q.get('dir'), nm=q.get('n'), W=1280,H=720, eI=+(q.get('e')||5), sz=+(q.get('sz')||1)
-const r=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true}); r.setSize(W,H); document.body.append(r.domElement); r.shadowMap.enabled=true; r.shadowMap.type=T.PCFSoftShadowMap; r.toneMapping=T.ACESFilmicToneMapping; r.toneMappingExposure=2.1
+const r=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true}); r.setSize(W,H); document.body.append(r.domElement); r.shadowMap.enabled=true; r.shadowMap.type=T.PCFSoftShadowMap; r.toneMapping=T.ACESFilmicToneMapping; r.toneMappingExposure=+(q.get('x')||2.1)
 const s=new T.Scene(); s.background=new T.Color(0x10141a); s.fog=new T.Fog(0x10141a,4*sz,11*sz); s.environment=new T.PMREMGenerator(r).fromScene(new RoomEnvironment()).texture; s.environmentIntensity=.25
 const tl=new T.TextureLoader(), tx=async(k,srgb)=>{try{const t=await tl.loadAsync(dir+'/T_'+nm+'_'+k+'.png'); t.anisotropy=4; if(srgb)t.colorSpace=T.SRGBColorSpace; return t}catch(e){return null}}
 const [bc,no,ms,em,ao,fur]=await Promise.all([tx('BaseColor',1),tx('Normal'),tx('MetallicSmoothness'),tx('Emission',1),tx('AO'),tx('Fur',1)])
