@@ -1,0 +1,19 @@
+<body style="margin:0;background:#000"><script type="importmap">{"imports":{"three":"/tmp/three/node_modules/three/build/three.module.js"}}</script><script type="module">
+// First-person view of Art/Hands. window.show(clip, seconds, weapon|'', fov, view) draws one frame.
+import * as T from 'three'; import {FBXLoader} from '/tmp/three/node_modules/three/examples/jsm/loaders/FBXLoader.js'; import {RoomEnvironment} from '/tmp/three/node_modules/three/examples/jsm/environments/RoomEnvironment.js'
+const q=new URLSearchParams(location.search), art=q.get('art'), W=innerWidth,H=innerHeight
+const r=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true}); r.setPixelRatio(devicePixelRatio); r.setSize(W,H); document.body.append(r.domElement); r.toneMapping=T.ACESFilmicToneMapping; r.toneMappingExposure=1.35
+const s=new T.Scene(); s.background=new T.Color(0x14181f); s.environment=new T.PMREMGenerator(r).fromScene(new RoomEnvironment()).texture; s.environmentIntensity=.35
+const tl=new T.TextureLoader(), load=async(d,n,e)=>{const t=await Promise.all(['BaseColor','Normal','MetallicSmoothness','Emission'].map(k=>tl.loadAsync(`${art}/${d}/T_${n}_${k}.png`)));t[0].colorSpace=t[3].colorSpace=T.SRGBColorSpace;t.forEach(x=>x.anisotropy=8)
+ // Unity keeps smoothness in the alpha channel
+ const m=new T.MeshStandardMaterial({map:t[0],normalMap:t[1],metalnessMap:t[2],metalness:1,roughness:.62,emissiveMap:t[3],emissive:0xffffff,emissiveIntensity:e}),o=await new FBXLoader().loadAsync(`${art}/${d}/${n}.fbx`);o.traverse(c=>{if(c.isMesh){c.material=m;c.frustumCulled=false}});return o}
+const h=await load('Hands','Hands',2); s.add(h); const mix=new T.AnimationMixer(h), items={}; let cur=''
+for(const [c,i,p] of [[0xffeedd,2.6,[1.2,2.4,-1.2]],[0x86b4ff,2.6,[-1.6,1.4,1.6]],[0xff9a55,.7,[1.5,-1,1.5]]]){const l=new T.DirectionalLight(c,i);l.position.set(...p);s.add(l)}
+window.info=h.animations.map(a=>[a.name,a.duration])
+window.show=async(clip,t,weapon,fov=64,view='fp')=>{
+ if(cur!=clip){mix.stopAllAction();const a=h.animations.find(a=>a.name.split('|').pop()==clip);const x=mix.clipAction(a);x.reset().setLoop(T.LoopOnce);x.clampWhenFinished=true;x.play();cur=clip} mix.setTime(t)
+ for(const k in items)items[k].visible=false
+ if(weapon)for(const w of weapon.split('+')){if(!items[w]){items[w]=await load('Weapons/'+w,w,2);h.getObjectByName(w=='Potion'?'PotionL':'WeaponR').add(items[w])} items[w].visible=true}
+ const cam=new T.PerspectiveCamera(fov,W/H,.05,20); if(view=='fp')cam.lookAt(0,0,1);else{const [x,y,z]=view.split('/').map(Number);cam.fov=30;cam.position.set(x,y,z);cam.lookAt(0,-.12,.42)} cam.updateProjectionMatrix(); r.render(s,cam)}
+window.ready=1
+</script>

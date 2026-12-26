@@ -1,5 +1,5 @@
 """Weapons dropped by the hall monsters, plus the gloved hand that holds them.
-Usage: python weapons.py [Wickhook HoundsFang Emberjaw GripHand]   (all four when none is named)
+Usage: python weapons.py [Wickhook HoundsFang Emberjaw GripHand]   (all when none is named; Potion too)
 
 Modelled upright: grip at the origin, striking end +Z, cutting side -Y. Exported for Unity with the
 striking end +Z, the cutting side +Y and the same grip point, so hand and weapon share one parent."""
@@ -169,6 +169,18 @@ def griphand():
                 straps=(st, ((-.09, .05, -.13), (.05, .22, .04)), 220, None, hide))
 
 
+def potion():
+    """Recovery potion: ember-red glass in an iron collar, open so it can be drunk. The hand closes round the body."""
+    g = Field(); g.add(tube([(0, 0, -.034), (0, 0, .020)], .0250, 1), .001); g.add(tube([(0, 0, .030), (0, 0, .050), (0, 0, .078)], [.0170, .0105, .0100], 3), .016); g.clip(lambda p: -.050 - p[..., 2], .004); g.sub(tube([(0, 0, .062), (0, 0, .095)], .0070, 1), .001)
+    m = Field(); m.add(frustum((0, 0, .070), (0, 0, .079), .0128, .0136), .001); m.add(ring((0, 0, .045), .0122, .0020), .001); m.add(frustum((0, 0, -.056), (0, 0, -.045), .0215, .0235), .002)
+    for i in range(3): a = 2 * np.pi * i / 3 + .5; d = A(np.cos(a), np.sin(a), 0); m.add(tube([d * .0225 + A(0, 0, -.050), d * .0262 + A(0, 0, -.030), d * .0262 + A(0, 0, .012), d * .0215 + A(0, 0, .032), d * .0122 + A(0, 0, .046)], .0017, 4), .001)
+    def glass(s, f):
+        n = noise(s.V * A(1, 1, .5), 60, 3); fill = sstep(.036, .030, s.V[:, 2] + .002 * n); k = cracks(s.V, .016, .0013, 7) * fill; z = np.zeros(len(n))
+        return mix(srgb(70, 48, 46) * (1 - .85 * (np.hypot(s.V[:, 0], s.V[:, 1]) < .0078) * (s.V[:, 2] > .06))[:, None], mix(srgb(120, 12, 14), srgb(190, 30, 18), sstep(-.3, .6, n)), fill), np.column_stack([z + 1, .38 + .06 * n, z]), ((.30 + .35 * sstep(-.2, .7, n)) * fill + 1.6 * k)[:, None] * srgb(255, 46, 26)
+    return dict(glass=(g, ((-.032, -.032, -.058), (.032, .032, .092)), 560, lambda s: s.push(.0002 * noise(s.V, 90, 2)), glass),
+                metal=(m, ((-.032, -.032, -.062), (.032, .032, .084)), 700, lambda s: s.push(.0002 * noise(s.V, 200, 3)), iron))
+
+
 BUMP = dict(wood=(('noise', 700, .0002),), wrap=(('noise', 1400, .0003),), metal=(('noise', 700, .0002),), hook=(('noise', 700, .0002),), glove=(('cells', 1100, .0002),), sleeve=(('noise', 1500, .0002),), straps=(('cells', 1100, .0002),), jaw=(('noise', 900, .0003),))
 
 
@@ -192,4 +204,4 @@ def make(name):
 
 
 if __name__ == '__main__':
-    for n in sys.argv[1:] or [*INFO, 'GripHand']: make(n)
+    for n in sys.argv[1:] or [*INFO, 'GripHand', 'Potion']: make(n)
