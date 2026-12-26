@@ -104,6 +104,8 @@ namespace MonarkX.Gameplay
             input.StickHeld = () => hud.Stick.IsHeld; // no skill swipes while a thumb steers
             var player = gameObject.AddComponent<PlayerCombat>();
             player.GripHand = content.art ? content.art.gripHand : null;
+            player.HandsPrefab = content.art ? content.art.hands : null;
+            player.PotionPrefab = content.art ? content.art.potion : null;
             player.Init(content.player, progression, inventory, content.potion, audio, arCamera, input, content.materials.fist);
 
             if (showDebugPov && (Application.isEditor || Debug.isDebugBuild))

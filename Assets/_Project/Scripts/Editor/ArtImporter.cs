@@ -35,8 +35,11 @@ namespace MonarkX.EditorTools
         private static readonly string[] RequiredClips =
             { "Idle", "Stalk", "Roar", "SwipeR", "SwipeL", "Combo3", "Slam", "Lunge", "ShardBurst", "Stagger", "Death" };
         private static readonly string[] MonsterClips = { "Idle", "Wander", "Alert", "Chase", "Hit", "Stagger", "Death" };
-        private static readonly string[] NotMonsters = { "Shardmaw", "Arena", "DungeonHall", "Blender", "Weapons" };
+        private static readonly string[] NotMonsters = { "Shardmaw", "Arena", "DungeonHall", "Blender", "Weapons", "Hands" };
         private const string WeaponsDir = ArtDir + "/Weapons";
+        private const string HandsFbx = ArtDir + "/Hands/Hands.fbx";
+        private static readonly string[] HandClips =
+            { "Idle", "PunchR", "PunchL", "Block", "Drink", "HoldIdle", "Swing1", "Swing2", "HoldBlock", "HoldDrink" };
         /// <summary>Folders holding a Gate boss (not a hall monster). Their FBX may carry several meshes (body + weapon).</summary>
         private static readonly string[] BossModels = { "Hask" };
         private static readonly string[] BossBaseClips = { "Idle", "Stalk", "Stagger", "Death" };
@@ -76,6 +79,8 @@ namespace MonarkX.EditorTools
             lib.monsters = ImportMonsters(report);
             lib.weapons = ImportWeapons(report);
             lib.gripHand = ImportStaticModel($"{WeaponsDir}/GripHand", "GripHand", report);
+            lib.potion = ImportStaticModel($"{WeaponsDir}/Potion", "Potion", report);
+            lib.hands = File.Exists(HandsFbx) ? ImportAnimatedModel(HandsFbx, "Hands", HandClips, report, upright: false) : null;
             HookUpBosses(content, report);
             HookUpMonsters(content, lib.monsters, report);
             EditorUtility.SetDirty(lib);
@@ -191,7 +196,7 @@ namespace MonarkX.EditorTools
                 var json = AssetDatabase.LoadAssetAtPath<TextAsset>($"{dir}/{name}.json");
                 if (!json)
                 {
-                    if (name != "GripHand") report.AppendLine($"• Weapons/{name}: no {name}.json → skipped.");
+                    if (name != "GripHand" && name != "Potion") report.AppendLine($"• Weapons/{name}: no {name}.json → skipped.");
                     continue;
                 }
                 var data = MiniJson.Parse(json.text) as Dictionary<string, object>;
@@ -451,7 +456,7 @@ namespace MonarkX.EditorTools
             EditorUtility.SetDirty(content);
         }
 
-        private static GameObject ImportAnimatedModel(string fbx, string name, string[] requiredClips, StringBuilder report, bool multiMaterial = false)
+        private static GameObject ImportAnimatedModel(string fbx, string name, string[] requiredClips, StringBuilder report, bool multiMaterial = false, bool upright = true)
         {
             var dir = Path.GetDirectoryName(fbx)?.Replace('\\', '/');
             var timings = AssetDatabase.LoadAssetAtPath<TextAsset>(dir + "/README_timings.json");
@@ -483,7 +488,7 @@ namespace MonarkX.EditorTools
             PrefabUtility.UnpackPrefabInstance(inst, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
             var anim = inst.GetComponent<Animator>();
             if (!anim) anim = inst.AddComponent<Animator>();
-            StandUpright(inst, fbx, report);
+            if (upright) StandUpright(inst, fbx, report); // the camera-space arms sit below their origin on purpose
             anim.runtimeAnimatorController = controller;
             anim.applyRootMotion = false;
             anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;

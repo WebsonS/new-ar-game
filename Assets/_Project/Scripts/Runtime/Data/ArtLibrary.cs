@@ -39,6 +39,8 @@ namespace MonarkX.Data
         public WeaponDefinition[] weapons = new WeaponDefinition[0];
         [Tooltip("Art/Weapons/GripHand: gloved right hand closed round any weapon grip (same pivot, no offset).")]
         public GameObject gripHand;
+        [Tooltip("Art/Hands: rigged first-person arms (replace the capsule fists) and Art/Weapons/Potion for the drink.")]
+        public GameObject hands, potion;
 
         [Serializable]
         public class MonsterArt

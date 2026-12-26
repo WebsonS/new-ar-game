@@ -49,6 +49,9 @@ namespace MonarkX.Gameplay
         private const float WeaponMaxLength = 1.0f; // the art thread's weapons are 0.6-0.75 m; only shrink anything bigger
         /// <summary>Gloved hand closed round the grip (same pivot as every weapon); shown with an imported weapon instead of the right fist.</summary>
         public GameObject GripHand;
+        /// <summary>Rigged first-person arms (Art/Hands) and the potion bottle; when set they replace the capsule fists.</summary>
+        public GameObject HandsPrefab, PotionPrefab;
+        private FirstPersonHands _hands;
         private bool _modelWeapon;
         // camera-local rest pose from the art thread's portrait test: the whole weapon visible, tip up, cutting side away
         private static readonly Vector3 HeldPos = new Vector3(0.085f, -0.20f, 0.46f);
@@ -89,6 +92,7 @@ namespace MonarkX.Gameplay
             _fistRRest = new Vector3(0.17f, -0.2f, 0.38f);
             _fistL = MakeFist("FistL", _fistLRest, fistMaterial);
             _fistR = MakeFist("FistR", _fistRRest, fistMaterial);
+            if (HandsPrefab) _hands = FirstPersonHands.Create(HandsPrefab, PotionPrefab, _cam);
             SetFistsVisible(false);
 
             RecalculateStats(true);
@@ -121,8 +125,9 @@ namespace MonarkX.Gameplay
         {
             _fistsWanted = visible;
             visible &= !_fistsHiddenByPov;
-            if (_fistL) _fistL.gameObject.SetActive(visible);
-            if (_fistR) _fistR.gameObject.SetActive(visible && !(_modelWeapon && GripHand && _weapon));
+            if (_hands) _hands.gameObject.SetActive(visible);
+            if (_fistL) _fistL.gameObject.SetActive(visible && !_hands);
+            if (_fistR) _fistR.gameObject.SetActive(visible && !_hands && !(_modelWeapon && GripHand && _weapon));
             if (_weapon) _weapon.gameObject.SetActive(visible);
         }
 
@@ -138,17 +143,21 @@ namespace MonarkX.Gameplay
             _weaponMats.Clear();
             _weapon = null;
             _weaponBonus = def != null ? MergeRules.Bonus(def.baseDamageBonus, tier) : 0f;
-            if (def == null) return;
+            if (def == null)
+            {
+                if (_hands) _hands.SetArmed(false);
+                return;
+            }
 
             _weapon = new GameObject("Weapon_" + def.id).transform;
-            _weapon.SetParent(_cam.transform, false);
+            _weapon.SetParent(_hands && _hands.WeaponR ? _hands.WeaponR : _cam.transform, false); // the hand's socket: zero offset
             var glow = def.color * (1f + 0.6f * tier);
             _modelWeapon = def.prefab;
             if (def.prefab)
             {
                 glow = Color.white * (tier == 0 ? 2f : tier == 1 ? 3.5f : 5f + (tier - 2) * 1.5f); // the maps hold the colour: scale white
                 var inst = Instantiate(def.prefab, _weapon, false);
-                if (GripHand) Instantiate(GripHand, _weapon, false);
+                if (GripHand && !_hands) Instantiate(GripHand, _weapon, false);
                 foreach (var c in inst.GetComponentsInChildren<Collider>()) Destroy(c);
                 var renderers = inst.GetComponentsInChildren<Renderer>();
                 var bounds = new Bounds();
@@ -205,7 +214,8 @@ namespace MonarkX.Gameplay
         /// <summary>The weapon sits in the right fist, blade up and toward the crosshair; it tips forward as the fist jabs.</summary>
         private void FollowFist()
         {
-            if (!_weapon || !_fistR) return;
+            if (_hands) _hands.SetArmed(_weapon);
+            if (!_weapon || !_fistR || (_hands && _hands.WeaponR)) return; // the arm clips move the weapon
             float jab = Mathf.InverseLerp(_fistRRest.z, 0.62f, _fistR.localPosition.z);
             if (_modelWeapon)
             {
@@ -290,8 +300,12 @@ namespace MonarkX.Gameplay
             PublishVitals();
             var fist = _leftNext && !_weapon ? _fistL : _fistR; // a held weapon swings on every punch
             _leftNext = !_leftNext;
-            if (_jab != null) StopCoroutine(_jab);
-            _jab = StartCoroutine(Jab(fist, fist == _fistL ? _fistLRest : _fistRRest));
+            if (_hands) _hands.Strike(fist == _fistL, _derived.AttackCooldown);
+            else
+            {
+                if (_jab != null) StopCoroutine(_jab);
+                _jab = StartCoroutine(Jab(fist, fist == _fistL ? _fistLRest : _fistRRest));
+            }
 
             // Judge reach and aim on the floor plane against the body's footprint: pointing anywhere at it, head to feet, counts.
             var target = FindTarget(out bool tooFar, out var contact);
@@ -361,6 +375,7 @@ namespace MonarkX.Gameplay
             if (blocking && (Time.time < _guardBrokenUntil || !_stamina.CanAct)) blocking = false;
             if (_blocking == blocking) return;
             _blocking = blocking && !IsDead;
+            if (_hands) _hands.SetBlocking(_blocking);
             EventBus.Publish(new PlayerBlockChangedEvent { Blocking = _blocking });
         }
 
@@ -442,6 +457,7 @@ namespace MonarkX.Gameplay
             }
             if (!_inventory.TryRemove(_potion.id)) return false;
             _nextPotion = Time.time + _potion.cooldownSeconds;
+            if (_hands) _hands.Drink();
             int heal = Mathf.CeilToInt(MaxHp * _potion.healPercent);
             Hp = Mathf.Min(MaxHp, Hp + heal);
             _mana = Mathf.Min(_derived.MaxMana, _mana + _derived.MaxMana * _potion.manaPercent);
