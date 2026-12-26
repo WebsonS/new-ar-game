@@ -240,7 +240,7 @@ namespace MonarkX.Gameplay
 
         private void StartRecover()
         {
-            Enter(State.Recover, Roll(0.5f, 0.9f) * (_phase2 ? 0.7f : 1f));
+            Enter(State.Recover, Roll(0.6f, 1.1f) * (_phase2 ? 0.7f : 1f));
             _backStep = Rng.NextDouble() < 0.25;
             HideDecal();
         }

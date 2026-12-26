@@ -74,6 +74,10 @@ namespace MonarkX.UI
             UIFactory.Place(hud._questTitle.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(16, -10), new Vector2(400, 36));
             hud._questObjective = UIFactory.Label(quest.transform, "Objective", "", 28, TextAnchor.UpperLeft, Color.white);
             UIFactory.Place(hud._questObjective.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(16, -48), new Vector2(400, 66));
+            hud._questObjective.resizeTextForBestFit = true; // long monster names ran into the timer line
+            hud._questObjective.resizeTextMinSize = 16;
+            hud._questObjective.resizeTextMaxSize = hud._questObjective.fontSize;
+            hud._questObjective.verticalOverflow = VerticalWrapMode.Truncate;
             hud._timer = UIFactory.Label(quest.transform, "Timer", "Session 00:00", 20, TextAnchor.UpperLeft, new Color(1, 1, 1, 0.5f));
             UIFactory.Place(hud._timer.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(16, -116), new Vector2(400, 28));
 

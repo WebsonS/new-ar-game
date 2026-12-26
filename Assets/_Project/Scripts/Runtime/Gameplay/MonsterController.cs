@@ -271,7 +271,7 @@ namespace MonarkX.Gameplay
         /// <summary>After a strike: a short recovery (the player's window), sometimes a step back.</summary>
         private void StartRecover()
         {
-            Enter(State.Recover, Roll(0.4f, 0.7f));
+            Enter(State.Recover, Roll(0.5f, 0.9f));
             _backStep = Rng.NextDouble() < 0.25;
             HideDecal();
         }

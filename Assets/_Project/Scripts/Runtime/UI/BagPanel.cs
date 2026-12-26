@@ -45,7 +45,7 @@ namespace MonarkX.UI
 
             var header = UIFactory.Rect("Header", panel.transform);
             UIFactory.Place(header, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(30f, -20f), new Vector2(400f, 140f));
-            UIIcons.Bag(header, 60f, -70f, 120f);
+            UIIcons.Bag(header, -140f, 0f, 100f); // measured from the middle of the header
             var title = UIFactory.Label(header, "Title", "BAG", 64, TextAnchor.MiddleLeft, UIFactory.SystemBlue);
             title.fontStyle = FontStyle.Bold;
             UIFactory.Place(title.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(140f, -20f), new Vector2(260f, 100f));
