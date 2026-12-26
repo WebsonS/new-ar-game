@@ -31,7 +31,7 @@ namespace MonarkX.EditorTools
         private const string DataDir = "Assets/_Project/Data";
         private const string MatDir = "Assets/_Project/Materials";
 
-        private static readonly string[] LoopClips = { BossClips.Idle, BossClips.Stalk, "Wander", "Chase", "Sniff", "Rummage" };
+        private static readonly string[] LoopClips = { BossClips.Idle, BossClips.Stalk, "Wander", "Chase", "Sniff", "Rummage", "Gnaw" };
         private static readonly string[] RequiredClips =
             { "Idle", "Stalk", "Roar", "SwipeR", "SwipeL", "Combo3", "Slam", "Lunge", "ShardBurst", "Stagger", "Death" };
         private static readonly string[] MonsterClips = { "Idle", "Wander", "Alert", "Chase", "Hit", "Stagger", "Death" };
@@ -305,9 +305,13 @@ namespace MonarkX.EditorTools
                     // the timings give the hand's reach; the thrown ash cloud carries much further
                     if (a.clip.Contains("AshThrow"))
                         foreach (var h in a.hits) h.zone = AttackTimings.Zone("line", 2.4f, h.zone);
+                    if (a.clip.Contains("EmberCough")) // the ember breath carries well past the head's reach
+                        foreach (var h in a.hits) h.zone = AttackTimings.Zone("line", 2.0f, h.zone);
+                    foreach (var h in a.hits) // 2–3 frame windows: keep at least 0.1 s so a slow frame can't skip them
+                        if (h.end - h.start < 0.1f) h.end = h.start + 0.1f;
                 }
-                bool rummage = clips != null && clips.ContainsKey("Rummage");
-                m.idleClip = rummage ? "Rummage" : "Idle"; // what it does while it hasn't noticed the player
+                // what it does while it hasn't noticed the player (Skrag sorts loot, the Whelp gnaws)
+                m.idleClip = new[] { "Rummage", "Gnaw" }.FirstOrDefault(c => clips != null && clips.ContainsKey(c)) ?? "Idle";
                 EditorUtility.SetDirty(m);
                 defs.Add(m);
                 report.AppendLine($"• {art.name}: Monster_{art.name}.asset ({m.attacks.Length} attacks) roams the hall.");

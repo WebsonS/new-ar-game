@@ -1,0 +1,462 @@
+{
+ "notes": {
+  "units": "seconds and metres; range is measured from the origin at the start of the clip",
+  "hits": "a hit window is the span in which the striking point moves faster than 45% of its peak speed, measured on the exported keys",
+  "root_motion_forward": "clips are in place: move the monster forward by this curve (one value per frame) and planted feet stay put",
+  "ground_speed": "move at exactly this speed (scale the clip speed with it) and planted feet stay put",
+  "muzzle": "metres from the origin at each cough, in animal space (left = its own left); spawn the ember there, along direction",
+  "pouch_swell": "scale of the throat pouch, one value per frame; drive the emission of the throat with it so it glows before the cough"
+ },
+ "fps": 30,
+ "clips": {
+  "Idle": {
+   "length": 4.0,
+   "loop": true,
+   "hits": []
+  },
+  "Wander": {
+   "length": 1.4,
+   "loop": true,
+   "hits": [],
+   "ground_speed": 0.34
+  },
+  "Gnaw": {
+   "length": 3.467,
+   "loop": true,
+   "hits": []
+  },
+  "Alert": {
+   "length": 1.133,
+   "loop": false,
+   "hits": []
+  },
+  "Chase": {
+   "length": 0.467,
+   "loop": true,
+   "hits": [],
+   "ground_speed": 2.9
+  },
+  "Attack_JawSlam": {
+   "length": 3.733,
+   "loop": false,
+   "hits": [
+    [
+     1.767,
+     1.867
+    ]
+   ],
+   "zone": "line",
+   "range": 0.91,
+   "hit_details": [
+    {
+     "part": "jaw",
+     "peak_speed": 10.1,
+     "forward": 0.91,
+     "back": -0.6,
+     "side": 0.04,
+     "z": [
+      0.09,
+      0.62
+     ]
+    }
+   ],
+   "root_motion_forward": {
+    "total": 0.38,
+    "fps": 30,
+    "metres": [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.007,
+     0.0252,
+     0.05,
+     0.1112,
+     0.2124,
+     0.3099,
+     0.36,
+     0.3704,
+     0.3774,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38,
+     0.38
+    ]
+   }
+  },
+  "Attack_TailSweep": {
+   "length": 3.2,
+   "loop": false,
+   "hits": [
+    [
+     1.067,
+     1.367
+    ]
+   ],
+   "zone": "radial",
+   "range": 0.76,
+   "hit_details": [
+    {
+     "part": "tail club",
+     "peak_speed": 10.2,
+     "forward": 0.52,
+     "back": 0.52,
+     "side": 0.76,
+     "z": [
+      0.23,
+      0.33
+     ]
+    }
+   ]
+  },
+  "Attack_EmberCough": {
+   "length": 4.533,
+   "loop": false,
+   "hits": [
+    [
+     1.8,
+     1.867
+    ],
+    [
+     2.2,
+     2.267
+    ],
+    [
+     2.867,
+     2.933
+    ]
+   ],
+   "zone": "cone",
+   "range": 0.65,
+   "hit_details": [
+    {
+     "part": "muzzle",
+     "peak_speed": 6.2,
+     "forward": 0.63,
+     "back": -0.63,
+     "side": 0.01,
+     "z": [
+      0.24,
+      0.41
+     ]
+    },
+    {
+     "part": "muzzle",
+     "peak_speed": 5.1,
+     "forward": 0.62,
+     "back": -0.6,
+     "side": 0.06,
+     "z": [
+      0.29,
+      0.42
+     ]
+    },
+    {
+     "part": "muzzle",
+     "peak_speed": 7.6,
+     "forward": 0.64,
+     "back": -0.62,
+     "side": 0.0,
+     "z": [
+      0.16,
+      0.37
+     ]
+    }
+   ],
+   "range_note": "mouth only: the reach of the embers is up to the particle effect",
+   "muzzle": [
+    {
+     "time": 1.867,
+     "forward": 0.628,
+     "up": 0.24,
+     "left": 0.007,
+     "direction": {
+      "forward": 0.84,
+      "up": -0.537,
+      "left": 0.078
+     }
+    },
+    {
+     "time": 2.267,
+     "forward": 0.619,
+     "up": 0.288,
+     "left": -0.055,
+     "direction": {
+      "forward": 0.867,
+      "up": -0.489,
+      "left": -0.097
+     }
+    },
+    {
+     "time": 2.933,
+     "forward": 0.62,
+     "up": 0.164,
+     "left": -0.001,
+     "direction": {
+      "forward": 0.754,
+      "up": -0.654,
+      "left": 0.06
+     }
+    }
+   ],
+   "muzzle_bone": "jaw",
+   "pouch_swell": {
+    "fps": 30,
+    "scale": [
+     0.92,
+     0.895,
+     0.873,
+     0.854,
+     0.839,
+     0.826,
+     0.816,
+     0.809,
+     0.804,
+     0.801,
+     0.8,
+     0.803,
+     0.813,
+     0.827,
+     0.845,
+     0.866,
+     0.89,
+     0.913,
+     0.937,
+     0.96,
+     0.98,
+     0.999,
+     1.019,
+     1.04,
+     1.06,
+     1.082,
+     1.103,
+     1.125,
+     1.147,
+     1.169,
+     1.191,
+     1.212,
+     1.233,
+     1.254,
+     1.274,
+     1.294,
+     1.313,
+     1.331,
+     1.349,
+     1.365,
+     1.38,
+     1.394,
+     1.407,
+     1.419,
+     1.431,
+     1.442,
+     1.453,
+     1.465,
+     1.476,
+     1.488,
+     1.5,
+     1.516,
+     1.532,
+     1.54,
+     1.496,
+     1.4,
+     1.304,
+     1.26,
+     1.264,
+     1.275,
+     1.29,
+     1.306,
+     1.32,
+     1.336,
+     1.352,
+     1.36,
+     1.319,
+     1.23,
+     1.141,
+     1.1,
+     1.1,
+     1.102,
+     1.104,
+     1.107,
+     1.111,
+     1.115,
+     1.12,
+     1.131,
+     1.15,
+     1.174,
+     1.2,
+     1.223,
+     1.24,
+     1.253,
+     1.265,
+     1.27,
+     1.201,
+     1.047,
+     0.893,
+     0.82,
+     0.815,
+     0.811,
+     0.808,
+     0.806,
+     0.803,
+     0.802,
+     0.801,
+     0.8,
+     0.8,
+     0.804,
+     0.815,
+     0.83,
+     0.849,
+     0.87,
+     0.891,
+     0.91,
+     0.925,
+     0.936,
+     0.94,
+     0.899,
+     0.821,
+     0.78,
+     0.785,
+     0.8,
+     0.821,
+     0.847,
+     0.873,
+     0.899,
+     0.92,
+     0.935,
+     0.94,
+     0.94,
+     0.94,
+     0.94,
+     0.94,
+     0.939,
+     0.939,
+     0.938,
+     0.938,
+     0.936,
+     0.935,
+     0.934,
+     0.932,
+     0.929,
+     0.927,
+     0.924,
+     0.92
+    ]
+   }
+  },
+  "Hit": {
+   "length": 1.0,
+   "loop": false,
+   "hits": []
+  },
+  "Stagger": {
+   "length": 4.8,
+   "loop": false,
+   "hits": [],
+   "exposed": [
+    0.9,
+    3.6
+   ]
+  },
+  "Death": {
+   "length": 4.2,
+   "loop": false,
+   "hits": []
+  }
+ }
+}
