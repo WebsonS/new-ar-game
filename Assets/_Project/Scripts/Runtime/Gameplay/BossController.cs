@@ -79,6 +79,14 @@ namespace MonarkX.Gameplay
             b.XpReward = XpMath.MonsterXp(def.xpReward, gate.xpMultiplier);
             b.Poise = new PoiseMeter(def.poise * (1f + 0.5f * round), def.poiseRegenPerSecond, def.poiseRegenDelay);
             b.BuildBody(art ? art.BossPrefab(def.modelName) : null, mats, player, cam, audio, def.crackColor, height);
+            var cool = new Color(0.6f, 0.85f, 1f);
+            if (def.modelName == "Shardmaw") // the boss thread's light rig: near-black stone needs rims on shoulders and head
+            {
+                b.AddBodyLight(new Vector3(2.2f, 3.6f, -2.2f), 5f, 8f, cool);
+                b.AddBodyLight(new Vector3(-2.2f, 3.6f, -2.2f), 5f, 8f, cool);
+                b.AddBodyLight(new Vector3(-1.2f, 3.0f, 4.7f), 2.5f, 8f, cool); // soft key: lower this first if the stone looks pale
+            }
+            else b.AddBodyLight(new Vector3(0f, height * 1.15f, -height * 0.45f), 1.4f, height * 1.8f, cool); // a rim so a dark body reads
             b.TintBody(def.bodyTint);
 
             Current = b;
@@ -108,6 +116,8 @@ namespace MonarkX.Gameplay
                     HitMarker.Spawn(transform.position + Vector3.up * 0.05f, new Color(0.45f, 0.42f, 0.4f, 0.6f), 0.5f, Height * 1.6f, 0.9f);
                     if (Application.isMobilePlatform) Handheld.Vibrate();
                 }
+                if (shardmaw && T < 1.5f) // the head and a foreleg fall toward the player: slide back 0.8 m as it goes down
+                    transform.position -= transform.forward * (0.8f / 1.5f) * Mathf.Min(dt, 1.5f - T);
                 if (shardmaw) TickDeath(dt, _def.deathSeconds, 2.3f, 2.9f);
                 else TickDeath(dt, _def.deathSeconds);
                 return;

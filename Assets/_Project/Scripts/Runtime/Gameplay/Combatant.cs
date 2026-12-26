@@ -186,20 +186,6 @@ namespace MonarkX.Gameplay
             _light.color = Normalised(crackColor);
             _light.cullingMask = ~(1 << FirstPersonHands.Layer); // it hangs where the player's hands are and bleached them white
 
-            if (height > 2.5f) // bosses: a cool rim light above and behind, so a near-black body reads against the dark room
-            {
-                var rimGo = new GameObject("RimLight");
-                rimGo.transform.SetParent(transform, false);
-                rimGo.transform.localPosition = new Vector3(0f, height * 1.15f, -height * 0.45f);
-                var rim = rimGo.AddComponent<Light>();
-                rim.type = LightType.Point;
-                rim.range = height * 1.8f;
-                rim.intensity = 1.4f;
-                rim.color = new Color(0.62f, 0.72f, 0.95f);
-                rim.shadows = LightShadows.None;
-                rim.cullingMask = ~(1 << FirstPersonHands.Layer);
-            }
-
             var decalGo = new GameObject("HitZoneMarker");
             decalGo.transform.SetParent(transform.parent, false); // world-placed; parented beside us so it hides with the hall
             _decalFilter = decalGo.AddComponent<MeshFilter>();
@@ -411,6 +397,21 @@ namespace MonarkX.Gameplay
         /// <summary>Death clip, then crumble into the floor. Sets DeathFinished at the end.</summary>
         /// <summary>Death: the glow fades over the clip, or holds full and goes out between <paramref name="fadeFrom"/> and
         /// <paramref name="fadeTo"/> seconds when the clip has its own last breath (the remade Shardmaw: 2.3 → 2.9 s).</summary>
+        /// <summary>An extra point light on the body (no shadows, skips the player's hands).</summary>
+        protected void AddBodyLight(Vector3 local, float intensity, float range, Color color)
+        {
+            var go = new GameObject("BodyLight");
+            go.transform.SetParent(transform, false);
+            go.transform.localPosition = local;
+            var l = go.AddComponent<Light>();
+            l.type = LightType.Point;
+            l.intensity = intensity;
+            l.range = range;
+            l.color = color;
+            l.shadows = LightShadows.None;
+            l.cullingMask = ~(1 << FirstPersonHands.Layer);
+        }
+
         protected void TickDeath(float dt, float deathSeconds, float fadeFrom = -1f, float fadeTo = -1f)
         {
             T += dt;
