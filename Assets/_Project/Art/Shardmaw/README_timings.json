@@ -1,135 +1,93 @@
 {
-  "fps": 30,
-  "rig": "Generic",
-  "root": "root",
-  "facing": "+Z",
-  "clips": {
-    "Idle": {
-      "length": 2.0,
-      "loop": true
-    },
-    "Stalk": {
-      "length": 1.6,
-      "loop": true
-    },
-    "Roar": {
-      "length": 2.5,
-      "loop": false
-    },
-    "SwipeR": {
-      "length": 1.8,
-      "windup": [
-        0.0,
-        0.9
-      ],
-      "hits": [
-        {
-          "start": 0.9,
-          "end": 1.1,
-          "bone": "hand_R"
-        }
-      ]
-    },
-    "SwipeL": {
-      "length": 1.8,
-      "windup": [
-        0.0,
-        0.9
-      ],
-      "hits": [
-        {
-          "start": 0.9,
-          "end": 1.1,
-          "bone": "hand_L"
-        }
-      ]
-    },
-    "Combo3": {
-      "length": 3.4,
-      "hits": [
-        {
-          "start": 0.75,
-          "end": 0.9,
-          "bone": "hand_L"
-        },
-        {
-          "start": 1.3,
-          "end": 1.45,
-          "bone": "hand_R"
-        },
-        {
-          "start": 2.3,
-          "end": 2.5,
-          "bone": "both_hands",
-          "hold": [
-            1.45,
-            2.3
-          ]
-        }
-      ]
-    },
-    "Slam": {
-      "length": 3.0,
-      "windup": [
-        0.0,
-        1.6
-      ],
-      "hits": [
-        {
-          "start": 1.6,
-          "end": 1.8,
-          "bone": "both_hands"
-        }
-      ]
-    },
-    "Lunge": {
-      "length": 2.0,
-      "windup": [
-        0.0,
-        0.8
-      ],
-      "hits": [
-        {
-          "start": 0.8,
-          "end": 1.1,
-          "bone": "head"
-        }
-      ]
-    },
-    "ShardBurst": {
-      "length": 2.4,
-      "windup": [
-        0.0,
-        1.2
-      ],
-      "hits": [
-        {
-          "start": 1.2,
-          "end": 1.5,
-          "bone": "chest",
-          "radial": true
-        }
-      ]
-    },
-    "Stagger": {
-      "length": 1.5,
-      "loop": false
-    },
-    "Death": {
-      "length": 3.0,
-      "loop": false
-    }
+ "fps": 30,
+ "rig": "Generic",
+ "facing": "+Z",
+ "clips": {
+  "Idle": {
+   "length": 2.0,
+   "loop": true
   },
-  "blendShapes": [
-    "EyesNarrow"
-  ],
-  "textures": {
-    "BaseColor": "Shardmaw_BaseColor.png",
-    "Normal": "Shardmaw_Normal.png",
-    "Roughness": "Shardmaw_Roughness.png",
-    "Emission": "Shardmaw_Emission.png",
-    "EmissionMask": "Shardmaw_EmissionMask.png",
-    "AO": "Shardmaw_AO.png",
-    "MetallicSmoothness": "Shardmaw_MetallicSmoothness.png"
+  "Stalk": {
+   "length": 1.6,
+   "loop": true,
+   "groundSpeed": 0.739
+  },
+  "Roar": {
+   "length": 2.5
+  },
+  "SwipeR": {
+   "length": 1.8,
+   "hits": [
+    [
+     0.9,
+     1.1
+    ]
+   ],
+   "zone": "arc"
+  },
+  "SwipeL": {
+   "length": 1.8,
+   "hits": [
+    [
+     0.9,
+     1.1
+    ]
+   ],
+   "zone": "arc"
+  },
+  "Combo3": {
+   "length": 3.4,
+   "hits": [
+    [
+     0.75,
+     0.9
+    ],
+    [
+     1.3,
+     1.45
+    ],
+    [
+     2.3,
+     2.5
+    ]
+   ],
+   "zone": "arc"
+  },
+  "Slam": {
+   "length": 3.0,
+   "hits": [
+    [
+     1.6,
+     1.8
+    ]
+   ],
+   "zone": "box"
+  },
+  "Lunge": {
+   "length": 2.0,
+   "hits": [
+    [
+     0.8,
+     1.1
+    ]
+   ],
+   "zone": "line"
+  },
+  "ShardBurst": {
+   "length": 2.4,
+   "hits": [
+    [
+     1.2,
+     1.5
+    ]
+   ],
+   "zone": "radial"
+  },
+  "Stagger": {
+   "length": 1.5
+  },
+  "Death": {
+   "length": 3.0
   }
+ }
 }

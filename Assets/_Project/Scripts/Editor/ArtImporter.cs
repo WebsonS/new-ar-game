@@ -109,6 +109,9 @@ namespace MonarkX.EditorTools
                 e.boss.stalkMax = 0.6f;
                 e.boss.poise = 110f; // round 8: staggers and roars gave a player who only taps too many free hits
                 e.boss.maxHp = 450;
+                e.boss.attacks = BossDefinition.DefaultAttacks(); // remade long-bodied model: reaches measured from the pivot
+                e.boss.preferredMin = 2.7f;
+                e.boss.preferredMax = 3.0f;
                 EditorUtility.SetDirty(e.boss);
             }
             if (content.nextGates == null || content.nextGates.Length == 0)

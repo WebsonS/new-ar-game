@@ -77,6 +77,8 @@ namespace MonarkX.Data
             b.name = "Boss_Shardmaw";
             b.description = "A hunched giant of black glass. Its cracks flare before every blow.";
             b.attacks = DefaultAttacks();
+            b.preferredMin = 2.7f;
+            b.preferredMax = 3.0f;
             return b;
         }
 
@@ -98,34 +100,36 @@ namespace MonarkX.Data
 
         public static BossAttack[] DefaultAttacks()
         {
-            var swipeR = HitZone.Arc(2.3f, -15f, 110f); // the boss's right side and front
-            var swipeL = HitZone.Arc(2.3f, -110f, 15f);
-            var smash = HitZone.Box(2.3f, 1.3f);        // ~1.8 m in front of its body
+            // Ranges in 2.6 m data units (the game scales them ~1.2). The remade Shardmaw is long: its muzzle is 2.23 m ahead of
+            // the pivot, so every reach is measured from the pivot and the player is kept 2.7-3.0 m away (not in its mouth).
+            var swipeR = HitZone.Arc(2.8f, -15f, 110f); // the boss's right side and front
+            var swipeL = HitZone.Arc(2.8f, -110f, 15f);
+            var smash = HitZone.Box(3.1f, 1.3f);
             return new[]
             {
                 new BossAttack
                 {
-                    clip = "SwipeR", duration = 1.8f, minRange = 0f, maxRange = 2.1f, weight = 3f,
+                    clip = "SwipeR", duration = 1.8f, minRange = 0f, maxRange = 2.8f, weight = 3f,
                     hits = new[] { new HitWindow(0.9f, 1.1f, 1f, swipeR) }
                 },
                 new BossAttack
                 {
-                    clip = "SwipeL", duration = 1.8f, minRange = 0f, maxRange = 2.1f, weight = 3f,
+                    clip = "SwipeL", duration = 1.8f, minRange = 0f, maxRange = 2.8f, weight = 3f,
                     hits = new[] { new HitWindow(0.9f, 1.1f, 1f, swipeL) }
                 },
                 new BossAttack
                 {
-                    clip = "Slam", duration = 3.0f, minRange = 0.8f, maxRange = 2.2f, weight = 2f, hyperArmorFrom = 1.0f,
-                    hits = new[] { new HitWindow(1.6f, 1.8f, 1.4f, HitZone.Box(2.3f, 1.2f)) }
+                    clip = "Slam", duration = 3.0f, minRange = 1.6f, maxRange = 3.0f, weight = 2f, hyperArmorFrom = 1.0f,
+                    hits = new[] { new HitWindow(1.6f, 1.8f, 1.4f, HitZone.Box(3.1f, 1.2f)) }
                 },
                 new BossAttack
                 {
-                    clip = "Lunge", duration = 2.0f, minRange = 1.7f, maxRange = 3.2f, weight = 2f, lungeDistance = 1.6f,
-                    hits = new[] { new HitWindow(0.8f, 1.1f, 1.2f, HitZone.Line(3.0f, 0.9f)) }
+                    clip = "Lunge", duration = 2.0f, minRange = 2.6f, maxRange = 4.2f, weight = 2f, lungeDistance = 1.6f,
+                    hits = new[] { new HitWindow(0.8f, 1.1f, 1.2f, HitZone.Line(3.3f, 0.9f)) }
                 },
                 new BossAttack
                 {
-                    clip = "Combo3", duration = 3.4f, minRange = 0f, maxRange = 2.1f, weight = 3f, phase2Only = true,
+                    clip = "Combo3", duration = 3.4f, minRange = 0f, maxRange = 2.8f, weight = 3f, phase2Only = true,
                     trackLead = 0.3f, hyperArmorFrom = 1.45f,
                     hits = new[]
                     {
@@ -136,9 +140,9 @@ namespace MonarkX.Data
                 },
                 new BossAttack
                 {
-                    clip = "ShardBurst", duration = 2.4f, minRange = 0f, maxRange = 2.4f, weight = 2f, phase2Only = true,
+                    clip = "ShardBurst", duration = 2.4f, minRange = 0f, maxRange = 2.8f, weight = 2f, phase2Only = true,
                     hyperArmorFrom = 0.4f,
-                    hits = new[] { new HitWindow(1.2f, 1.5f, 1.5f, HitZone.Radial(2.8f), true) } // covers the arena: block it
+                    hits = new[] { new HitWindow(1.2f, 1.5f, 1.5f, HitZone.Radial(3.0f), true) } // covers the arena: block it
                 },
             };
         }
