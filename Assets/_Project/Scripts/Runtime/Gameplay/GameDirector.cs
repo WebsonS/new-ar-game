@@ -200,7 +200,7 @@ namespace MonarkX.Gameplay
                 SaveNow();
             }
             SpawnMonsters(); // after the tutorial, so nothing interrupts it
-            if (trained) _s.System.Enqueue("Train here. Enter the portal when ready.", 4f); // said once: the portal is the player's choice
+            // no portal hint at all (webson): the player finds it by exploring, and trains first
 
             while (true)
             {
@@ -421,7 +421,14 @@ namespace MonarkX.Gameplay
             if (!on) _s.Hud.SetCompass(false);
         }
 
-        private void UpdateCompass() => PointCompass(_portal ? _portal.transform : null, "PORTAL");
+        private bool _portalFound; // no arrow to the portal until the player has found it by exploring (webson: don't steer them there)
+
+        private void UpdateCompass()
+        {
+            if (_portal && !_portalFound)
+                _portalFound = Flat(_portal.transform.position - PlayerTarget.Position(_s.Camera)).magnitude < 10f;
+            PointCompass(_portal && _portalFound ? _portal.transform : null, "PORTAL");
+        }
 
         private void PointCompass(Transform target, string label)
         {
@@ -521,7 +528,7 @@ namespace MonarkX.Gameplay
         }
 
         private void TrainQuest() =>
-            PublishQuest("TRAIN", "Beat monsters, get weapons\n<size=22>Portal = boss. Go when ready.</size>");
+            PublishQuest("TRAIN", "Beat monsters, get weapons");
 
         private void OnMonsterAggro(MonsterAggroEvent e)
         {
