@@ -462,6 +462,7 @@ namespace MonarkX.Gameplay
             var center = new Vector3(c.x, _floorY, c.z);
             _arena = ArenaRoot.Create(center, facing, _s.Content.art, _s.Content.materials, gate.portalColor);
             _s.Boundary.SetArena(center);
+            _s.Locomotion.SetArena(center, ArenaBoundary.SoftRadius + 0.1f); // walls: no walking out; physical steps in AR still fade
         }
 
         private IEnumerator ReturnToHall(bool cleared)
@@ -471,6 +472,7 @@ namespace MonarkX.Gameplay
                 if (_arena) Destroy(_arena.gameObject);
                 _arena = null;
                 _s.Boundary.Clear();
+                _s.Locomotion.ClearArena();
                 _hall.gameObject.SetActive(true);
                 _s.Locomotion.SetHall(_hall);
                 if (cleared)

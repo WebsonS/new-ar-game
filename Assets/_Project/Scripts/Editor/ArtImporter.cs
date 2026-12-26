@@ -311,6 +311,14 @@ namespace MonarkX.EditorTools
                         if (h.end - h.start < 0.1f) h.end = h.start + 0.1f;
                 }
                 // what it does while it hasn't noticed the player (Skrag sorts loot, the Whelp gnaws)
+                // Monster_*.asset starts as a Shardling copy with Shardmaw clip names: use the model's own
+                string Has(string clip, string fb) => clips != null && clips.ContainsKey(clip) ? clip : fb;
+                m.wanderClip = Has("Wander", "Idle");
+                m.chaseClip = Has("Chase", m.wanderClip);
+                m.alertClip = Has("Alert", "");
+                m.hitClip = Has("Hit", "");
+                m.staggerClip = Has("Stagger", "");
+                m.deathClip = Has("Death", "");
                 m.idleClip = new[] { "Rummage", "Gnaw" }.FirstOrDefault(c => clips != null && clips.ContainsKey(c)) ?? "Idle";
                 EditorUtility.SetDirty(m);
                 defs.Add(m);
