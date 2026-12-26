@@ -1,6 +1,6 @@
 """What the Shardmaw needs on top of Hask's sdf.py: angular lofts, stone plates, crystals, growing, saving."""
 import os, sys
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../Hask/src'))
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../Hask/src'))
 import numpy as np
 from numba import njit, prange
 from scipy.interpolate import PchipInterpolator
