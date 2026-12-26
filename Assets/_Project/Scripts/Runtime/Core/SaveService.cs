@@ -18,7 +18,22 @@ namespace MonarkX.Core
             _path = Path.Combine(directory, fileName);
         }
 
-        public static SaveService CreateDefault() => new SaveService(Application.persistentDataPath);
+        /// <summary>
+        /// The save for this build. In the Editor every Unity project copy shares Application.persistentDataPath, so the
+        /// automatic test copy (Reset Save On Start) used to wipe the player's save: there the file name carries a hash of
+        /// the project folder, so each copy keeps its own.
+        /// </summary>
+        public static SaveService CreateDefault()
+        {
+            if (!Application.isEditor) return new SaveService(Application.persistentDataPath);
+            uint h = 2166136261;
+            foreach (char c in Application.dataPath) h = (h ^ c) * 16777619; // FNV-1a: stable across runs (string.GetHashCode isn't)
+            var service = new SaveService(Application.persistentDataPath, $"monarkx_save_{h:x8}.json");
+            var legacy = Path.Combine(Application.persistentDataPath, DefaultFileName);
+            try { if (!service.Exists && File.Exists(legacy)) File.Copy(legacy, service.FilePath); } // keep the shared save once
+            catch (Exception e) { Debug.LogWarning($"[SaveService] {e.Message}"); }
+            return service;
+        }
 
         public string FilePath => _path;
         public bool Exists => File.Exists(_path);

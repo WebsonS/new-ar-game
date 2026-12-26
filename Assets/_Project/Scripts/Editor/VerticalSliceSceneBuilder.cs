@@ -100,7 +100,7 @@ namespace MonarkX.EditorTools
         [MenuItem("MonarkX/Delete Save File", priority = 20)]
         public static void DeleteSave()
         {
-            new SaveService(Application.persistentDataPath).Delete();
+            SaveService.CreateDefault().Delete(); // this project copy's save only
             Debug.Log($"[MonarkX] Save deleted from {Application.persistentDataPath}");
         }
 

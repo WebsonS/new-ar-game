@@ -454,7 +454,7 @@ namespace MonarkX.Gameplay
             SaveNow();
             yield return _s.Prompt.Show("YOU HAVE FALLEN",
                 "Your HP reached zero. Progress is kept.\n\nWhen a red mark shows on the floor: step aside. Punch while it rests.",
-                "GET UP", "RESET PROGRESS");
+                "GET UP");
             _resetRequested = _s.Prompt.LastResult == 1;
             if (_resetRequested) yield break;
             yield return _s.Fx.Whiteout(() =>
@@ -643,7 +643,7 @@ namespace MonarkX.Gameplay
                 SaveNow();
                 yield return _s.Prompt.Show("YOU HAVE FALLEN",
                     $"Your HP reached zero. {bossDef.displayName} remains.\n\nProgress is kept. You wake in the hall, in front of its portal.\nRed mark: step aside. Blue mark: hold to block. Punch while it rests.",
-                    "RETURN TO THE HALL", "RESET PROGRESS");
+                    "RETURN TO THE HALL");
                 _resetRequested = _s.Prompt.LastResult == 1;
                 won(false);
                 yield break;
@@ -677,7 +677,7 @@ namespace MonarkX.Gameplay
             yield return _s.Prompt.Show("GATE CLEARED",
                 $"{bossDef.displayName} defeated\nXP gained: {xp}\nTime: {seconds:0}s\n\nLevel {_s.Progression.Level}  ·  {_s.Progression.Title}\n\n" +
                 $"Walk into the exit portal to go back. A new portal opens in the hall, and its monsters get stronger (Tier {MonsterRules.TierLabel(_portalsCleared)}).",
-                "CONTINUE", "RESET PROGRESS");
+                "CONTINUE");
             _resetRequested = _s.Prompt.LastResult == 1;
             if (_resetRequested)
             {
