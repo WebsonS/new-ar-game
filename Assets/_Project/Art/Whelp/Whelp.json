@@ -2,14 +2,16 @@
  "id": "whelp",
  "name": "Cinderjaw Whelp",
  "level": 3,
- "length_m": 1.19,
- "height_m": 0.69,
+ "length_m": 2.62,
+ "height_m": 1.52,
+ "combat_head_m": 1.4,
+ "rear_height_m": 2.5,
  "note": "All numbers under stats, speeds, weak_point, loot chances and attacks.damage are untested starting points, not balanced values.",
  "personality": "A bully that plays with its food, and sulks when hurt.",
  "backstory": "Hatched from an egg the Shardmaw abandoned. It eats hot stone, trying to grow big enough to be noticed.",
  "weapon": "Its anvil jaw and a short ember breath",
  "routine": "Gnaws glowing rocks, then sleeps on the warm pile.",
- "fight": "Jaw slam that hangs in the air too long, tail sweep at anyone behind it, ember cough (the throat glows first). Hitting the glowing throat staggers it.",
+ "fight": "Jaw slam that hangs in the air too long, a big claw swipe and a late second one, a whole-body spin that brings the tail club round in front, ember cough (the throat glows first). Hitting the glowing throat staggers it.",
  "stats": {
   "untested": true,
   "maxHealth": 260,
@@ -28,21 +30,21 @@
  },
  "speeds": {
   "untested": true,
-  "wander": 0.34,
-  "chase": 2.9,
-  "turnDegPerSec": 170
+  "wander": 0.6,
+  "chase": 4.5,
+  "turnDegPerSec": 130
  },
  "weak_point": {
   "untested": true,
   "bone": "pouch",
-  "radius_m": 0.11,
+  "radius_m": 0.24,
   "damageMultiplier": 1.8,
   "staggers": {
    "clip": "Stagger",
    "during": "Attack_EmberCough",
    "window": [
-    0.9,
-    1.87
+    0.6,
+    1.33
    ],
    "note": "a hit on the full throat in this window plays Stagger"
   }
@@ -56,11 +58,24 @@
    "untested": true
   },
   {
+   "clip": "Attack_ClawSwipe",
+   "damage": [
+    18,
+    18
+   ],
+   "postureDamage": [
+    16,
+    16
+   ],
+   "cooldown": 3,
+   "untested": true
+  },
+  {
    "clip": "Attack_TailSweep",
    "damage": 22,
    "postureDamage": 24,
    "cooldown": 4,
-   "use": "player behind or beside",
+   "use": "any side: hits all round",
    "untested": true
   },
   {

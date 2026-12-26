@@ -225,7 +225,7 @@
    "hits": [
     [
      0.867,
-     0.967
+     1.0
     ],
     [
      1.5,
@@ -233,18 +233,18 @@
     ]
    ],
    "zone": "arc",
-   "range": 3.0,
+   "range": 3.02,
    "start_distance": 3.3,
    "hit_details": [
     {
      "part": "head",
-     "peak_speed": 27.2,
-     "forward": 3.0,
+     "peak_speed": 27.0,
+     "forward": 3.02,
      "back": -1.36,
      "side": 1.14,
      "z": [
-      1.01,
-      1.91
+      1.06,
+      1.93
      ],
      "radius": 0.25
     },
@@ -390,12 +390,12 @@
    "hit_details": [
     {
      "part": "both paws",
-     "peak_speed": 31.5,
+     "peak_speed": 32.1,
      "forward": 2.71,
      "back": -1.52,
      "side": 0.45,
      "z": [
-      0.25,
+      0.24,
       2.93
      ],
      "radius": 0.15
