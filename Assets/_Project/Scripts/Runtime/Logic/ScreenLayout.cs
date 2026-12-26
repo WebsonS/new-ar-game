@@ -13,7 +13,7 @@ namespace MonarkX.Logic
 
         public static Rect StatusBlock(Vector2 c) => new Rect(24f, c.y - 244f, 470f, 220f);
         public static Rect StatusButton(Vector2 c) => new Rect(24f, c.y - 336f, 200f, 78f);
-        public static Rect BagButton(Vector2 c) => new Rect(234f, c.y - 336f, 150f, 78f);
+        public static Rect BagButton(Vector2 c) => new Rect(234f, c.y - 376f, 160f, 118f);
         public static Rect Quest(Vector2 c) => new Rect(c.x - 454f, c.y - 174f, 430f, 150f);
         public static Rect Compass(Vector2 c) => new Rect(c.x * 0.5f - 125f, c.y - 336f, 250f, 78f);
         public static Rect BossBar(Vector2 c) => new Rect(c.x * 0.5f - 430f, c.y - 420f, 860f, 70f);
@@ -21,6 +21,11 @@ namespace MonarkX.Logic
         public static Rect Potion(Vector2 c) => new Rect(c.x - 330f, 40f, 300f, 110f);
         /// <summary>The move stick's base at rest (it follows the thumb inside the bottom-left zone).</summary>
         public static Rect StickBase(Vector2 c) => new Rect(70f, 90f, 260f, 260f);
+
+        /// <summary>"+1 Hound's Fang": under the top HUD, where the tutorial card was (no loot drops during the tutorial).</summary>
+        public static Rect LootToast(Vector2 c) => Portrait(c)
+            ? new Rect(c.x * 0.5f - 350f, c.y - 560f, 700f, 120f)
+            : new Rect(c.x * 0.5f - 350f, c.y - 250f, 700f, 110f);
 
         public static Rect CenterFlash(Vector2 c) => Portrait(c)
             ? new Rect(c.x * 0.5f - 450f, c.y * 0.5f + 150f, 900f, 100f)

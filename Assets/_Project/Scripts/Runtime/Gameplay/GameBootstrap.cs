@@ -91,6 +91,7 @@ namespace MonarkX.Gameplay
             var hud = HudView.Build(hudCanvas.transform);
             var stats = StatAllocationPanel.Build(modalCanvas.transform);
             var inventoryPrompt = PromptPanel.Build(modalCanvas.transform, "InventoryPrompt");
+            var bag = BagPanel.Build(modalCanvas.transform);
             var prompt = PromptPanel.Build(modalCanvas.transform, "Prompt");
             var system = SystemWindow.Build(systemCanvas.transform, audio);
             var intro = IntroSequence.Build(introCanvas.transform, audio, arCamera);
@@ -102,6 +103,7 @@ namespace MonarkX.Gameplay
             input.enabled = false;
             input.StickHeld = () => hud.Stick.IsHeld; // no skill swipes while a thumb steers
             var player = gameObject.AddComponent<PlayerCombat>();
+            player.GripHand = content.art ? content.art.gripHand : null;
             player.Init(content.player, progression, inventory, content.potion, audio, arCamera, input, content.materials.fist);
 
             if (showDebugPov && (Application.isEditor || Debug.isDebugBuild))
@@ -135,6 +137,7 @@ namespace MonarkX.Gameplay
                 Fx = fx,
                 Prompt = prompt,
                 InventoryPrompt = inventoryPrompt,
+                Bag = bag,
                 Stats = stats,
                 Boundary = boundary,
                 Tutorial = tutorial,

@@ -34,6 +34,7 @@ namespace MonarkX.Gameplay
         public ScreenFx Fx;
         public PromptPanel Prompt;
         public PromptPanel InventoryPrompt;
+        public BagPanel Bag;
         public StatAllocationPanel Stats;
         public ArenaBoundary Boundary;
         public TutorialCard Tutorial;
@@ -44,7 +45,8 @@ namespace MonarkX.Gameplay
     /// <summary>
     /// Owns the GameStateMachine and runs the loop:
     /// Safety → floor scan → Intro (one wake-up, eyes open inside the sealed dungeon hall) → first run: Tutorial →
-    /// Explore (move stick, roaming monsters you may fight, the Gate at the far end past every lair) → walk into the
+    /// Explore (train: roaming monsters drop weapons for the bag, lairs refill; the Gate at the far end is optional until
+    /// the player feels ready) → walk into the
     /// Gate → whiteout → the boss realm (a second, recoloured hall; the boss in its territory at the far end) →
     /// Combat → rewards / LevelUp → Results → exit portal → back in the hall in front of a new Gate, monsters one tier harder.
     /// </summary>
@@ -72,7 +74,10 @@ namespace MonarkX.Gameplay
         private DungeonHall _hall;
         private Portal _portal;
         private GateRankDefinition _portalGate;
-        private readonly List<MonsterController> _monsters = new List<MonsterController>();
+        private MonsterController[] _lairMonsters = new MonsterController[0];
+        private float[] _lairEmptySince = new float[0]; // Time.time a lair went empty, -1 while its monster lives
+        private string _equipped;                         // weapon key in the hand (MergeRules), null = fists
+        private bool _bookRequested;
         private readonly Queue<(MonsterDefinition def, int xp)> _pendingKills = new Queue<(MonsterDefinition, int)>();
         private DungeonHall _realm;
         private Portal _exit;
@@ -99,7 +104,10 @@ namespace MonarkX.Gameplay
             };
             _s.Hud.StatusPressed += () => { if (!_statusOpen && (Fsm.Current == GameState.Combat || Fsm.Current == GameState.Explore)) StartCoroutine(OpenStatus()); };
             _s.Hud.PotionPressed += () => _s.Player.TryUsePotion();
-            _s.Hud.BagPressed += () => { if (!_statusOpen) StartCoroutine(OpenInventory()); };
+            _s.Hud.BagPressed += () => { if (!_statusOpen) StartCoroutine(OpenBag()); };
+            _s.Bag.EquipPressed += key => { Equip(key); ShowBag(); };
+            _s.Bag.MergePressed += MergeWeapon;
+            _s.Bag.BookPressed += () => { _bookRequested = true; _s.Bag.Close(); };
             _s.Inventory.Changed += (_, __) => RefreshHud();
 
             var data = _s.Save.Load();
@@ -112,6 +120,7 @@ namespace MonarkX.Gameplay
                 _portalsCleared = Mathf.Max(0, data.portalsCleared);
                 if (data.codex != null) _codex.UnionWith(data.codex);
                 _s.Player.RecalculateStats(true);
+                Equip(data.equippedWeapon);
             }
         }
 
@@ -182,14 +191,15 @@ namespace MonarkX.Gameplay
             else
                 yield return _s.System.ShowAndWait($"Welcome back, {_s.Progression.Title}.", null, 2f);
 
-            if (!_tutorialDone)
+            bool trained = !_tutorialDone;
+            if (trained)
             {
                 yield return RunTutorial();
                 _tutorialDone = true;
                 SaveNow();
             }
             SpawnMonsters(); // after the tutorial, so nothing interrupts it
-            _s.System.Enqueue("Find the portal at the far end. Monsters only fight if you go near.", 4f);
+            if (trained) _s.System.Enqueue("Train here. Enter the portal when ready.", 4f); // said once: the portal is the player's choice
 
             while (true)
             {
@@ -283,18 +293,40 @@ namespace MonarkX.Gameplay
 
         private void SpawnMonsters()
         {
-            foreach (var m in _monsters)
+            foreach (var m in _lairMonsters)
                 if (m) Destroy(m.gameObject);
-            _monsters.Clear();
+            int n = _hall.Layout.Lairs.Count;
+            _lairMonsters = new MonsterController[n];
+            _lairEmptySince = new float[n];
+            for (int i = 0; i < n; i++) SpawnAt(i);
+        }
+
+        /// <summary>Lair i's monster (one per lair, definitions cycled), at the current tier.</summary>
+        private void SpawnAt(int i)
+        {
+            _lairEmptySince[i] = -1f;
             var defs = _s.Content.Monsters;
-            if (defs == null || defs.Length == 0) return;
-            var lairs = _hall.Layout.Lairs;
-            for (int i = 0; i < lairs.Count; i++)
+            var def = defs != null && defs.Length > 0 ? defs[i % defs.Length] : null;
+            if (!def) return;
+            _lairMonsters[i] = MonsterController.Spawn(def, _portalsCleared, _hall, _hall.ToWorld(_hall.Layout.Lairs[i]), i + 1,
+                _s.Content.art, _s.Content.materials, _s.Player, _s.Camera, _s.Audio);
+        }
+
+        /// <summary>The hall can be farmed: an empty lair fills again ~45 s later, once the player is far from it.</summary>
+        private void TickRespawns()
+        {
+            var player = PlayerTarget.Position(_s.Camera);
+            for (int i = 0; i < _lairMonsters.Length; i++)
             {
-                var def = defs[i % defs.Length];
-                if (!def) continue;
-                _monsters.Add(MonsterController.Spawn(def, _portalsCleared, _hall, _hall.ToWorld(lairs[i]), i + 1,
-                    _s.Content.art, _s.Content.materials, _s.Player, _s.Camera, _s.Audio));
+                var m = _lairMonsters[i];
+                if (m && m.IsAlive) continue;
+                if (_lairEmptySince[i] < 0f)
+                {
+                    _lairEmptySince[i] = Time.time;
+                    continue;
+                }
+                float dist = Flat(player - _hall.ToWorld(_hall.Layout.Lairs[i])).magnitude;
+                if (MonsterRules.ShouldRespawn(Time.time - _lairEmptySince[i], dist)) SpawnAt(i);
             }
         }
 
@@ -312,7 +344,6 @@ namespace MonarkX.Gameplay
         private IEnumerator Explore()
         {
             SetExploring(true);
-            float nextHint = Time.unscaledTime + 45f;
             while (true)
             {
                 if (_playerDied)
@@ -330,12 +361,8 @@ namespace MonarkX.Gameplay
                     continue;
                 }
                 UpdateCompass();
+                TickRespawns();
                 if (_portal && _portal.CheckCrossing(PlayerTarget.Position(_s.Camera))) break;
-                if (Time.unscaledTime > nextHint)
-                {
-                    nextHint = Time.unscaledTime + 60f;
-                    _s.System.Enqueue("Follow the arrow to the portal.", 3f);
-                }
                 yield return null;
             }
             SetExploring(false);
@@ -349,7 +376,7 @@ namespace MonarkX.Gameplay
                 _s.Hud.SetVisible(true);
                 _s.Hud.SetCombatHints(true);
                 RefreshHud();
-                PublishQuest("QUEST: Enter the portal", $"Far end of the hall · {_s.Content.BossFor(_portalGate).displayName}");
+                TrainQuest();
             }
             _s.Locomotion.StickEnabled = on;
             _s.Hud.Stick.SetVisible(on);
@@ -402,7 +429,7 @@ namespace MonarkX.Gameplay
             foreach (var m in _s.Content.Monsters)
                 if (m && m.id == e.MonsterId) def = m;
             if (!def) return;
-            _monsters.RemoveAll(m => !m || !m.IsAlive);
+            DropWeapon(def, e.Position);
 
             foreach (var (entry, count) in LootTable.Roll(def.loot, _rng.NextDouble))
             {
@@ -427,7 +454,7 @@ namespace MonarkX.Gameplay
             if (_codex.Add(def.id))
             {
                 _s.Audio.Play(Sfx.Unlock);
-                _s.System.Enqueue($"New in your book: <b>{def.displayName}</b> (BAG)", 3f);
+                _s.System.Enqueue($"New in your book: <b>{def.displayName}</b> (BAG → BOOK)", 3f);
             }
             if (kill.UnlockedPotionsAndSkillPoints) yield return UnlockFlow();
             int levels = _s.Progression.AddXp(xp);
@@ -435,6 +462,29 @@ namespace MonarkX.Gameplay
             SaveNow();
             if (levels > 0) yield return LevelUpFlow(true);
         }
+
+        /// <summary>The monster's weapon (dropChance) floats where it fell; picked up it goes in the bag, the first one straight into the hand.</summary>
+        private void DropWeapon(MonsterDefinition def, Vector3 where)
+        {
+            var w = _s.Content.WeaponFor(def.id);
+            if (w == null || _rng.NextDouble() >= w.dropChance) return;
+            var key = MergeRules.Key(w.id, 0);
+            LootPickup.Create(_hall ? _hall.transform : null, where, w.color, _s.Content.materials, _s.Camera, () =>
+            {
+                bool firstWeapon = MergeRules.Stacks(_s.Inventory).Count == 0;
+                _s.Inventory.Add(key);
+                _s.Audio.Play(Sfx.Unlock, 0.7f);
+                _s.Hud.ShowLoot($"+1 {w.displayName}", w.color);
+                if (string.IsNullOrEmpty(_equipped)) Equip(key);
+                if (firstWeapon) _s.System.Enqueue("A weapon! It is in your hand now.", 3f);
+                if (_s.Inventory.Count(key) == MergeRules.MergeCount) _s.System.Enqueue($"{MergeRules.MergeCount} the same! Open BAG and MERGE.", 3f);
+                RefreshHud();
+                SaveNow();
+            });
+        }
+
+        private void TrainQuest() =>
+            PublishQuest("TRAIN", "Beat monsters, get weapons\n<size=22>Portal = boss. Go when ready.</size>");
 
         private void OnMonsterAggro(MonsterAggroEvent e)
         {
@@ -446,7 +496,7 @@ namespace MonarkX.Gameplay
                 _tutAggro = true;
                 _s.System.Enqueue("It saw you! Red mark = step aside.", 3f);
             }
-            else PublishQuest("QUEST: Enter the portal", $"Far end of the hall · {_s.Content.BossFor(_portalGate).displayName}");
+            else TrainQuest();
         }
 
         // ---------------- Gate → boss realm → boss → exit portal → back to the hall ----------------
@@ -671,6 +721,69 @@ namespace MonarkX.Gameplay
             _statusOpen = false;
         }
 
+        // ---------------- weapon bag ----------------
+
+        /// <summary>The bag pauses the hall; in a boss fight the game keeps running (the player chose to look away).</summary>
+        private IEnumerator OpenBag()
+        {
+            _statusOpen = true;
+            var state = Fsm.Current;
+            bool pause = state != GameState.Combat;
+            if (pause) PauseService.Pause("bag");
+            bool fighting = state == GameState.Combat || state == GameState.Explore;
+            if (fighting) _s.Player.SetCombatEnabled(false);
+            _bookRequested = false;
+            ShowBag();
+            while (_s.Bag.IsOpen) yield return null;
+            if (pause) PauseService.Resume("bag");
+            _statusOpen = false;
+            if (_bookRequested) yield return OpenInventory(); // potions and the monster book; it re-enables combat itself
+            else if (fighting && Fsm.Current == state) _s.Player.SetCombatEnabled(true);
+        }
+
+        private void ShowBag()
+        {
+            var tiles = new List<BagPanel.Tile>();
+            foreach (var key in MergeRules.Stacks(_s.Inventory))
+            {
+                MergeRules.TryParse(key, out var id, out int tier);
+                var w = _s.Content.Weapon(id);
+                tiles.Add(new BagPanel.Tile
+                {
+                    Key = key, Name = w != null ? w.displayName : id, Color = w != null ? w.color : Color.white,
+                    Stars = tier + 1, Count = _s.Inventory.Count(key), Equipped = key == _equipped,
+                    CanMerge = MergeRules.CanMerge(_s.Inventory, key), MergeNeed = tier < MergeRules.MaxTier ? MergeRules.MergeCount : 0
+                });
+            }
+            _s.Bag.Open(tiles, string.IsNullOrEmpty(_equipped));
+        }
+
+        /// <summary>Holds the weapon stack <paramref name="key"/> (null, unknown or used up = bare fists).</summary>
+        private void Equip(string key)
+        {
+            WeaponDefinition w = null;
+            int tier = 0;
+            if (!string.IsNullOrEmpty(key) && _s.Inventory.Count(key) > 0 && MergeRules.TryParse(key, out var id, out tier))
+                w = _s.Content.Weapon(id);
+            _equipped = w != null ? key : null;
+            _s.Player.SetWeapon(w, tier, _s.Content.materials);
+            SaveNow();
+        }
+
+        private void MergeWeapon(string key)
+        {
+            var up = MergeRules.Merge(_s.Inventory, key);
+            if (up == null) return;
+            _s.Audio.Play(Sfx.LevelUp);
+            MergeRules.TryParse(up, out var id, out int tier);
+            var w = _s.Content.Weapon(id);
+            // the stronger one goes straight into the hand, unless something even stronger is held
+            if (w == null || _s.Inventory.Count(_equipped ?? "") == 0 || MergeRules.Bonus(w.baseDamageBonus, tier) >= _s.Player.WeaponBonus) Equip(up);
+            RefreshHud();
+            SaveNow();
+            ShowBag();
+        }
+
         private IEnumerator OpenInventory()
         {
             _statusOpen = true;
@@ -682,7 +795,8 @@ namespace MonarkX.Gameplay
             int count = _s.Inventory.Count(potion.id);
 
             var body = new StringBuilder();
-            foreach (var kv in _s.Inventory.All) body.AppendLine($"{_s.Content.ItemName(kv.Key)}  x{kv.Value}");
+            foreach (var kv in _s.Inventory.All)
+                if (!MergeRules.IsWeapon(kv.Key)) body.AppendLine($"{_s.Content.ItemName(kv.Key)}  x{kv.Value}"); // weapons have their tiles
             if (body.Length == 0) body.AppendLine("Empty.");
             if (count > 0) body.AppendLine($"<color=#9fb8c8>{potion.description}</color>");
             if (_codex.Count > 0)
@@ -752,13 +866,16 @@ namespace MonarkX.Gameplay
             bool anyItems = false;
             foreach (var _ in _s.Inventory.All) { anyItems = true; break; }
             _s.Hud.Refresh(_s.Progression, _s.Inventory.Count(_s.Content.potion.id), anyItems || _codex.Count > 0);
+            bool canMerge = false;
+            foreach (var key in MergeRules.Stacks(_s.Inventory)) canMerge |= MergeRules.CanMerge(_s.Inventory, key);
+            _s.Hud.SetBagAlert(canMerge);
             _s.Player.PublishVitals();
         }
 
         private void SaveNow()
         {
             if (_s?.Save == null) return;
-            var data = SaveData.FromRuntime(_s.Progression, _s.Inventory, _introSeen, _highestRankCleared, _portalsCleared, _codex);
+            var data = SaveData.FromRuntime(_s.Progression, _s.Inventory, _introSeen, _highestRankCleared, _portalsCleared, _codex, _equipped);
             data.tutorialDone = _tutorialDone;
             _s.Save.Save(data);
         }

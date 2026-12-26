@@ -42,6 +42,17 @@ namespace MonarkX.Gameplay
         private float _nextStaminaFlash;
         private readonly MessageThrottle _skillMessage = new MessageThrottle(30.0);
         private bool _aimInReach;
+        private Transform _weapon;            // held in the right fist, follows it (camera child, not under the scaled capsule)
+        private readonly System.Collections.Generic.List<Material> _weaponMats = new System.Collections.Generic.List<Material>();
+        private float _weaponBonus;
+        private const float WeaponReach = 0.3f;
+        private const float WeaponMaxLength = 1.0f; // the art thread's weapons are 0.6-0.75 m; only shrink anything bigger
+        /// <summary>Gloved hand closed round the grip (same pivot as every weapon); shown with an imported weapon instead of the right fist.</summary>
+        public GameObject GripHand;
+        private bool _modelWeapon;
+        // camera-local rest pose from the art thread's portrait test: the whole weapon visible, tip up, cutting side away
+        private static readonly Vector3 HeldPos = new Vector3(0.085f, -0.20f, 0.46f);
+        private static readonly Quaternion HeldRot = Quaternion.LookRotation(new Vector3(-0.12f, 1f, 0.38f), new Vector3(-0.75f, 0f, 1f));
 
         public int Hp { get; private set; }
         public int MaxHp => _derived.MaxHp;
@@ -51,6 +62,8 @@ namespace MonarkX.Gameplay
         public float Stamina => _stamina.Current;
         public float TelegraphBonus => _derived.TelegraphBonus;
         public DerivedStats Derived => _derived;
+        /// <summary>Attack power the held weapon adds to every punch (0 with bare fists).</summary>
+        public float WeaponBonus => _weaponBonus;
 
         /// <summary>A potion was drunk (the tutorial waits for this).</summary>
         public event System.Action PotionUsed;
@@ -109,7 +122,100 @@ namespace MonarkX.Gameplay
             _fistsWanted = visible;
             visible &= !_fistsHiddenByPov;
             if (_fistL) _fistL.gameObject.SetActive(visible);
-            if (_fistR) _fistR.gameObject.SetActive(visible);
+            if (_fistR) _fistR.gameObject.SetActive(visible && !(_modelWeapon && GripHand && _weapon));
+            if (_weapon) _weapon.gameObject.SetActive(visible);
+        }
+
+        /// <summary>
+        /// Holds <paramref name="def"/> (null = bare fists) in the right fist: its imported model, else a blade of primitives
+        /// glowing in its colour, brighter per star. Every punch then swings it, adds its bonus and reaches 0.3 m further.
+        /// </summary>
+        public void SetWeapon(WeaponDefinition def, int tier, MaterialLibrary mats)
+        {
+            if (_weapon) Destroy(_weapon.gameObject);
+            foreach (var m in _weaponMats)
+                if (m) Destroy(m);
+            _weaponMats.Clear();
+            _weapon = null;
+            _weaponBonus = def != null ? MergeRules.Bonus(def.baseDamageBonus, tier) : 0f;
+            if (def == null) return;
+
+            _weapon = new GameObject("Weapon_" + def.id).transform;
+            _weapon.SetParent(_cam.transform, false);
+            var glow = def.color * (1f + 0.6f * tier);
+            _modelWeapon = def.prefab;
+            if (def.prefab)
+            {
+                glow = Color.white * (tier == 0 ? 2f : tier == 1 ? 3.5f : 5f + (tier - 2) * 1.5f); // the maps hold the colour: scale white
+                var inst = Instantiate(def.prefab, _weapon, false);
+                if (GripHand) Instantiate(GripHand, _weapon, false);
+                foreach (var c in inst.GetComponentsInChildren<Collider>()) Destroy(c);
+                var renderers = inst.GetComponentsInChildren<Renderer>();
+                var bounds = new Bounds();
+                bool any = false;
+                foreach (var r in renderers)
+                {
+                    r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    foreach (var m in r.materials) // instances: tinted per weapon and tier
+                    {
+                        _weaponMats.Add(m);
+                        if (m.HasProperty("_EmissionMap") && m.GetTexture("_EmissionMap")) MaterialLibrary.SetEmission(m, glow); // glowing parts only
+                    }
+                    if (r is MeshRenderer && r.GetComponent<MeshFilter>() && r.GetComponent<MeshFilter>().sharedMesh)
+                    {
+                        var b = r.GetComponent<MeshFilter>().sharedMesh.bounds; // model space: the spec puts the grip at the origin
+                        if (any) bounds.Encapsulate(b); else bounds = b;
+                        any = true;
+                    }
+                }
+                float length = any ? bounds.size.magnitude : 0f;
+                if (length > WeaponMaxLength) inst.transform.localScale *= WeaponMaxLength / length;
+            }
+            else
+            {
+                var blade = new Material(mats.monsterGlow);
+                MaterialLibrary.SetColor(blade, glow);
+                MaterialLibrary.SetEmission(blade, glow);
+                _weaponMats.Add(blade);
+                var dark = MaterialLibrary.CreateLit("MX_WeaponGrip", new Color(0.12f, 0.09f, 0.07f), 0.3f, 0.4f, Color.black);
+                _weaponMats.Add(dark);
+                WeaponPart(PrimitiveType.Cube, dark, new Vector3(0f, 0f, 0.02f), new Vector3(0.03f, 0.03f, 0.13f));
+                WeaponPart(PrimitiveType.Cube, dark, new Vector3(0f, 0f, 0.09f), new Vector3(0.13f, 0.025f, 0.03f));
+                WeaponPart(PrimitiveType.Cube, blade, new Vector3(0f, 0f, 0.3f), new Vector3(0.045f, 0.012f, 0.4f));
+                var tip = WeaponPart(PrimitiveType.Cube, blade, new Vector3(0f, 0f, 0.5f), new Vector3(0.032f, 0.012f, 0.032f));
+                tip.localRotation = Quaternion.Euler(0f, 45f, 0f);
+            }
+            SetFistsVisible(_fistsWanted);
+            FollowFist();
+        }
+
+        private Transform WeaponPart(PrimitiveType type, Material mat, Vector3 pos, Vector3 scale)
+        {
+            var go = GameObject.CreatePrimitive(type);
+            Destroy(go.GetComponent<Collider>());
+            go.transform.SetParent(_weapon, false);
+            go.transform.localPosition = pos;
+            go.transform.localScale = scale;
+            var r = go.GetComponent<Renderer>();
+            r.sharedMaterial = mat;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            return go.transform;
+        }
+
+        /// <summary>The weapon sits in the right fist, blade up and toward the crosshair; it tips forward as the fist jabs.</summary>
+        private void FollowFist()
+        {
+            if (!_weapon || !_fistR) return;
+            float jab = Mathf.InverseLerp(_fistRRest.z, 0.62f, _fistR.localPosition.z);
+            if (_modelWeapon)
+            {
+                // chop: the tip tips forward and the cutting side (+Y) comes round to face the monster
+                _weapon.localPosition = HeldPos + new Vector3(-0.03f, 0.06f, 0.16f) * jab;
+                _weapon.localRotation = Quaternion.Slerp(HeldRot, Quaternion.Euler(55f, 0f, 0f) * HeldRot, jab);
+                return;
+            }
+            _weapon.localPosition = _fistR.localPosition + new Vector3(0f, 0.02f, 0.02f);
+            _weapon.localRotation = Quaternion.Euler(Mathf.Lerp(-30f, 10f, jab), -5f, Mathf.Lerp(0f, -30f, jab));
         }
 
         public void RecalculateStats(bool fullHeal)
@@ -156,6 +262,7 @@ namespace MonarkX.Gameplay
                 _fistR.localPosition = Vector3.Lerp(_fistR.localPosition, r, Time.deltaTime * 14f);
             }
 
+            FollowFist();
             UpdateAim();
 
             // Editor / keyboard shortcuts
@@ -181,7 +288,7 @@ namespace MonarkX.Gameplay
             }
             _nextPunch = Time.time + _derived.AttackCooldown;
             PublishVitals();
-            var fist = _leftNext ? _fistL : _fistR;
+            var fist = _leftNext && !_weapon ? _fistL : _fistR; // a held weapon swings on every punch
             _leftNext = !_leftNext;
             if (_jab != null) StopCoroutine(_jab);
             _jab = StartCoroutine(Jab(fist, fist == _fistL ? _fistLRest : _fistRRest));
@@ -200,7 +307,7 @@ namespace MonarkX.Gameplay
             bool crit = staggered || CombatMath.RollCrit(_rng.NextDouble(), _derived.CritChance);
             var input = new DamageInput
             {
-                AttackPower = _derived.PhysicalPower,
+                AttackPower = _derived.PhysicalPower + _weaponBonus,
                 SkillMultiplier = 1f,
                 TargetDefense = target.Defense,
                 IsCrit = crit,
@@ -208,7 +315,7 @@ namespace MonarkX.Gameplay
                 Variance = CombatMath.VarianceFromRoll(_rng.NextDouble())
             };
             int dmg = CombatMath.ComputeDamage(input);
-            target.TakeHit(dmg, crit, PoiseMeter.PunchPoiseDamage(_derived.PhysicalPower));
+            target.TakeHit(dmg, crit, PoiseMeter.PunchPoiseDamage(_derived.PhysicalPower + Mathf.RoundToInt(_weaponBonus)));
             if (_audio) _audio.Play(Sfx.PunchHit, crit ? 1f : 0.8f);
             HitMarker.Spawn(contact, crit ? new Color(1f, 0.85f, 0.3f, 0.7f) : new Color(1f, 0.95f, 0.8f, 0.6f), 0.05f, crit ? 0.3f : 0.2f, 0.2f);
             EventBus.Publish(new CenterFlashEvent(crit ? $"CRITICAL  {dmg}" : dmg.ToString(),
@@ -219,7 +326,7 @@ namespace MonarkX.Gameplay
         {
             var fwd = Vector3.ProjectOnPlane(_cam.transform.forward, Vector3.up);
             if (fwd.sqrMagnitude < 0.001f) fwd = Vector3.ProjectOnPlane(_cam.transform.up, Vector3.up); // phone pointing at the floor
-            return Combatant.FindPunchTarget(PlayerTarget.Position(_cam), fwd, _cfg.punchReach, _cfg.punchFacingAngle, out tooFar, out contact);
+            return Combatant.FindPunchTarget(PlayerTarget.Position(_cam), fwd, _cfg.punchReach + (_weapon ? WeaponReach : 0f), _cfg.punchFacingAngle, out tooFar, out contact);
         }
 
         /// <summary>The crosshair turns red when a punch would land right now.</summary>

@@ -35,7 +35,8 @@ namespace MonarkX.EditorTools
         private static readonly string[] RequiredClips =
             { "Idle", "Stalk", "Roar", "SwipeR", "SwipeL", "Combo3", "Slam", "Lunge", "ShardBurst", "Stagger", "Death" };
         private static readonly string[] MonsterClips = { "Idle", "Wander", "Alert", "Chase", "Hit", "Stagger", "Death" };
-        private static readonly string[] NotMonsters = { "Shardmaw", "Arena", "DungeonHall", "Blender" };
+        private static readonly string[] NotMonsters = { "Shardmaw", "Arena", "DungeonHall", "Blender", "Weapons" };
+        private const string WeaponsDir = ArtDir + "/Weapons";
         /// <summary>Folders holding a Gate boss (not a hall monster). Their FBX may carry several meshes (body + weapon).</summary>
         private static readonly string[] BossModels = { "Hask" };
         private static readonly string[] BossBaseClips = { "Idle", "Stalk", "Stagger", "Death" };
@@ -73,6 +74,8 @@ namespace MonarkX.EditorTools
                 report.AppendLine($"• WARNING: {HallLayoutJson} not found → default layout (Gate 4.5 m ahead, three lairs).");
             lib.bosses = ImportBosses(report);
             lib.monsters = ImportMonsters(report);
+            lib.weapons = ImportWeapons(report);
+            lib.gripHand = ImportStaticModel($"{WeaponsDir}/GripHand", "GripHand", report);
             HookUpBosses(content, report);
             HookUpMonsters(content, lib.monsters, report);
             EditorUtility.SetDirty(lib);
@@ -170,6 +173,64 @@ namespace MonarkX.EditorTools
             }
             if (list.Count == 0) report.AppendLine("• No monster models yet → hall monsters use the Shardmaw model scaled down (Shardling).");
             return list.ToArray();
+        }
+
+        /// <summary>
+        /// Art/Weapons/&lt;Name&gt;/&lt;Name&gt;.json (id, name, monster, damageBonus, description, optional color [r,g,b] and
+        /// dropChance) + optional &lt;Name&gt;.fbx (grip pivot at the origin, blade along +Z, +Y knuckle side, real metres) and
+        /// T_&lt;Name&gt;_* PNGs. Each replaces the code default with the same id (WeaponDefinition.Defaults).
+        /// </summary>
+        private static WeaponDefinition[] ImportWeapons(StringBuilder report)
+        {
+            var list = new List<WeaponDefinition>();
+            if (!Directory.Exists(WeaponsDir)) return list.ToArray();
+            foreach (var folder in Directory.GetDirectories(WeaponsDir))
+            {
+                var name = Path.GetFileName(folder);
+                var dir = $"{WeaponsDir}/{name}";
+                var json = AssetDatabase.LoadAssetAtPath<TextAsset>($"{dir}/{name}.json");
+                if (!json)
+                {
+                    if (name != "GripHand") report.AppendLine($"• Weapons/{name}: no {name}.json → skipped.");
+                    continue;
+                }
+                var data = MiniJson.Parse(json.text) as Dictionary<string, object>;
+                var id = MiniJson.Str(data, "id") ?? name.ToLowerInvariant();
+                var w = WeaponDefinition.Defaults().FirstOrDefault(d => d.id == id) ?? new WeaponDefinition { id = id };
+                w.displayName = MiniJson.Str(data, "name") ?? w.displayName ?? name;
+                w.monster = MiniJson.Str(data, "monster") ?? w.monster;
+                w.baseDamageBonus = (float)MiniJson.Num(data, "damageBonus", w.baseDamageBonus);
+                w.dropChance = Mathf.Clamp01((float)MiniJson.Num(data, "dropChance", w.dropChance));
+                w.description = MiniJson.Str(data, "description") ?? w.description;
+                var rgb = MiniJson.Arr(data, "color");
+                if (rgb != null && rgb.Count >= 3)
+                    w.color = new Color(System.Convert.ToSingle(rgb[0]), System.Convert.ToSingle(rgb[1]), System.Convert.ToSingle(rgb[2])) * 2.5f;
+
+                w.prefab = ImportStaticModel(dir, name, report);
+                if (!w.prefab) report.AppendLine($"• Weapons/{name}: no {name}.fbx → a glowing placeholder blade in the hand.");
+                list.Add(w);
+                report.AppendLine($"• Weapon {w.displayName} ({w.id}) drops from {w.monster}, +{w.baseDamageBonus} power.");
+            }
+            return list.ToArray();
+        }
+
+        /// <summary>Unanimated FBX + its T_/M_ PNG material → prefab beside it (weapons, the grip hand). Null when there is no FBX.</summary>
+        private static GameObject ImportStaticModel(string dir, string name, StringBuilder report)
+        {
+            var fbx = $"{dir}/{name}.fbx";
+            if (!File.Exists(fbx)) return null;
+            var imp = (ModelImporter)AssetImporter.GetAtPath(fbx);
+            imp.animationType = ModelImporterAnimationType.None;
+            imp.importAnimation = false;
+            imp.materialImportMode = ModelImporterMaterialImportMode.None;
+            imp.SaveAndReimport();
+            var mat = BuildMaterial(dir, name, report);
+            var inst = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(fbx));
+            PrefabUtility.UnpackPrefabInstance(inst, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+            ApplyMaterial(inst, mat);
+            var prefab = PrefabUtility.SaveAsPrefabAsset(inst, $"{dir}/{name}.prefab");
+            Object.DestroyImmediate(inst);
+            return prefab;
         }
 
         private static ArtLibrary.MonsterArt[] ImportBosses(StringBuilder report)

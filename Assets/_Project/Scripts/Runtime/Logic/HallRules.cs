@@ -44,6 +44,13 @@ namespace MonarkX.Logic
         public static bool ShouldLeash(float distanceFromLair, float distanceToPlayer, float leashRadius = LeashRadius) =>
             distanceFromLair > leashRadius || distanceToPlayer > leashRadius;
 
+        public const float RespawnSeconds = 45f;
+        public const float RespawnMinDistance = 12f;
+
+        /// <summary>An empty lair fills again after RespawnSeconds, but never while the player is near enough to see it pop in.</summary>
+        public static bool ShouldRespawn(float secondsEmpty, float playerDistanceToLair) =>
+            secondsEmpty >= RespawnSeconds && playerDistanceToLair > RespawnMinDistance;
+
         /// <summary>HP and damage multiplier of hall monsters after <paramref name="portalsCleared"/> cleared Gates (×1.35 per clear).</summary>
         public static float TierMultiplier(int portalsCleared, float perClear = 1.35f) =>
             (float)Math.Pow(perClear, Math.Max(0, portalsCleared));

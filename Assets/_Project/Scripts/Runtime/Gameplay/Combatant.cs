@@ -29,6 +29,8 @@ namespace MonarkX.Gameplay
         protected AudioHub Audio;
         protected Transform Model;
         private Transform _lift;
+        private int _settleFrames;
+        private float _base; // standing-pose offset that puts the feet on the floor
         private SkinnedMeshRenderer[] _skins;
 
         /// <summary>Some clips (Stagger, Death, Lunge) dip limbs below the floor: lift the body just enough to keep them above it.
@@ -50,8 +52,14 @@ namespace MonarkX.Gameplay
             foreach (var sk in _skins)
                 if (sk && sk.enabled) min = Mathf.Min(min, sk.bounds.min.y);
             min -= _lift.localPosition.y;
+            if (min > 1e5f) return;
+            // Once the animator has posed it (a few frames in), seat the lowest point of its standing pose on the floor, up OR
+            // down: a pivot above the feet left the Shardmaw hovering, and the old lift only ever pushed up.
             bool onPurpose = Model.localPosition.y < -0.01f; // emerging from or sinking into the floor
-            _lift.localPosition = new Vector3(0f, !onPurpose && min < FloorY - 0.02f ? Mathf.Min(FloorY - min, 2f) : 0f, 0f);
+            if (_settleFrames < 3 && !onPurpose) { _settleFrames++; _base = FloorY - min; }
+            float effMin = min + _base;
+            float extra = !onPurpose && effMin < FloorY - 0.02f ? Mathf.Min(FloorY - effMin, 2f) : 0f; // a pose dips a limb under
+            _lift.localPosition = new Vector3(0f, Mathf.Clamp(_base, -2f, 2f) + extra, 0f);
         }
         protected Animator Anim;
         protected ProceduralShardmaw Proc;

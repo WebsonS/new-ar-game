@@ -11,7 +11,7 @@ namespace MonarkX.Gameplay
     /// First-run tutorial in the hall's start area (docs/01_GDD.md §4.1): one thing at a time, learned by doing it, a big
     /// animated icon and at most six words per step, a big check when it is done. Move → look → punch a training
     /// crystal 3× → block a slow shard → step out of a red slam marker → drink a potion (this also unlocks potions and
-    /// skill points) → follow the arrow to the portal. Nothing here can hurt the player.
+    /// skill points) → "beat monsters, get their weapons" (the portal is the player's choice). Nothing here can hurt the player.
     /// </summary>
     public partial class GameDirector
     {
@@ -226,15 +226,14 @@ namespace MonarkX.Gameplay
             RefreshHud();
         }
 
-        /// <summary>The arrow to the portal appears; walk a few steps its way.</summary>
+        /// <summary>The plan: train on the hall's monsters and collect their weapons. Done after a few steps or seconds.</summary>
         private IEnumerator TutGoal(TutorialMachine m)
         {
-            PublishQuest("QUEST: Enter the portal", "It is at the far end of the hall");
+            TrainQuest();
             var start = PlayerFloor();
             float until = Time.time + 6f;
             while (m.Step == TutorialStep.Goal && !_skipStep)
             {
-                UpdateCompass();
                 if (Time.time > until || Flat(PlayerFloor() - start).magnitude > 3f) m.Report(TutorialStep.Goal);
                 yield return null;
             }

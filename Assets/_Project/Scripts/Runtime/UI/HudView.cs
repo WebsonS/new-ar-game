@@ -3,6 +3,7 @@ using System.Collections;
 using MonarkX.Core;
 using MonarkX.Logic;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 namespace MonarkX.UI
@@ -26,6 +27,10 @@ namespace MonarkX.UI
         private RectTransform _compass, _compassArrow, _status, _quest;
         private RectTransform _bossBar;
         private Text _compassText;
+        private RectTransform _lootToast, _lootIcon, _bagAlert;
+        private CanvasGroup _lootGroup;
+        private Text _lootText;
+        private Coroutine _lootRoutine;
         private Vector2 _laidOutFor;
         private bool _potionPulse;
 
@@ -88,7 +93,21 @@ namespace MonarkX.UI
             // Bottom-left belongs to the move stick (thumb); STATUS / BAG sit under the status block.
             hud.Stick = VirtualStick.Build(safe);
             hud._statusButton = UIFactory.CreateButton(safe, "StatusButton", "STATUS", () => hud.StatusPressed?.Invoke(), 28);
-            hud._bagButton = UIFactory.CreateButton(safe, "BagButton", "BAG", () => hud.BagPressed?.Invoke(), 28);
+            hud._bagButton = UIFactory.CreateButton(safe, "BagButton", "", () => hud.BagPressed?.Invoke(), 28);
+            var bagRt = (RectTransform)hud._bagButton.transform;
+            var bagIcon = UIFactory.Rect("Icon", bagRt);
+            UIFactory.Place(bagIcon, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 12f), Vector2.zero);
+            UIIcons.Bag(bagIcon, 0f, 0f, 80f);
+            var bagWord = UIFactory.Label(bagRt, "Word", "BAG", 24, TextAnchor.LowerCenter, Color.white);
+            UIFactory.Place(bagWord.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 2f), new Vector2(150f, 30f));
+            hud._bagAlert = UIFactory.CreateImage(bagRt, "Alert", UIIcons.Gold).rectTransform; // a merge is ready
+            UIFactory.Place(hud._bagAlert, new Vector2(1f, 1f), new Vector2(0.5f, 0.5f), new Vector2(-8f, -8f), new Vector2(44f, 44f));
+            hud._bagAlert.localRotation = Quaternion.Euler(0f, 0f, 45f);
+            var bang = UIFactory.Label(hud._bagAlert, "Bang", "!", 36, TextAnchor.MiddleCenter, Color.black);
+            bang.fontStyle = FontStyle.Bold;
+            UIFactory.Stretch(bang.rectTransform);
+            bang.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -45f);
+            hud._bagAlert.gameObject.SetActive(false);
 
             // Top centre: arrow + distance to the nearest Gate.
             hud._compass = UIFactory.Panel(safe, "Compass", new Color(0.02f, 0.05f, 0.1f, 0.55f), false).rectTransform;
@@ -101,7 +120,21 @@ namespace MonarkX.UI
             head.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
             hud._compassText = UIFactory.Label(hud._compass, "Distance", "", 22, TextAnchor.MiddleLeft, Color.white);
             UIFactory.Place(hud._compassText.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(82f, 0f), new Vector2(165f, 70f));
+            hud._compass.gameObject.AddComponent<CanvasGroup>().alpha = 0.5f; // subtle: the portal is optional
             hud._compass.gameObject.SetActive(false);
+
+            // "+1 Hound's Fang": picture, words, fades by itself
+            hud._lootToast = UIFactory.Panel(safe, "LootToast", new Color(0.02f, 0.05f, 0.1f, 0.85f), false).rectTransform;
+            hud._lootToast.GetComponent<Outline>().effectColor = UIIcons.Gold;
+            hud._lootGroup = hud._lootToast.gameObject.AddComponent<CanvasGroup>();
+            hud._lootGroup.blocksRaycasts = false;
+            hud._lootText = UIFactory.Label(hud._lootToast, "Text", "", 50, TextAnchor.MiddleLeft, Color.white);
+            hud._lootText.fontStyle = FontStyle.Bold;
+            hud._lootText.rectTransform.anchorMin = Vector2.zero;
+            hud._lootText.rectTransform.anchorMax = Vector2.one;
+            hud._lootText.rectTransform.offsetMin = new Vector2(130f, 0f);
+            hud._lootText.rectTransform.offsetMax = new Vector2(-10f, 0f);
+            hud._lootToast.gameObject.SetActive(false);
             hud._bagButton.gameObject.SetActive(false);
             hud._potionButton = UIFactory.CreateButton(safe, "PotionButton", "POTION x0", () => hud.PotionPressed?.Invoke(), 32);
             hud._potionButton.gameObject.SetActive(false);
@@ -133,6 +166,7 @@ namespace MonarkX.UI
             ScreenLayout.Apply(_blockText.rectTransform, ScreenLayout.BlockLabel(c));
             ScreenLayout.Apply(_skillHint.rectTransform, ScreenLayout.Hints(c));
             ScreenLayout.Apply((RectTransform)_potionButton.transform, ScreenLayout.Potion(c));
+            ScreenLayout.Apply(_lootToast, ScreenLayout.LootToast(c));
         }
 
         private void Update()
@@ -140,6 +174,37 @@ namespace MonarkX.UI
             var c = ((RectTransform)transform).rect.size;
             if ((c - _laidOutFor).sqrMagnitude > 1f) ApplyLayout();
             if (_potionPulse) _potionButton.transform.localScale = Vector3.one * (1f + 0.12f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 4f)));
+            if (_bagAlert.gameObject.activeSelf) _bagAlert.localScale = Vector3.one * (1f + 0.15f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 4f)));
+            var kb = Keyboard.current; // laptop: B opens the bag
+            if (kb != null && kb.bKey.wasPressedThisFrame && _bagButton.gameObject.activeInHierarchy && _group.interactable) BagPressed?.Invoke();
+        }
+
+        /// <summary>A gold "!" on the BAG button: some weapon can be merged.</summary>
+        public void SetBagAlert(bool on) => _bagAlert.gameObject.SetActive(on);
+
+        /// <summary>Big "+1 Hound's Fang" with a weapon picture, fades out after a moment.</summary>
+        public void ShowLoot(string text, Color color)
+        {
+            if (_lootIcon) Destroy(_lootIcon.gameObject);
+            _lootIcon = UIIcons.Weapon(_lootToast, color, 90f);
+            _lootIcon.anchorMin = _lootIcon.anchorMax = new Vector2(0f, 0.5f);
+            _lootIcon.anchoredPosition = new Vector2(65f, 0f);
+            _lootText.text = text;
+            if (_lootRoutine != null) StopCoroutine(_lootRoutine);
+            _lootRoutine = StartCoroutine(Loot());
+        }
+
+        private IEnumerator Loot()
+        {
+            _lootToast.gameObject.SetActive(true);
+            for (float t = 0f; t < 2.6f; t += Time.unscaledDeltaTime)
+            {
+                _lootGroup.alpha = Mathf.Clamp01((2.6f - t) / 0.5f);
+                _lootToast.localScale = Vector3.one * (1f + 0.2f * Mathf.Clamp01(1f - t / 0.2f));
+                yield return null;
+            }
+            _lootToast.gameObject.SetActive(false);
+            _lootRoutine = null;
         }
 
         /// <summary>Tutorial: the potion button throbs until it is pressed.</summary>

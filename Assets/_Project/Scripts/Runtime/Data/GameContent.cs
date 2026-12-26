@@ -49,9 +49,33 @@ namespace MonarkX.Data
             return list[((cleared % list.Count) + list.Count) % list.Count];
         }
 
-        /// <summary>Display name of an inventory item id (potion or any monster loot), else the id.</summary>
+        [System.NonSerialized] private WeaponDefinition[] _weapons;
+
+        /// <summary>Imported weapons (ArtLibrary) plus the code defaults whose id none of them uses.</summary>
+        public WeaponDefinition[] Weapons
+        {
+            get
+            {
+                if (_weapons != null) return _weapons;
+                var list = new System.Collections.Generic.List<WeaponDefinition>();
+                if (art && art.weapons != null)
+                    foreach (var w in art.weapons)
+                        if (w != null && !string.IsNullOrEmpty(w.id)) list.Add(w);
+                foreach (var d in WeaponDefinition.Defaults())
+                    if (!list.Exists(w => w.id == d.id)) list.Add(d);
+                return _weapons = list.ToArray();
+            }
+        }
+
+        public WeaponDefinition Weapon(string weaponId) => System.Array.Find(Weapons, w => w.id == weaponId);
+
+        public WeaponDefinition WeaponFor(string monsterId) => System.Array.Find(Weapons, w => string.Equals(w.monster, monsterId, System.StringComparison.OrdinalIgnoreCase));
+
+        /// <summary>Display name of an inventory item id (potion, weapon or any monster loot), else the id.</summary>
         public string ItemName(string itemId)
         {
+            if (Logic.MergeRules.TryParse(itemId, out var weaponId, out _))
+                return Weapon(weaponId)?.displayName ?? weaponId;
             if (potion && potion.id == itemId) return potion.displayName;
             foreach (var m in Monsters)
             {

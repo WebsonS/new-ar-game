@@ -41,7 +41,7 @@ namespace MonarkX.Logic
                 case TutorialStep.Block: return touch ? "Hold to block!" : "Hold click to block!";
                 case TutorialStep.Dodge: return "Step aside!";
                 case TutorialStep.Potion: return "Drink a potion!";
-                case TutorialStep.Goal: return "Find the portal. Beat the boss.";
+                case TutorialStep.Goal: return "Beat monsters. Get their weapons!";
                 default: return "";
             }
         }

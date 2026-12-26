@@ -35,6 +35,11 @@ namespace MonarkX.Data
         [Tooltip("Monster models: Art/<Name>/<Name>.fbx with an Animator (one state per clip) and README_timings.json.")]
         public MonsterArt[] monsters = new MonsterArt[0];
 
+        [Tooltip("Monster weapons: Art/Weapons/<Name>/<Name>.fbx + <Name>.json. They replace the code defaults with the same id.")]
+        public WeaponDefinition[] weapons = new WeaponDefinition[0];
+        [Tooltip("Art/Weapons/GripHand: gloved right hand closed round any weapon grip (same pivot, no offset).")]
+        public GameObject gripHand;
+
         [Serializable]
         public class MonsterArt
         {

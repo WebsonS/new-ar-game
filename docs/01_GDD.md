@@ -115,7 +115,7 @@ Daily "System Quests" (offline, non-AR, push-ups or steps) give small XP so the 
 | Size | Scaled so the head or chest is at the player's eye level: at least **1.6 m** (`BodyScale.MonsterHeight`; Vesk 0.9 → 1.6, Whelp 0.69 → 1.6). Attack reach, zones and walk speed scale with it. |
 | Fight | Alert roar (hyper-armour), then the boss's Souls rules (§3.2) through the shared `Combatant` component: straight approach, hold at striking range, telegraph (cracks brighten, floor marker, sound), stop turning before each hit, recovery, sometimes a step back; never circling; turn ≤ 120°/s. Poise and stagger, your stamina and block. |
 | Leash | More than **10 m** from its lair, or the player more than 10 m away: it gives the token back, walks home and heals to full. |
-| Death | XP (× tier), loot dropped as glowing shards you walk over ("Obtained: X" from the System), codex entry unlocked on the first kill (BAG → Codex), kills count toward the Inventory/Potion unlock. |
+| Death | XP (× tier), its weapon (§3.6) and loot dropped as glowing gems that float to you, codex entry unlocked on the first kill (BAG → BOOK), kills count toward the Inventory/Potion unlock. The lair refills after 45 s (§3.6). |
 | Tier | After each cleared Gate: HP, damage and poise × **1.35** per clear (×1.35, ×1.82, ×2.46…), XP × the same. The name shows "Tier II", "Tier III"… |
 
 **Shardling** (the first roamer, `Monster_Shardling`). Personality: curious, skittish and territorial; it sniffs at glowing runes, hoards broken glass and watches warily before it commits. Backstory: splinters that break off a Shardmaw when it forces its way through a Gate, each guarding the patch of floor where it fell, waiting to grow back into the giant it came from. Model: the Shardmaw model at 1.6 m with blue cracks until its own model lands (`Art/<Name>/<Name>.fbx` + `README_timings.json`, clips Idle, Wander, Alert, Chase, attacks, Hit, Stagger, Death; set `modelName`).
@@ -129,6 +129,18 @@ Daily "System Quests" (offline, non-AR, push-ups or steps) give small XP so the 
 | XP | 25 | | Loot | Glass Shard Fragment ×1–2 (100%), Recovery Potion (12%) | | |
 
 A model's `README_timings.json` (`{"clips":{"Clip":{"length":s,"hits":[[a,b]],"zone":"arc|box|line|radial","range":m,"blockOnly":bool}}}`) overrides the matching attack rows at spawn, and clips with hits that the table lacks become new attacks.
+
+### 3.6 Training: monster weapons, the bag and merging
+Like training in the wild before a gym: the hall is where the player gets stronger, the portal is entered when they choose. The System says it once after the tutorial ("Train here. Enter the portal when ready."); the quest reads **TRAIN — Beat monsters, get weapons** with the portal as optional; the compass arrow stays but is faint.
+
+| Rule | Value |
+|---|---|
+| Drop | Every hall monster kill drops its weapon (`WeaponDefinition.dropChance`, 1.0 for now) as a glowing gem in the weapon's colour. Within 3.5 m it floats to the player; picked up: big "+1 Hound's Fang" card with a weapon picture. The first weapon goes straight into the hand. |
+| Weapons | Data-driven (`WeaponDefinition`): Vesk → **Hound's Fang** (+4 power), Skrag → **Wickhook** (+5), Cinderjaw Whelp → **Anvil Knuckles** (+6), Shardling stand-in → **Glass Shiv** (+3). Names come from each monster's JSON loot; `Art/Weapons/<Name>/<Name>.json` (id, name, monster, damageBonus, description, color, dropChance) + `<Name>.fbx` + `T_<Name>_*` PNGs replace them on import. Model spec: grip pivot at the origin, blade along +Z, +Y knuckle side, real metres (scaled down to 0.6 m in first person). |
+| Bag | One stack per weapon and star (`weapon:<id>:<tier>` in the inventory, saved with it; the held weapon is saved too). BAG button under the status block (bag picture; laptop **B**): one big tile per stack with picture, stars and "x3"; tap = hold it; first tile = bare fists; BOOK = potions and monster book. Opening it pauses the hall; in a boss fight the game keeps running. |
+| Merge | **5** of the same weapon and star → 1 of the next star (`MergeRules.MergeCount`), 1 to 5 stars (`MaxTier` 4). Bonus = base × (1 + 0.6 × tier): Hound's Fang 4 → 6.4 → 8.8 → 11.2 → 13.6. A gold "!" on BAG when a merge is ready; the merged weapon goes into the hand if it is the strongest. |
+| In hand | Held in the right first-person fist (imported model, else a glowing blade from primitives, brighter per star); every punch swings it; punch power + bonus, reach + 0.3 m. |
+| Farming | An empty lair fills again after **45 s**, only while the player is more than **12 m** from it (`MonsterRules.ShouldRespawn`), at the current tier and under the one-at-a-time aggro rule. |
 
 ## 4. Controls
 | Input | Action | Notes |

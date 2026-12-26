@@ -17,7 +17,7 @@ One loop: **safety → wake up inside a sealed dungeon hall → first run: a sho
 1. **Safety screen** (short, over the camera view) and a quiet floor scan.
 2. **One wake-up** (about 9 s): the view fades to black, heartbeat and breathing, red light through closed eyelids, two heavy half-blinks, double vision, then sharp. You are **already inside the dungeon hall**: there is no real-room wake and no second faint.
 3. **Dungeon hall** (about 24 × 36 m, `Art/DungeonHall/DungeonHall.fbx` or a procedural stand-in): opaque floor, walls and ceiling, no camera feed. The System speaks (two short lines).
-4. **Tutorial (first run only)**, in the start area, one thing at a time with a big card (animated icon, ≤ 6 words, big green ✓): move to a glowing spot → look around → punch a training crystal 3× → hold to block a slow shard → step out of a red circle → drink a potion (this unlocks potions and Skill Points) → follow the arrow to the portal. Nothing can hurt you; a SKIP button appears if a step takes over 25 s.
+4. **Tutorial (first run only)**, in the start area, one thing at a time with a big card (animated icon, ≤ 6 words, big green ✓): move to a glowing spot → look around → punch a training crystal 3× → hold to block a slow shard → step out of a red circle → drink a potion (this unlocks potions and Skill Points) → "Beat monsters. Get their weapons!". Nothing can hurt you; a SKIP button appears if a step takes over 25 s.
 5. **Move**: on-screen **stick** bottom left (2.2 m/s, dead zone, the base appears under your thumb). Real steps still count, for dodging. Walls and pillars block both. Compass arrow at the top points to the portal.
 6. **Roaming monsters** (Vesk, Skrag, Whelp once imported, else Shardlings) at their lairs, 14–24 m in: they idle, sniff and wander, and ignore you until you come close or punch one. Only one fights you at a time; it gives up beyond 10 m. They are scaled so their head or chest is at your eye level (≥ 1.6 m). Souls movement: they come straight at you, stop at striking range facing you, telegraph, strike, recover, sometimes step back. No circling; they turn slowly enough to get behind. Kills drop loot you walk over, give XP and a codex entry (BAG).
 7. **The portal** stands at the **far end** of the hall, in front of the throne (about 26 m from the start), so you pass every lair on the way. Walk into it: whiteout.
@@ -75,7 +75,7 @@ Art is optional: `Art/Shardmaw/Shardmaw.fbx`, `Art/Arena/Arena.fbx`, `Art/Dungeo
 
 ## 3. Test in the Editor
 **Option A — No-AR fallback (fastest):** select **MonarkX Bootstrap** → tick **Force No AR** (or use *MonarkX → Create Laptop Preview Scene*) → Play.
-Confirm the safety screen; after the wake-up you stand in the dungeon hall. First run: do the tutorial card's steps. Then follow the arrow to the portal at the far end (about 26 m), past the monster lairs.
+Confirm the safety screen; after the wake-up you stand in the dungeon hall. First run: do the tutorial card's steps. Then train: beat monsters, collect their weapons, merge them; walk into the portal at the far end (about 26 m) when you feel ready.
 | Input | Action |
 |---|---|
 | W A S D, or drag the on-screen stick (bottom left) | Walk (through the hall, into Gates) and step (out of hit zones) |
@@ -84,12 +84,15 @@ Confirm the safety screen; after the wake-up you stand in the dungeon hall. Firs
 | Left mouse hold (still) / Space | Block |
 | Q | Skill swipe (locked in the slice; a friendly line at most every 30 s) |
 | F | Potion |
+| B | Bag (weapons: tap a tile to hold it, MERGE when you have 5; B or Esc closes) |
 
 Fight tips to check the design: stay ~2 m away, watch the cracks brighten and the red floor marker, press A or D for half a second just before the hit, then W in and click 2–3 times during its recovery, S back out. Hold Space for the blue (burst) marker. Tick **Reset Save On Start** to see the first-run lines and the tutorial again.
 
 Layout check: in the Game view try **1080×1920 Portrait** and **1920×1080 Landscape**. System messages always appear in one band above the control hints and below the crosshair, never over the HP / stamina / level / quest / boss bars or buttons.
 
 **Option B — XR Simulation:** untick Force No AR. Enable *XR Plug-in Management → Windows, Mac, Linux → XR Simulation*. Pick an environment in *Window → XR → AR Foundation → XR Environment*. Play, then use the simulation camera controls (RMB + WASD) to scan the floor.
+
+Weapon check (laptop): kill a monster near its lair → a coloured gem floats to you, "+1 Hound's Fang" (or Wickhook / Anvil Knuckles) card, the weapon appears in your right hand and swings with each click; damage numbers are higher. Press **B**: tiles with stars and "x1"; tap FISTS and back. Walk more than 12 m away and wait 45 s: the lair has a monster again. To test MERGE quickly, kill the same monster 5 times (or set `MergeRules.MergeCount` lower): a gold "!" on BAG, MERGE → one 2-star weapon in hand. Quit and Play again: bag and held weapon are kept.
 
 **Tests:** *Window → General → Test Runner → EditMode → Run All*.
 **Reset progress:** *MonarkX → Delete Save File*, or tick **Reset Save On Start** on the bootstrap.
@@ -112,13 +115,14 @@ Layout check: in the Game view try **1080×1920 Portrait** and **1920×1080 Land
 | 2 | Floor | Quiet hint to point at the floor; continues within about 10 s (15 s at most) |
 | 3 | Wake | Fade to black, heartbeat, red lids, two half-blinks, blur that swims, then sharp: you are **inside the dungeon hall**, no camera feed anywhere, no second faint |
 | 4 | System | Two short lines, in the band above the control hints (never over the bars) |
-| 4b | Tutorial | First run only: card with icon + ≤ 6 words; each step waits until you do it, then a big ✓: walk to the glowing spot, turn around, punch the crystal 3×, hold while the shard arrives, step out of the red circle, tap the throbbing POTION, follow the arrow |
+| 4b | Tutorial | First run only: card with icon + ≤ 6 words; each step waits until you do it, then a big ✓: walk to the glowing spot, turn around, punch the crystal 3×, hold while the shard arrives, step out of the red circle, tap the throbbing POTION, "Beat monsters. Get their weapons!" |
 | 5 | Stick | Thumb bottom left: the base appears under it, walking speed rises smoothly from the dead zone; tapping with another finger at the same time still punches; touching the stick never punches |
 | 6 | Walls | Walking (stick or real steps) into a wall or pillar stops you; you slide along it |
-| 7 | Compass | Arrow at the top points at the portal (far end, about 26 m) with its distance |
+| 7 | Compass | Faint arrow at the top points at the portal (far end, about 26 m) with its distance; no repeated "go to the portal" lines; quest says TRAIN |
 | 8 | Monsters | Monsters at their lairs idle, sniff and wander, heads/chests at eye level; they ignore you until you come close or punch one; only one fights at a time; target bar with its name at the top. When fighting: straight at you, stop, telegraph, strike, recover; never circling. Punching anywhere on the body lands (spark); a miss shows a grey puff. Taps and stick drags never say "LOCKED" |
 | 9 | Leash | Run more than 10 m away: it turns back, walks home, the bar disappears |
-| 10 | Kill | Glowing shards drop; walking over one shows "Obtained: Glass Shard Fragment"; first kill shows a codex entry; BAG lists items and the codex |
+| 10 | Kill | Its weapon and shards drop as glowing gems that float to you; big "+1 <weapon>" card; first weapon goes into the right hand and swings with each punch; BAG (bag picture, or B) shows tiles with stars and counts, tap to hold; 5 of one → gold "!" and MERGE; BOOK shows items and the codex |
+| 10b | Farming | Walk > 12 m from an emptied lair: after about 45 s its monster is back |
 | 11 | Portal | At the far end in front of the throne; walking into it → white flash → the boss realm (same hall, Gate-coloured) |
 | 12 | Boss | You start far from it; compass says BOSS; it idles/patrols/roars at the far end; at 8 m (or when hit) it roars and fights (telegraphs, stagger, phase 2, block the burst); retreat 14 m and it walks home and heals; stick works; real steps beyond 1.3 m darken the screen |
 | 13 | Victory | Rewards, LEVEL UP, GATE CLEARED, then an EXIT portal opens: walk in → back in the hall 2.2 m in front of a new (green, D-rank) portal; monsters show "Tier II" and hit harder |
@@ -168,7 +172,7 @@ ARCore and ARKit are both set to **Required**.
 ## Opening sequence
 1. A short safety screen over the camera view, then a quiet hint to point at the floor.
 2. The view fades to black and you wake up once (heartbeat, red eyelid glow, heavy blinks, double vision) **already inside a sealed dungeon hall**. The real room is gone.
-3. The System speaks for the first time (two short lines). First run: the tutorial card teaches move, look, punch, block, dodge, potion, then points to the portal.
-4. Explore and fight the hall monsters, or walk past them to the portal at the far end: whiteout, the boss realm, the Gatekeeper waiting at its far end.
+3. The System speaks for the first time (two short lines). First run: the tutorial card teaches move, look, punch, block, dodge, potion, then "beat monsters, get their weapons".
+4. Train on the hall monsters (their weapons go into your bag), then walk to the portal at the far end when ready: whiteout, the boss realm, the Gatekeeper waiting at its far end.
 
 On a returning run the System welcomes you back instead.

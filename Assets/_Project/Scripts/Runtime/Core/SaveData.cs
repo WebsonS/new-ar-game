@@ -29,11 +29,12 @@ namespace MonarkX.Core
         public int highestRankCleared = -1;
         public int portalsCleared;                          // hall Gates cleared: monster tier and which Gate opens next
         public List<string> codex = new List<string>();     // monster ids whose codex entry is unlocked
-        public List<ItemStackData> inventory = new List<ItemStackData>();
+        public List<ItemStackData> inventory = new List<ItemStackData>(); // weapons too: "weapon:<id>:<tier>" (MergeRules)
+        public string equippedWeapon;                       // a weapon key, empty = bare fists (older saves)
         public long savedAtUnix;
 
         public static SaveData FromRuntime(PlayerProgression p, Inventory inv, bool introSeen, int highestRankCleared,
-            int portalsCleared = 0, IEnumerable<string> codex = null)
+            int portalsCleared = 0, IEnumerable<string> codex = null, string equippedWeapon = null)
         {
             var data = new SaveData
             {
@@ -49,6 +50,7 @@ namespace MonarkX.Core
                 introSeen = introSeen,
                 highestRankCleared = highestRankCleared,
                 portalsCleared = portalsCleared,
+                equippedWeapon = equippedWeapon,
                 savedAtUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
             };
             if (codex != null) data.codex.AddRange(codex);

@@ -4,10 +4,12 @@ using UnityEngine;
 
 namespace MonarkX.Gameplay
 {
-    /// <summary>A glowing shard that floats over the floor where a monster fell. Walk over it to pick it up.</summary>
+    /// <summary>A glowing shard that floats over the floor where a monster fell. Walk near it and it flies to you.</summary>
     public class LootPickup : MonoBehaviour
     {
         private const float PickupRadius = 0.75f;
+        private const float MagnetRadius = 3.5f; // close by, it floats to the player: no hunting for drops on the floor
+        private const float MagnetSpeed = 3f;
 
         private Camera _cam;
         private Transform _gem;
@@ -59,7 +61,12 @@ namespace MonarkX.Gameplay
             if (Time.time < _armedAt || !_cam) return;
             var d = PlayerTarget.Position(_cam) - transform.position;
             d.y = 0f;
-            if (d.sqrMagnitude > PickupRadius * PickupRadius) return;
+            if (d.sqrMagnitude > MagnetRadius * MagnetRadius) return;
+            if (d.sqrMagnitude > PickupRadius * PickupRadius)
+            {
+                transform.position += Vector3.ClampMagnitude(d, MagnetSpeed * Time.deltaTime);
+                return;
+            }
             _onPickup?.Invoke();
             Destroy(gameObject);
         }
