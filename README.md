@@ -1,7 +1,7 @@
 # MONARK X AR — Vertical Slice
 
 A mobile AR action RPG (Android + iPhone). Unity 6 LTS, URP, AR Foundation 6.
-You start as a nobody with bare fists, a Gate tears open in your room, and the System starts giving orders.
+You start as a nobody with bare fists, wake up inside a sealed dungeon, and the System starts giving orders.
 
 > **Status: untested.** This code was written without Unity, so nothing here has been compiled, run in the Editor or run on a phone. Expect small fixes on the first import. Report console errors and they will be fixed.
 
@@ -13,23 +13,19 @@ You start as a nobody with bare fists, a Gate tears open in your room, and the S
 | `docs/03_BlenderAssets.md` | Poly and texture budgets, Blender → Unity pipeline (sculpt, retopo, bake, PBR, LOD, Rigify, FBX), animation and sound lists |
 
 ## What the slice contains
-1. **Wake-up intro**: black screen, procedural breathing, dream lines, eyelids blink open (two black bars), blur (URP Gaussian DoF volume plus a dark haze fallback), camera feed revealed.
-2. **System window**: floating panel with typewriter text and a message queue. Tap to skip.
-3. **Plane scan** (floor = lowest horizontal plane ≥ 0.5 m²) → **Safety screen** (2×2 m, surroundings, breaks).
-4. **Portal**: a crack tears open 2 m ahead on the floor (pale-cyan E-rank Gate, anchored with `ARAnchor`). Danger warning, then the Survival Quest with **[ACCEPT]**.
-5. **E-rank fight with fists** against 3 monsters, one at a time: Shardling → Glasshorn Skitter → Cinderjaw Whelp (placeholder obsidian bodies with emissive cyan spikes and eyes).
-   - **Tap** = punch (screen-centre sphere-cast, 2 m reach, 25° aim assist, cooldown from AGI)
-   - **Hold** = block (damage × (1 − BlockReduction))
-   - **Swipe** = skill → System says *Locked*
-   - **Step** = dodge. Monsters telegraph by pulling back and glowing brighter and faster. Your phone's position is recorded when the wind-up starts. Moving ≥ DodgeDistance (0.525 m at start) before the strike makes it miss.
-   - A critical hit during a wind-up staggers the monster.
-6. **Progression**: +40 XP per kill. **Kill #2 unlocks Inventory, Recovery Potion ×1 (POTION button appears) and Skill Points (+1).** Kill #3 → **Level 2** → time freezes → **Status window: allocate 3 stat points** with a live preview of every derived value.
-7. **Results**: Gate Cleared (title *Gate Survivor*) or Fallen → Enter Again / Reset Progress.
-8. **Comfort and safety**: 10-minute break reminder, "stay in your clear area" warning beyond 1.5 m, auto-pause when AR tracking is lost.
-9. **Save**: JSON (versioned, atomic, `.bak` fallback) in `Application.persistentDataPath`.
-10. **EditMode tests**: stat formulas, damage, XP table, progression unlocks, state machine, save round-trip.
-
-Rules implemented (from the GDD): **3 stat points per level**. **Potions + skill points unlock on the 2nd kill** (+1 potion, +1 skill point, then +1 skill point per level).
+One loop: **safety → wake up inside a sealed dungeon hall → first run: a short tutorial → roam the hall, fight its monsters if you want → walk into the portal at the far end → the boss realm (a big room; the boss lives at its far end) → boss → exit portal → back in the hall in front of a new portal, monsters one tier harder.**
+1. **Safety screen** (short, over the camera view) and a quiet floor scan.
+2. **One wake-up** (about 9 s): the view fades to black, heartbeat and breathing, red light through closed eyelids, two heavy half-blinks, double vision, then sharp. You are **already inside the dungeon hall**: there is no real-room wake and no second faint.
+3. **Dungeon hall** (about 24 × 36 m, `Art/DungeonHall/DungeonHall.fbx` or a procedural stand-in): opaque floor, walls and ceiling, no camera feed. The System speaks (two short lines).
+4. **Tutorial (first run only)**, in the start area, one thing at a time with a big card (animated icon, ≤ 6 words, big green ✓): move to a glowing spot → look around → punch a training crystal 3× → hold to block a slow shard → step out of a red circle → drink a potion (this unlocks potions and Skill Points) → "Beat monsters. Get their weapons!". Nothing can hurt you; a SKIP button appears if a step takes over 25 s.
+5. **Move**: on-screen **stick** bottom left (2.2 m/s, dead zone, the base appears under your thumb). Real steps still count, for dodging. Walls and pillars block both. Compass arrow at the top points to the portal.
+6. **Roaming monsters** (Vesk, Skrag, Whelp once imported, else Shardlings) at their lairs, 14–24 m in: they idle, sniff and wander, and ignore you until you come close or punch one. Only one fights you at a time; it gives up beyond 10 m. They are scaled so their head or chest is at your eye level (≥ 1.6 m). Souls movement: they come straight at you, stop at striking range facing you, telegraph, strike, recover, sometimes step back. No circling; they turn slowly enough to get behind. Kills drop loot you walk over, give XP and a codex entry (BAG).
+7. **The portal** stands at the **far end** of the hall, in front of the throne (about 26 m from the start), so you pass every lair on the way. Walk into it: whiteout.
+8. **Boss realm**: the same hall model again, recoloured in the Gate's colour, no monsters. You start at one end; the **boss (3–3.5 m tall) lives in its territory at the far end**, idling, patrolling and roaming. It fights when you come within 8 m or hit it; run more than 14 m from its territory and it walks home and slowly heals. Move with the stick / WASD as in the hall.
+9. **Rewards**: XP, level-up stat allocation, Results, then an **exit portal** opens: walk into it to return.
+10. **Back in the hall** in front of the portal. After a clear the next portal opens (D-rank Azure Shardmaw / Hask, then E again…) and every hall monster respawns ×1.35 HP and damage per clear ("Tier II"…).
+11. **Comfort and safety**: no flashing above 3 Hz, 10-minute break reminder, auto-pause when AR tracking is lost; in a boss fight in AR, walking more than 1.3 m of **real** steps from where the fight started darkens the screen (1.7 m pauses the boss). The stick never trips it.
+12. **Save**: JSON (versioned, atomic, `.bak` fallback), including cleared Gates and codex. **EditMode tests**: formulas, progression, boss attack selection, poise, stamina, hit zones, aggro token, leash, tier scaling, stick dead zone, loot, timings / layout JSON, boss territory and leash, Souls movement, body scale, punch reach, swipe gating, the tutorial steps, the HUD layout (portrait and landscape).
 
 ## Project layout
 ```
@@ -38,7 +34,8 @@ Assets/_Project/Scripts/Editor    MonarkX.Editor.asmdef    (MonarkX menu: scene 
 Assets/_Project/Tests/EditMode    MonarkX.Tests.EditMode.asmdef
 Packages/manifest.json            AR Foundation / ARCore / ARKit 6.0.3, URP 17.0.3, Input System 1.11.2, uGUI 2.0.0
 ```
-No prefabs, fonts or art are needed. The UI is built at runtime with uGUI and the built-in `LegacyRuntime.ttf` font. Monsters and the portal are primitives and procedural meshes. Sounds are synthesized until you assign clips in `GameContent`.
+No prefabs or fonts are needed. The UI is built at runtime with uGUI and the built-in `LegacyRuntime.ttf` font. Sounds are synthesized until you assign clips in `GameContent`.
+Art is optional: `Art/Shardmaw/Shardmaw.fbx`, `Art/Arena/Arena.fbx`, `Art/DungeonHall/DungeonHall.fbx` (+ `DungeonHall_layout.json`) and any monster `Art/<Name>/<Name>.fbx` (+ `README_timings.json`), all under `Assets/_Project`, with their PNG texture sets, are used once you run **MonarkX → Import Boss and Arena Art**. Without them the game uses a procedural Shardmaw, a procedural obsidian arena and a procedural hall; hall monsters use the Shardmaw model scaled to 0.45 with blue cracks.
 
 ## 1. Install (Windows)
 1. Install **Unity Hub**. Install **Unity 6 LTS (6000.0.x)** with these modules:
@@ -54,36 +51,48 @@ No prefabs, fonts or art are needed. The UI is built at runtime with uGUI and th
 3. **Set up URP** (skip if your project already uses a URP asset):
    1. *Project window → Create → Rendering → URP Asset (with Universal Renderer)*. This creates `New Universal Render Pipeline Asset` and `..._Renderer`.
    2. *Project Settings → Graphics → Default Render Pipeline* = that asset. Also set *Project Settings → Quality* → each level's *Render Pipeline Asset* = that asset (or leave it empty so the Graphics default is used).
-   3. Select the **Renderer** asset → **Add Renderer Feature → AR Background Renderer Feature**. **Without this the camera feed is black.**
+   3. Select the **Renderer** asset → **Add Renderer Feature → AR Background Renderer Feature**. **Without this the camera feed is black.** The project now adds it automatically when it opens; menu **MonarkX → Add AR Background Renderer Feature** forces it.
    4. Optional for glow: on the URP asset, enable **HDR** (Quality section).
    *Alternative:* create a new project from the Unity Hub **"AR Mobile"** template (URP and AR are already configured), then copy `Assets/_Project` and the `com.unity.test-framework` line from this manifest into it.
 4. **XR Plug-in Management** (*Project Settings → XR Plug-in Management*):
    - **Android tab**: tick **Google ARCore**.
    - **iOS tab**: tick **Apple ARKit**.
    - **Windows / Editor tab**: tick **XR Simulation** if you want simulated AR in the Editor (optional, see §3).
-   - Under *XR Plug-in Management → Google ARCore*: Requirement = **Required**. Under *Apple ARKit*: Requirement = **Required**.
+   - Under *XR Plug-in Management → Google ARCore*: Requirement = **Required**. Under *Apple ARKit*: Requirement = **Required**. The project sets both automatically when it opens (menu **MonarkX → Set AR Required** forces it again).
 5. Menu **MonarkX → Create Vertical Slice Scene**. This generates:
-   - `Assets/_Project/Data/*` (GameContent, PlayerConfig, XpCurve, GateRank_E, 3 MonsterDefinitions, Recovery Potion, MaterialLibrary)
+   - `Assets/_Project/Data/*` (GameContent, PlayerConfig, XpCurve, GateRank_E, GateRank_D, Boss_Shardmaw, Boss_AzureShardmaw, Recovery Potion, MaterialLibrary)
    - `Assets/_Project/Materials/*.mat` (URP materials, so the shaders are included in builds)
    - `Assets/_Project/Prefabs/ARPlane_MonarkX.prefab`
    - `Assets/_Project/Scenes/VerticalSlice.unity` with AR Session, XR Origin (Mobile AR) (camera + ARCameraManager + ARCameraBackground + TrackedPoseDriver), ARRaycastManager, ARPlaneManager, ARAnchorManager, EventSystem and **MonarkX Bootstrap**. The scene is added to Build Settings as index 0.
    If you created the URP asset *after* running this menu, delete `Assets/_Project/Materials` and `Assets/_Project/Data`, then run it again so the materials use URP shaders.
+6. Menu **MonarkX → Import Boss and Arena Art** (run it again whenever the FBX or PNGs change). It:
+   - sets `Shardmaw.fbx` to a **Generic** rig, renames its takes to `Idle`, `Stalk`, `Roar`, `SwipeR`, `SwipeL`, `Combo3`, `Slam`, `Lunge`, `ShardBurst`, `Stagger`, `Death` (Idle and Stalk loop) and builds `Shardmaw.controller` with one state per clip (code cross-fades by name; no transitions, no root motion);
+   - builds URP Lit materials from the `*_BaseColor`, `*_Normal`, `*_MetallicSmoothness`, `*_Emission(Mask)`, `*_AO` PNGs next to each FBX;
+   - imports `DungeonHall.fbx`: one URP material per `T_<Set>_<Map>.png` set (FBX material slots remapped by name, emission from the layout JSON), `COL_*` meshes → MeshColliders with renderers off, `DungeonHall.prefab`; links `DungeonHall_layout.json`;
+   - imports every other `Art/<Name>/<Name>.fbx` as a monster (Generic rig, one Animator state per clip, Idle/Wander/Chase loop) with its `README_timings.json`. To use one, create a *MonarkX → Monster Definition* asset with `Model Name` = `<Name>` and add it to `GameContent → Monsters`;
+   - saves `Shardmaw.prefab` and `Arena.prefab`, creates `Data/ArtLibrary.asset`, `Boss_Shardmaw`, `Boss_AzureShardmaw`, `GateRank_D`, `Monster_Shardling` if missing, and links them into `GameContent`.
+   A dialog lists anything missing (for example a clip name). Missing art falls back to the procedural versions.
 
 ## 3. Test in the Editor
-**Option A — No-AR fallback (fastest):** select **MonarkX Bootstrap** → tick **Force No AR** → Play.
-A grey floor appears at y = 0 with the camera at 1.5 m.
+**Option A — No-AR fallback (fastest):** select **MonarkX Bootstrap** → tick **Force No AR** (or use *MonarkX → Create Laptop Preview Scene*) → Play.
+Confirm the safety screen; after the wake-up you stand in the dungeon hall. First run: do the tutorial card's steps. Then train: beat monsters, collect their weapons, merge them; walk into the portal at the far end (about 26 m) when you feel ready.
 | Input | Action |
 |---|---|
-| Left mouse click | Tap (punch) |
-| Left mouse hold | Block |
-| Left mouse drag | Swipe |
-| WASD | Step (dodge) |
-| Right mouse drag | Look |
-| Space | Block |
-| Q | Swipe |
+| W A S D, or drag the on-screen stick (bottom left) | Walk (through the hall, into Gates) and step (out of hit zones) |
+| Left or right mouse drag | Look |
+| Left mouse click (without moving) | Tap (punch; lands when the body is within 1.4 m, at any height; the crosshair turns red when it would land) |
+| Left mouse hold (still) / Space | Block |
+| Q | Skill swipe (locked in the slice; a friendly line at most every 30 s) |
 | F | Potion |
+| B | Bag (weapons: tap a tile to hold it, MERGE when you have 5; B or Esc closes) |
+
+Fight tips to check the design: stay ~2 m away, watch the cracks brighten and the red floor marker, press A or D for half a second just before the hit, then W in and click 2–3 times during its recovery, S back out. Hold Space for the blue (burst) marker. Tick **Reset Save On Start** to see the first-run lines and the tutorial again.
+
+Layout check: in the Game view try **1080×1920 Portrait** and **1920×1080 Landscape**. System messages always appear in one band above the control hints and below the crosshair, never over the HP / stamina / level / quest / boss bars or buttons.
 
 **Option B — XR Simulation:** untick Force No AR. Enable *XR Plug-in Management → Windows, Mac, Linux → XR Simulation*. Pick an environment in *Window → XR → AR Foundation → XR Environment*. Play, then use the simulation camera controls (RMB + WASD) to scan the floor.
+
+Weapon check (laptop): kill a monster near its lair → a coloured gem floats to you, "+1 Hound's Fang" (or Wickhook / Anvil Knuckles) card, the weapon appears in your right hand and swings with each click; damage numbers are higher. Press **B**: tiles with stars and "x1"; tap FISTS and back. Walk more than 12 m away and wait 45 s: the lair has a monster again. To test MERGE quickly, kill the same monster 5 times (or set `MergeRules.MergeCount` lower): a gold "!" on BAG, MERGE → one 2-star weapon in hand. Quit and Play again: bag and held weapon are kept.
 
 **Tests:** *Window → General → Test Runner → EditMode → Run All*.
 **Reset progress:** *MonarkX → Delete Save File*, or tick **Reset Save On Start** on the bootstrap.
@@ -102,24 +111,25 @@ A grey floor appears at y = 0 with the camera at 1.5 m.
 ## 5. Test checklist (run on the phone)
 | # | Check | Expected |
 |---|---|---|
-| 1 | Launch | Black screen, breathing audio, two dream lines |
-| 2 | Wake | Eyelids blink twice, blurry camera feed sharpens. The System says "…You are awake. Good." |
-| 3 | Scan | Cyan plane overlay on the floor. "Floor confirmed" within about 10 s in a well-lit room |
-| 4 | Safety | Modal with the 2×2 m rules. Nothing proceeds until "MY AREA IS CLEAR" |
-| 5 | Portal | Vertical crack 2 m ahead, tears wide (about 2.2 m tall), stands on the floor, stays put when you walk around |
-| 6 | Quest | Danger warning, then the quest with ACCEPT. The HUD appears (Lv 1, HP 100/100, MP 60/60, XP 0/100) |
-| 7 | Spawn | Shardling emerges from the portal and walks to about 1.2 m from you |
-| 8 | Punch | Tap: fist jab, damage number, HP bar above the monster drops. About 3 punches kill a Shardling |
-| 9 | Telegraph | The monster pulls back and glows faster, "STEP ASIDE!" shows. Stepping about 0.5–0.6 m sideways → "DODGED" |
-| 10 | Block | Hold your finger down: "BLOCKING", hits show "BLOCKED −4" instead of about −8 |
-| 11 | Swipe | "Skill: [LOCKED]" |
-| 12 | Kill #2 | "New functions unlocked", POTION x1 and BAG buttons appear. Potion heals 40% |
-| 13 | Kill #3 | LEVEL UP. Time freezes. Status window with 3 points. +/− preview updates HP / crit / cooldown. CONFIRM |
-| 14 | Results | GATE CLEARED, title "Gate Survivor", Enter Again opens a new portal |
-| 15 | Death | Let monsters hit you → "YOU HAVE FALLEN", progress kept |
-| 16 | Persistence | Kill the app and relaunch: level, stats and potions are kept |
-| 17 | Safety | Walk more than 1.5 m from start → warning. Cover the camera → "Tracking lost", game pauses |
-| 18 | Perf | Stays smooth (about 60 fps). Phone not hot after 5 min |
+| 1 | Launch | Camera view with a short safety screen |
+| 2 | Floor | Quiet hint to point at the floor; continues within about 10 s (15 s at most) |
+| 3 | Wake | Fade to black, heartbeat, red lids, two half-blinks, blur that swims, then sharp: you are **inside the dungeon hall**, no camera feed anywhere, no second faint |
+| 4 | System | Two short lines, in the band above the control hints (never over the bars) |
+| 4b | Tutorial | First run only: card with icon + ≤ 6 words; each step waits until you do it, then a big ✓: walk to the glowing spot, turn around, punch the crystal 3×, hold while the shard arrives, step out of the red circle, tap the throbbing POTION, "Beat monsters. Get their weapons!" |
+| 5 | Stick | Thumb bottom left: the base appears under it, walking speed rises smoothly from the dead zone; tapping with another finger at the same time still punches; touching the stick never punches |
+| 6 | Walls | Walking (stick or real steps) into a wall or pillar stops you; you slide along it |
+| 7 | Compass | Faint arrow at the top points at the portal (far end, about 26 m) with its distance; no repeated "go to the portal" lines; quest says TRAIN |
+| 8 | Monsters | Monsters at their lairs idle, sniff and wander, heads/chests at eye level; they ignore you until you come close or punch one; only one fights at a time; target bar with its name at the top. When fighting: straight at you, stop, telegraph, strike, recover; never circling. Punching anywhere on the body lands (spark); a miss shows a grey puff. Taps and stick drags never say "LOCKED" |
+| 9 | Leash | Run more than 10 m away: it turns back, walks home, the bar disappears |
+| 10 | Kill | Its weapon and shards drop as glowing gems that float to you; big "+1 <weapon>" card; first weapon goes into the right hand and swings with each punch; BAG (bag picture, or B) shows tiles with stars and counts, tap to hold; 5 of one → gold "!" and MERGE; BOOK shows items and the codex |
+| 10b | Farming | Walk > 12 m from an emptied lair: after about 45 s its monster is back |
+| 11 | Portal | At the far end in front of the throne; walking into it → white flash → the boss realm (same hall, Gate-coloured) |
+| 12 | Boss | You start far from it; compass says BOSS; it idles/patrols/roars at the far end; at 8 m (or when hit) it roars and fights (telegraphs, stagger, phase 2, block the burst); retreat 14 m and it walks home and heals; stick works; real steps beyond 1.3 m darken the screen |
+| 13 | Victory | Rewards, LEVEL UP, GATE CLEARED, then an EXIT portal opens: walk in → back in the hall 2.2 m in front of a new (green, D-rank) portal; monsters show "Tier II" and hit harder |
+| 14 | Death (boss) | "YOU HAVE FALLEN" → RETURN TO THE HALL puts you in front of the same Gate |
+| 15 | Death (hall) | "YOU HAVE FALLEN" → GET UP puts you back at the start, monsters reset |
+| 16 | Persistence | Kill the app and relaunch: level, stats, items, codex, cleared Gates (tier) are kept; "Welcome back" |
+| 17 | Perf | Smooth (about 60 fps) in the hall, phone not hot after 5 min |
 
 ## 6. iOS build from Windows
 Unity on Windows can **export** the Xcode project but cannot sign or compile it. Pick one option (details in `docs/02_TechPlan.md` §8):
@@ -134,7 +144,35 @@ iOS Player Settings: **Camera Usage Description** = "MONARK X uses the camera to
 - The TrackedPoseDriver bindings are `<HandheldARInputDevice>/devicePosition|deviceRotation` plus `<XRHMD>/centerEye*`. If the camera does not move on device, delete the camera's TrackedPoseDriver and re-create the XR Origin through *GameObject → XR → XR Origin (Mobile AR)*, then re-assign it on the bootstrap.
 - The intro blur relies on URP Gaussian Depth of Field over the AR background. If it does not blur on your device, the dark haze overlay still sells the effect.
 - Bloom (`enableBloom`) needs post-processing on the camera. Turn it off if the frame rate drops.
-- Death effect is a scale-out placeholder. A Shader Graph dissolve comes with the art pass.
+- Boss death is a crumble into the floor. A Shader Graph dissolve comes later.
+- The hall is not an ARAnchor (the stick moves the XR Origin, and anchors would move with it), so on a long session tracking drift can slowly shift it. It is fully virtual, so drift is not visible against the room.
+- Until monster models land, Shardlings are the Shardmaw model scaled to 1.6 m and reuse its clips (Stalk for walking, Roar for alert); there is no Hit reaction clip.
+- Small monsters are scaled up at runtime (Vesk 0.9 m → 1.6 m, Whelp 0.69 m → 1.6 m, ×1.8–2.3), and their attack reach and walk speed scale with them; the art team's files keep the real sizes.
+- The hall model's stone portal ring near the start is now empty: the portal opens at the far end. The lair that sat in front of the throne is moved 4.5 m aside and toward the start in code (`HallLayout.ClearLairsAround`).
 
 ## Next stage (awaiting your approval)
-Feedback on the slice's feel, then replace the placeholders with Blender models (Shardling + FP arms), and add the E-rank boss **Obsidian Maw**.
+Playtest the boss loop (does Shardmaw feel fair and hard?), then tune numbers in `Boss_Shardmaw.asset` and `PlayerConfig.asset`. After that: the hero model for the third-person POVs and a second boss with its own moveset.
+
+## Debug POV switcher (development builds only)
+A **POV** button sits at the top right in the Editor and in Development Builds (`GameBootstrap.showDebugPov`). Each tap moves to the next view:
+- **First Person**: the phone is your eyes (default).
+- **Shoulder (AR)**: a placeholder hero stands 1.1 m ahead of the phone and mirrors your movement. The boss targets the hero, its hit zones test the hero, punches start from the hero, and the hero walks into Gates.
+- **Chase Cam** / **Top Down**: a virtual camera renders full screen with no camera feed. Only use these in a cleared area.
+
+Physical dodging works in every view. The AR step boundary always measures the phone's real movement, not the hero.
+
+## Monster art: Obsidian Shardmaw (first pass)
+`Art/Blender/shardmaw.py` builds the monster procedurally. Run `blender -b -P Art/Blender/shardmaw.py -- Art/Blender`, or pip `bpy` 5.0 with Python 3.11. It outputs `Shardmaw.blend`, `Shardmaw_LOD0.fbx` and `Shardmaw_preview.png`. This is a blockout, not the final model. Sculpting, retopology, bakes, rigging and LODs come next (see docs/03_BlenderAssets.md).
+
+## Players install only the game
+ARCore and ARKit are both set to **Required**.
+- **Android:** the Play Store only offers the game to ARCore-certified phones and installs *Google Play Services for AR* automatically with it. Most such phones already have it. Players never install anything by hand. When you sideload an APK while testing, the game asks to install it on first launch through ARCore's built-in prompt.
+- **iPhone:** ARKit is part of iOS. The App Store hides the game from devices that can't run it.
+
+## Opening sequence
+1. A short safety screen over the camera view, then a quiet hint to point at the floor.
+2. The view fades to black and you wake up once (heartbeat, red eyelid glow, heavy blinks, double vision) **already inside a sealed dungeon hall**. The real room is gone.
+3. The System speaks for the first time (two short lines). First run: the tutorial card teaches move, look, punch, block, dodge, potion, then "beat monsters, get their weapons".
+4. Train on the hall monsters (their weapons go into your bag), then walk to the portal at the far end when ready: whiteout, the boss realm, the Gatekeeper waiting at its far end.
+
+On a returning run the System welcomes you back instead.

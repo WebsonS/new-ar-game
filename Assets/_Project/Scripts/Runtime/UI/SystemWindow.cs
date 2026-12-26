@@ -3,12 +3,18 @@ using System.Collections;
 using System.Collections.Generic;
 using MonarkX.Audio;
 using MonarkX.Core;
+using MonarkX.Logic;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace MonarkX.UI
 {
-    /// <summary>The floating "System" window: queued messages, typewriter text, optional button. Unscaled time.</summary>
+    /// <summary>
+    /// The "System" messages: queued, typewriter text, optional button, unscaled time. Always shown in one band
+    /// (ScreenLayout.Message: above the control hints and the stick, below the crosshair) so they never cover the HP,
+    /// stamina, level, quest or boss bars or any button. The panel grows to fit its text (shrinking the font if needed)
+    /// and lets touches through to the game unless it shows a button.
+    /// </summary>
     public class SystemWindow : MonoBehaviour
     {
         private class Request
@@ -33,43 +39,37 @@ namespace MonarkX.UI
 
         public bool IsBusy => _queue.Count > 0 || _typing;
 
+        private const int BodyFont = 32;
+        private const float HeaderHeight = 38f;
+        private RectTransform _canvas;
+        private Vector2 _laidOutFor;
+        private string _fitted = "";
+
         public static SystemWindow Build(Transform canvasRoot, AudioHub audio)
         {
-            var panel = UIFactory.Panel(canvasRoot, "SystemWindow", UIFactory.PanelDark, true);
-            UIFactory.Place(panel.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0, -170),
-                new Vector2(980, 360));
+            var panel = UIFactory.Panel(canvasRoot, "SystemWindow", UIFactory.PanelDark, false);
             var w = panel.gameObject.AddComponent<SystemWindow>();
+            w._canvas = (RectTransform)canvasRoot;
             w._audio = audio;
             w._group = panel.gameObject.AddComponent<CanvasGroup>();
             w._group.alpha = 0f;
             w._group.blocksRaycasts = false;
 
-            // Whole panel is a tap target: finish typing / advance.
-            var tap = panel.gameObject.AddComponent<Button>();
-            tap.transition = Selectable.Transition.None;
-            tap.onClick.AddListener(w.OnPanelTapped);
+            var header = UIFactory.Label(panel.transform, "Header", "SYSTEM", 22, TextAnchor.UpperLeft, UIFactory.SystemBlue);
+            UIFactory.Place(header.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(20, -8), new Vector2(300, 28));
 
-            var header = UIFactory.Label(panel.transform, "Header", "[ SYSTEM ]", 30, TextAnchor.UpperLeft, UIFactory.SystemBlue);
-            UIFactory.Place(header.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(28, -16), new Vector2(600, 40));
-
-            var line = UIFactory.CreateImage(panel.transform, "Line", new Color(UIFactory.SystemBlue.r, UIFactory.SystemBlue.g, UIFactory.SystemBlue.b, 0.6f));
-            line.rectTransform.anchorMin = new Vector2(0, 1);
-            line.rectTransform.anchorMax = new Vector2(1, 1);
-            line.rectTransform.pivot = new Vector2(0.5f, 1);
-            line.rectTransform.anchoredPosition = new Vector2(0, -60);
-            line.rectTransform.sizeDelta = new Vector2(-56, 2);
-
-            w._body = UIFactory.Label(panel.transform, "Body", "", 40, TextAnchor.UpperLeft, Color.white);
+            w._body = UIFactory.Label(panel.transform, "Body", "", BodyFont, TextAnchor.UpperLeft, Color.white);
             var brt = w._body.rectTransform;
             brt.anchorMin = Vector2.zero;
             brt.anchorMax = Vector2.one;
-            brt.offsetMin = new Vector2(28, 90);
-            brt.offsetMax = new Vector2(-28, -74);
+            brt.offsetMin = new Vector2(20, 12);
+            brt.offsetMax = new Vector2(-20, -HeaderHeight);
 
-            w._actionButton = UIFactory.CreateButton(panel.transform, "Action", "OK", () => w._buttonPressed = true, 36);
+            w._actionButton = UIFactory.CreateButton(panel.transform, "Action", "OK", () => w._buttonPressed = true, 32);
             UIFactory.Place((RectTransform)w._actionButton.transform, new Vector2(1, 0), new Vector2(1, 0),
-                new Vector2(-24, 18), new Vector2(260, 70));
+                new Vector2(-16, 12), new Vector2(240, 64));
             w._actionButton.gameObject.SetActive(false);
+            w.Fit("");
 
             w.StartCoroutine(w.Pump());
             return w;
@@ -100,10 +100,32 @@ namespace MonarkX.UI
             _queue.Clear();
         }
 
-        private void OnPanelTapped()
+        private void Update()
         {
-            if (_typing) _skipTyping = true;
-            else _advance = true;
+            if (_canvas && (_canvas.rect.size - _laidOutFor).sqrMagnitude > 1f) Fit(_fitted);
+        }
+
+        /// <summary>Places the panel in the message band and sizes it to the text: smaller font before it ever outgrows the band.</summary>
+        private void Fit(string text)
+        {
+            _fitted = text;
+            var c = _canvas ? _canvas.rect.size : new Vector2(1080f, 1920f);
+            _laidOutFor = c;
+            var band = ScreenLayout.Message(c);
+            var rt = (RectTransform)transform;
+            bool button = _actionButton && _actionButton.gameObject.activeSelf;
+            float extra = HeaderHeight + 12f + (button ? 76f : 0f);
+            _body.rectTransform.offsetMin = new Vector2(20f, button ? 88f : 12f);
+            float height = band.height;
+            for (int size = BodyFont; size >= 22; size -= 4)
+            {
+                _body.fontSize = size;
+                ScreenLayout.Apply(rt, new Rect(band.x, band.y, band.width, band.height)); // full width first, so the text wraps correctly
+                _body.text = text;
+                height = Mathf.Min(band.height, _body.preferredHeight + extra);
+                if (_body.preferredHeight + extra <= band.height) break;
+            }
+            ScreenLayout.Apply(rt, new Rect(band.x, band.y, band.width, Mathf.Max(70f, height)));
         }
 
         private IEnumerator Pump()
@@ -118,7 +140,12 @@ namespace MonarkX.UI
 
                 var r = _queue.Dequeue();
                 if (r.Done) continue;
-                _group.blocksRaycasts = true;
+                bool hasButton = !string.IsNullOrEmpty(r.ButtonLabel);
+                _actionButton.gameObject.SetActive(hasButton);
+                if (hasButton) UIFactory.SetButtonLabel(_actionButton, r.ButtonLabel);
+                Fit(r.Text);
+                _body.text = "";
+                _group.blocksRaycasts = hasButton; // otherwise the band never eats a punch, a block or the stick
                 yield return Fade(1f, 0.15f);
                 if (_audio) _audio.Play(Sfx.SystemChime, 0.6f);
 
@@ -137,17 +164,15 @@ namespace MonarkX.UI
                         i = close >= 0 ? close + 1 : i + 1;
                     }
                     else i++;
-                    _body.text = full.Substring(0, i);
+                    _body.text = CloseOpenTags(full.Substring(0, i));
                     yield return new WaitForSecondsRealtime(delay);
                 }
                 _body.text = full;
                 _typing = false;
 
-                if (!string.IsNullOrEmpty(r.ButtonLabel))
+                if (hasButton)
                 {
                     _buttonPressed = false;
-                    UIFactory.SetButtonLabel(_actionButton, r.ButtonLabel);
-                    _actionButton.gameObject.SetActive(true);
                     while (!_buttonPressed) yield return null;
                     _actionButton.gameObject.SetActive(false);
                 }
@@ -161,7 +186,7 @@ namespace MonarkX.UI
                 }
 
                 r.Done = true;
-                if (_queue.Count == 0) _group.blocksRaycasts = false;
+                _group.blocksRaycasts = false;
             }
         }
 
@@ -176,6 +201,34 @@ namespace MonarkX.UI
                 yield return null;
             }
             _group.alpha = target;
+        }
+    
+        /// <summary>Legacy UI Text prints rich-text tags literally when they are unbalanced, so while typing
+        /// we append the closing tags for every tag that is still open in the visible prefix.</summary>
+        private static string CloseOpenTags(string prefix)
+        {
+            var open = new System.Collections.Generic.List<string>();
+            int i = 0;
+            while ((i = prefix.IndexOf('<', i)) >= 0)
+            {
+                int close = prefix.IndexOf('>', i);
+                if (close < 0) break;
+                string tag = prefix.Substring(i + 1, close - i - 1);
+                if (tag.StartsWith("/"))
+                {
+                    if (open.Count > 0) open.RemoveAt(open.Count - 1);
+                }
+                else
+                {
+                    int cut = tag.IndexOfAny(new[] { '=', ' ' });
+                    open.Add(cut >= 0 ? tag.Substring(0, cut) : tag);
+                }
+                i = close + 1;
+            }
+            if (open.Count == 0) return prefix;
+            var sb = new System.Text.StringBuilder(prefix);
+            for (int k = open.Count - 1; k >= 0; k--) sb.Append("</").Append(open[k]).Append('>');
+            return sb.ToString();
         }
     }
 }

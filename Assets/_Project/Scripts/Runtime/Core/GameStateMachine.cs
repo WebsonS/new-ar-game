@@ -6,10 +6,10 @@ namespace MonarkX.Core
     public enum GameState
     {
         None,
-        Intro,
-        PlaneScan,
         Safety,
-        PortalOpen,
+        PlaneScan,
+        Intro,
+        Explore, // walking the dungeon hall: roaming monsters, the Gate
         Combat,
         LevelUp,
         Results
@@ -20,14 +20,14 @@ namespace MonarkX.Core
     {
         private static readonly Dictionary<GameState, GameState[]> Allowed = new Dictionary<GameState, GameState[]>
         {
-            { GameState.None, new[] { GameState.Intro } },
-            { GameState.Intro, new[] { GameState.PlaneScan } },
-            { GameState.PlaneScan, new[] { GameState.Safety } },
-            { GameState.Safety, new[] { GameState.PortalOpen } },
-            { GameState.PortalOpen, new[] { GameState.Combat } },
+            { GameState.None, new[] { GameState.Safety } },
+            { GameState.Safety, new[] { GameState.PlaneScan } },
+            { GameState.PlaneScan, new[] { GameState.Intro } },
+            { GameState.Intro, new[] { GameState.Explore } },
+            { GameState.Explore, new[] { GameState.Combat, GameState.LevelUp, GameState.Results } }, // level up / fall in the hall
             { GameState.Combat, new[] { GameState.LevelUp, GameState.Results } },
-            { GameState.LevelUp, new[] { GameState.Combat, GameState.Results } },
-            { GameState.Results, new[] { GameState.PortalOpen, GameState.Intro } },
+            { GameState.LevelUp, new[] { GameState.Combat, GameState.Results, GameState.Explore } },
+            { GameState.Results, new[] { GameState.Explore } },
         };
 
         public GameState Current { get; private set; } = GameState.None;

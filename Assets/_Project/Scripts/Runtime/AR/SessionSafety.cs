@@ -6,22 +6,18 @@ using UnityEngine.XR.ARSubsystems;
 namespace MonarkX.AR
 {
     /// <summary>
-    /// Comfort and safety: break reminders, play-area boundary warning, and pause on tracking loss.
+    /// Comfort and safety: break reminders and pause on tracking loss.
+    /// (Staying inside the cleared area is enforced in the arena by Gameplay.ArenaBoundary.)
     /// </summary>
     public class SessionSafety : MonoBehaviour
     {
         public float reminderMinutes = 10f;
-        public float playAreaRadius = 1.5f;
-        public float boundaryWarningCooldown = 6f;
 
         private Camera _camera;
         private bool _running;
         private bool _arMode;
         private float _elapsed;
         private float _nextReminder;
-        private Vector3 _center;
-        private bool _hasCenter;
-        private float _nextBoundaryWarning;
         private bool _trackingPaused;
 
         public float ElapsedSeconds => _elapsed;
@@ -40,12 +36,6 @@ namespace MonarkX.AR
             _nextReminder = reminderMinutes * 60f;
         }
 
-        public void SetPlayAreaCenter(Vector3 worldPos)
-        {
-            _center = worldPos;
-            _hasCenter = true;
-        }
-
         private void OnEnable() => ARSession.stateChanged += OnSessionStateChanged;
         private void OnDisable() => ARSession.stateChanged -= OnSessionStateChanged;
 
@@ -59,18 +49,6 @@ namespace MonarkX.AR
                 _nextReminder += reminderMinutes * 60f;
                 EventBus.Publish(new SystemMessageEvent(
                     $"You have been inside the Gate for {Mathf.RoundToInt(_elapsed / 60f)} minutes. Rest your eyes and arms. Take a break when this fight ends.", 6f));
-            }
-
-            if (_hasCenter && _camera && Time.unscaledTime >= _nextBoundaryWarning)
-            {
-                var d = _camera.transform.position - _center;
-                d.y = 0f;
-                if (d.magnitude > playAreaRadius)
-                {
-                    _nextBoundaryWarning = Time.unscaledTime + boundaryWarningCooldown;
-                    EventBus.Publish(new CenterFlashEvent("STAY IN YOUR CLEAR AREA", new Color(1f, 0.75f, 0.2f)));
-                    EventBus.Publish(new SystemMessageEvent("Warning: you are leaving your cleared area. Step back toward the centre.", 3f));
-                }
             }
         }
 

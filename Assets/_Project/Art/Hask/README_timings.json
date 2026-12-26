@@ -1,0 +1,108 @@
+{
+ "fps": 30,
+ "rig": "Generic",
+ "facing": "+Z",
+ "stalkMetresPerSecond": 0.75,
+ "notes": "Clips are in place. Kneel is the 3 s poise break, Stagger a short flinch. Salute is the intro. Pick OneToll or TwoTolls at random: they start identically.",
+ "clips": {
+  "Idle": {
+   "length": 4.0,
+   "loop": true
+  },
+  "Stalk": {
+   "length": 1.8,
+   "loop": true
+  },
+  "Salute": {
+   "length": 3.8
+  },
+  "GateSlam": {
+   "length": 4.3,
+   "hits": [
+    [
+     1.66,
+     1.85
+    ]
+   ],
+   "zone": "box",
+   "range": 2.7,
+   "blockOnly": false
+  },
+  "ThresholdSweep": {
+   "length": 3.7,
+   "hits": [
+    [
+     1.24,
+     1.6
+    ]
+   ],
+   "zone": "arc",
+   "range": 2.8,
+   "blockOnly": false
+  },
+  "DragAndRise": {
+   "length": 3.8,
+   "hits": [
+    [
+     1.4,
+     1.64
+    ]
+   ],
+   "zone": "box",
+   "range": 2.8,
+   "blockOnly": false
+  },
+  "ShoulderBar": {
+   "length": 2.9,
+   "hits": [
+    [
+     1.1,
+     1.36
+    ]
+   ],
+   "zone": "line",
+   "range": 1.5,
+   "blockOnly": false
+  },
+  "TwoTolls": {
+   "length": 4.7,
+   "hits": [
+    [
+     1.17,
+     1.42
+    ],
+    [
+     2.56,
+     2.8
+    ]
+   ],
+   "zone": "arc",
+   "range": 3.0,
+   "blockOnly": false
+  },
+  "Kneel": {
+   "length": 5.0
+  },
+  "Death": {
+   "length": 5.2
+  },
+  "Roar": {
+   "length": 2.5
+  },
+  "Stagger": {
+   "length": 1.5
+  },
+  "OneToll": {
+   "length": 3.0,
+   "hits": [
+    [
+     1.17,
+     1.42
+    ]
+   ],
+   "zone": "arc",
+   "range": 2.8,
+   "blockOnly": false
+  }
+ }
+}

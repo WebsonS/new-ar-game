@@ -1,0 +1,7 @@
+{
+  "id": "Wickhook",
+  "name": "Wickhook",
+  "monster": "Skrag",
+  "damageBonus": 4,
+  "description": "Skrag's hook. The ember in the cage never goes out."
+}

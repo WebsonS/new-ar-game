@@ -18,7 +18,27 @@ namespace MonarkX.Core
             _path = Path.Combine(directory, fileName);
         }
 
+        // Each Unity project copy has its own productName (MonarkX / MonarkX-Test), so its own persistentDataPath folder.
         public static SaveService CreateDefault() => new SaveService(Application.persistentDataPath);
+
+        /// <summary>True when a save file exists but could not be read: the game must not overwrite it with a fresh one.</summary>
+        public bool LastLoadFailed { get; private set; }
+
+        private string BackupDir => Path.Combine(Path.GetDirectoryName(_path), "save_backups");
+
+        /// <summary>Copies (or moves) the save into save_backups/&lt;time&gt;-&lt;why&gt;.json. Nothing is ever really deleted.</summary>
+        private void Backup(string source, string why, bool move)
+        {
+            try
+            {
+                if (!File.Exists(source)) return;
+                Directory.CreateDirectory(BackupDir);
+                var dest = Path.Combine(BackupDir, $"{DateTime.Now:yyyyMMdd-HHmmss}-{why}{Path.GetExtension(source)}");
+                if (File.Exists(dest)) dest = Path.Combine(BackupDir, $"{DateTime.Now:yyyyMMdd-HHmmss-fff}-{why}{Path.GetExtension(source)}");
+                if (move) File.Move(source, dest); else File.Copy(source, dest);
+            }
+            catch (Exception e) { Debug.LogWarning($"[SaveService] Backup failed: {e.Message}"); }
+        }
 
         public string FilePath => _path;
         public bool Exists => File.Exists(_path);
@@ -29,6 +49,9 @@ namespace MonarkX.Core
             data.version = CurrentVersion;
             data.savedAtUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             string json = JsonUtility.ToJson(data, true);
+            // a save that would drop the level keeps the old one aside first (this is how a lost Level 4 could come back)
+            var current = TryRead(_path);
+            if (current != null && data.level < current.level) Backup(_path, $"level{current.level}-before-drop", false);
             string tmp = _path + ".tmp";
             string bak = _path + ".bak";
             try
@@ -50,25 +73,25 @@ namespace MonarkX.Core
         /// <summary>Returns null when there is no usable save.</summary>
         public SaveData Load()
         {
-            var data = TryRead(_path);
-            if (data != null) return data;
-            if (File.Exists(_path))
+            LastLoadFailed = false;
+            for (int attempt = 0; attempt < 3; attempt++) // a file briefly locked by a backup or sync tool is not corrupt
             {
-                try
-                {
-                    string corrupt = _path + ".corrupt";
-                    if (File.Exists(corrupt)) File.Delete(corrupt);
-                    File.Move(_path, corrupt);
-                }
-                catch (Exception e) { Debug.LogWarning($"[SaveService] {e.Message}"); }
+                var data = TryRead(_path);
+                if (data != null) return data;
+                if (!File.Exists(_path)) break;
+                System.Threading.Thread.Sleep(100);
             }
-            return TryRead(_path + ".bak");
+            if (File.Exists(_path)) Backup(_path, "unreadable", false); // keep it; never rename it away
+            var bak = TryRead(_path + ".bak");
+            LastLoadFailed = bak == null && File.Exists(_path);
+            return bak;
         }
 
+        /// <summary>"Delete" moves every save file into save_backups, so a wrong click or a test setting can be undone.</summary>
         public void Delete()
         {
             foreach (var p in new[] { _path, _path + ".bak", _path + ".tmp", _path + ".corrupt" })
-                if (File.Exists(p)) File.Delete(p);
+                Backup(p, "deleted-" + Path.GetFileName(p).Replace(DefaultFileName, "save"), true);
         }
 
         private static SaveData TryRead(string path)
