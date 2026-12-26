@@ -21,6 +21,8 @@ namespace MonarkX.UI
         private CanvasGroup _group;
 
         public Vector2 Value { get; private set; }
+        /// <summary>A thumb is on the stick right now.</summary>
+        public bool IsHeld => _pointer != int.MinValue;
 
         public static VirtualStick Build(Transform parent)
         {

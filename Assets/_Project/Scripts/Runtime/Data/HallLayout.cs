@@ -15,6 +15,7 @@ namespace MonarkX.Data
         public List<Vector3> Lairs = new List<Vector3> { new Vector3(-8f, 0f, 14f), new Vector3(9f, 0f, 20f), new Vector3(0f, 0f, 28f) };
         public Vector3 BoundsMin = new Vector3(-12f, 0f, -4f);
         public Vector3 BoundsMax = new Vector3(12f, 6f, 32f);
+        public Vector3? Throne;          // the far-end throne, when the art team's file has one
 
         // Optional, from the art team's file (0 / null = use the code defaults).
         public float PortalRingRadius;  // inner radius of a modelled portal ring; Portal.y is then the ring centre height
@@ -38,6 +39,7 @@ namespace MonarkX.Data
 
             if (Find(root, out var start, "playerStart", "player_start", "start", "spawn")) l.PlayerStart = start;
             if (Find(root, out var portal, "portal", "portalPosition", "portal_position", "gate")) l.Portal = portal;
+            if (Find(root, out var throne, "throne")) l.Throne = throne;
             var portalObj = MiniJson.Obj(root, "portal");
             l.PortalRingRadius = (float)MiniJson.Num(portalObj, "ringInnerRadius", 0);
             l.PortalFloorY = (float)MiniJson.Num(portalObj, "daisTopY", 0);
@@ -113,6 +115,26 @@ namespace MonarkX.Data
             if (!(o is List<object> l) || l.Count < 3 || !(l[0] is double r) || !(l[1] is double g) || !(l[2] is double b)) return false;
             c = new Color((float)r, (float)g, (float)b);
             return true;
+        }
+
+        /// <summary>
+        /// Floor spot of the hall's Gate (and the boss's territory in its realm): the far end, in front of the throne dais,
+        /// so the player walks past every lair first. The modelled ring near the start (Portal) stays empty.
+        /// </summary>
+        public Vector3 FarEnd => Throne.HasValue
+            ? new Vector3(Throne.Value.x, 0f, Throne.Value.z - 4.3f)
+            : new Vector3((BoundsMin.x + BoundsMax.x) * 0.5f, 0f, BoundsMax.z - 6f);
+
+        /// <summary>Moves lairs closer than <paramref name="radius"/> to <paramref name="spot"/> aside and toward the start, so no monster camps on the Gate.</summary>
+        public void ClearLairsAround(Vector3 spot, float radius)
+        {
+            for (int i = 0; i < Lairs.Count; i++)
+            {
+                var l = Lairs[i];
+                if (new Vector2(l.x - spot.x, l.z - spot.z).sqrMagnitude >= radius * radius) continue;
+                var moved = new Vector3(spot.x + (l.x <= spot.x ? -4.5f : 4.5f), l.y, spot.z - 4.5f);
+                Lairs[i] = Clamp(moved, 2f);
+            }
         }
 
         /// <summary>Clamps a hall-space point inside the bounds, <paramref name="margin"/> metres from the walls.</summary>

@@ -315,6 +315,36 @@ namespace MonarkX.EditorTools
                     foreach (var h in a.hits) // 2–3 frame windows: keep at least 0.1 s so a slow frame can't skip them
                         if (h.end - h.start < 0.1f) h.end = h.start + 0.1f;
                 }
+                // Timings measure reach to the hand or jaw; the player is a point, so add a body radius. An attack may start
+                // anywhere its hit reaches, and the monster fights from where at least two of its attacks can land.
+                foreach (var a in m.attacks)
+                {
+                    foreach (var h in a.hits)
+                    {
+                        var z = h.zone;
+                        z.range += 0.3f;
+                        h.zone = z;
+                    }
+                    a.maxRange = a.hits.Max(h => h.zone.range) * 0.9f;
+                }
+                // the monster thread measured where each attack should start (root to player) on the real-size models
+                if (MiniJson.Arr(data, "attacks") is IEnumerable<object> rows)
+                    foreach (var row in rows.OfType<Dictionary<string, object>>())
+                    {
+                        var a = m.attacks.FirstOrDefault(x => x.clip == MiniJson.Str(row, "clip"));
+                        float start = (float)MiniJson.Num(row, "start_distance", MiniJson.Num(row, "stop_at", 0));
+                        if (a != null && start > 0f) a.maxRange = start;
+                    }
+                // body radius for hall collision and how close it may stand (Vesk's head reaches far forward)
+                m.bodyRadius = (float)MiniJson.Num(data, "body_radius_m",
+                    art.name == "Vesk" ? 0.8 : art.name == "Whelp" ? 0.75 : art.name == "Skrag" ? 0.45 : 0.35);
+                var reaches = m.attacks.Select(a => a.maxRange).OrderByDescending(r => r).ToArray();
+                if (reaches.Length > 0)
+                {
+                    m.preferredMax = reaches[Mathf.Min(1, reaches.Length - 1)]; // at least two attacks can land from here
+                    m.preferredMin = Mathf.Max(m.bodyRadius * 2.5f, m.preferredMax - 0.6f);
+                    if (m.preferredMin > m.preferredMax - 0.2f) m.preferredMax = m.preferredMin + 0.2f;
+                }
                 // what it does while it hasn't noticed the player (Skrag sorts loot, the Whelp gnaws)
                 // Monster_*.asset starts as a Shardling copy with Shardmaw clip names: use the model's own
                 string Has(string clip, string fb) => clips != null && clips.ContainsKey(clip) ? clip : fb;
@@ -324,6 +354,8 @@ namespace MonarkX.EditorTools
                 m.hitClip = Has("Hit", "");
                 m.staggerClip = Has("Stagger", "");
                 m.deathClip = Has("Death", "");
+                m.combatIdleClip = Has("CombatIdle", "");
+                m.backStepClip = Has("BackStep", "");
                 m.idleClip = new[] { "Rummage", "Gnaw" }.FirstOrDefault(c => clips != null && clips.ContainsKey(c)) ?? "Idle";
                 EditorUtility.SetDirty(m);
                 defs.Add(m);

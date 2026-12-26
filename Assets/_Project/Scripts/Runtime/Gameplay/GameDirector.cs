@@ -36,21 +36,21 @@ namespace MonarkX.Gameplay
         public PromptPanel InventoryPrompt;
         public StatAllocationPanel Stats;
         public ArenaBoundary Boundary;
+        public TutorialCard Tutorial;
         public ARCameraBackground CameraBackground; // null without AR
         public GameObject FallbackGround;          // null with AR
     }
 
     /// <summary>
     /// Owns the GameStateMachine and runs the loop:
-    /// Safety → floor scan → Intro (one wake-up, eyes open inside the sealed dungeon hall) → Explore (move stick,
-    /// roaming monsters you may fight, a Gate 5–6 steps ahead) → walk into the Gate → whiteout → closed arena →
-    /// Combat (boss) → rewards / LevelUp → Results → back in the hall in front of a new Gate, monsters one tier harder.
+    /// Safety → floor scan → Intro (one wake-up, eyes open inside the sealed dungeon hall) → first run: Tutorial →
+    /// Explore (move stick, roaming monsters you may fight, the Gate at the far end past every lair) → walk into the
+    /// Gate → whiteout → the boss realm (a second, recoloured hall; the boss in its territory at the far end) →
+    /// Combat → rewards / LevelUp → Results → exit portal → back in the hall in front of a new Gate, monsters one tier harder.
     /// </summary>
-    public class GameDirector : MonoBehaviour
+    public partial class GameDirector : MonoBehaviour
     {
         private const float PortalHeight = 2.6f;
-        private const float BossSpawnDistance = 1.8f;
-        private const float LaptopArenaScale = 1.8f; // no real room to fit into without AR: a bigger arena shows the whole boss and leaves space to dodge
         private const float ReturnDistance = 2.2f;   // stand this far in front of the Gate when coming back
         private const float AssumedEyeHeight = 1.45f; // floor estimate when no floor plane is found
         private const float HallFarClip = 45f;
@@ -63,7 +63,7 @@ namespace MonarkX.Gameplay
 
         private GameServices _s;
         private float _floorY;
-        private bool _introSeen;
+        private bool _introSeen, _tutorialDone;
         private int _highestRankCleared = -1;
         private int _portalsCleared;
         private readonly HashSet<string> _codex = new HashSet<string>();
@@ -74,21 +74,20 @@ namespace MonarkX.Gameplay
         private GateRankDefinition _portalGate;
         private readonly List<MonsterController> _monsters = new List<MonsterController>();
         private readonly Queue<(MonsterDefinition def, int xp)> _pendingKills = new Queue<(MonsterDefinition, int)>();
-        private ArenaRoot _arena;
+        private DungeonHall _realm;
+        private Portal _exit;
         private BossController _boss;
         private bool _playerDied;
         private bool _resetRequested;
         private bool _statusOpen;
         private float _fightStart;
-        private int _tutStep;
-        private bool _tutBlock, _tutStagger, _tutAggro;
+        private bool _tutBlock, _tutStagger, _tutAggro, _tutDodge;
         private int _tooFarHints;
 
         public GameStateMachine Fsm { get; } = new GameStateMachine();
 
-        private float ArenaScale => _s.ArMode ? 1f : LaptopArenaScale;
-
-        private bool Tutorial => _s.Progression.TotalKills == 0;
+        /// <summary>Short fight hints until the first kill.</summary>
+        private bool FirstFights => _s.Progression.TotalKills == 0;
 
         public void Init(GameServices services)
         {
@@ -108,6 +107,7 @@ namespace MonarkX.Gameplay
             {
                 data.ApplyTo(_s.Progression, _s.Inventory);
                 _introSeen = data.introSeen;
+                _tutorialDone = data.tutorialDone || data.totalKills > 0; // saves from before the tutorial existed
                 _highestRankCleared = data.highestRankCleared;
                 _portalsCleared = Mathf.Max(0, data.portalsCleared);
                 if (data.codex != null) _codex.UnionWith(data.codex);
@@ -176,18 +176,20 @@ namespace MonarkX.Gameplay
             _s.Audio.Play(Sfx.SystemChime);
             if (!returning)
             {
-                yield return _s.System.ShowAndWait("…You are awake. Good.");
-                yield return _s.System.ShowAndWait("Player detected. You have been selected.");
-                yield return _s.System.ShowAndWait("You are inside a sealed dungeon. A Gate has opened ahead of you.", null, 2.5f);
-                yield return _s.System.ShowAndWait(_s.ArMode
-                    ? "Move with the stick (bottom left). Monsters roam this hall: they leave you alone unless you get close or strike first.\n<b>Walk into the Gate</b> when you are ready."
-                    : "Move with the stick or WASD. Monsters roam this hall: they leave you alone unless you get close or strike first.\n<b>Walk into the Gate</b> when you are ready.", null, 3f);
+                yield return _s.System.ShowAndWait("…You are awake.");
+                yield return _s.System.ShowAndWait("Player detected. You have been chosen.");
             }
             else
+                yield return _s.System.ShowAndWait($"Welcome back, {_s.Progression.Title}.", null, 2f);
+
+            if (!_tutorialDone)
             {
-                yield return _s.System.ShowAndWait(
-                    $"Welcome back, {_s.Progression.Title}. The hall remembers you.\n<b>{_portalGate.displayName}</b> is open.", null, 2.5f);
+                yield return RunTutorial();
+                _tutorialDone = true;
+                SaveNow();
             }
+            SpawnMonsters(); // after the tutorial, so nothing interrupts it
+            _s.System.Enqueue("Find the portal at the far end. Monsters only fight if you go near.", 4f);
 
             while (true)
             {
@@ -195,10 +197,9 @@ namespace MonarkX.Gameplay
                 if (_resetRequested) { ResetGame(); yield break; }
 
                 var gate = _portalGate;
-                var facing = -_portal.transform.forward; // the direction they walked
                 _s.System.ClearQueue();
                 _s.Audio.Play(Sfx.Rush);
-                yield return _s.Fx.Whiteout(() => BuildArena(facing, gate));
+                yield return _s.Fx.Whiteout(() => BuildRealm(gate));
 
                 bool won = false;
                 yield return Fight(gate, v => won = v);
@@ -260,7 +261,6 @@ namespace MonarkX.Gameplay
             SetRealRoomVisible(false);
             _s.Locomotion.SetHall(_hall);
             OpenHallPortal(true);
-            SpawnMonsters();
         }
 
         private void OpenHallPortal(bool instant)
@@ -268,21 +268,14 @@ namespace MonarkX.Gameplay
             if (_portal) Destroy(_portal.gameObject);
             _portalGate = _s.Content.GateAfter(_portalsCleared);
             var layout = _hall.Layout;
-            var pos = _hall.ToWorld(layout.Portal);
-            float height = PortalHeight;
-            if (layout.PortalRingRadius > 0f && layout.Portal.y > 0.5f) // fill the hall's modelled stone ring
-            {
-                height = Mathf.Min(PortalHeight, layout.PortalRingRadius * 2f * 0.96f);
-                pos.y = _hall.FloorY + layout.Portal.y - height * 0.5f;
-            }
+            // far end, on the floor in front of the throne dais: the player passes every lair on the way
+            var pos = _hall.ToWorld(layout.FarEnd);
             var toStart = _hall.ToWorld(layout.PlayerStart) - pos;
             toStart.y = 0f;
             if (toStart.sqrMagnitude < 0.01f) toStart = -_hall.transform.forward;
             _portal = Portal.Create(new Pose(pos, Quaternion.LookRotation(toStart.normalized, Vector3.up)),
-                _portalGate.portalColor, _s.Content.materials, height);
+                _portalGate.portalColor, _s.Content.materials, PortalHeight);
             _portal.transform.SetParent(_hall.transform, true);
-            var glow = _portal.transform.Find("FloorGlow"); // keep the floor ring on the dais, not in the air
-            if (glow) glow.position = new Vector3(glow.position.x, _hall.FloorY + layout.PortalFloorY + 0.01f, glow.position.z);
             _portal.SetLabel($"{_portalGate.displayName}\n<size=40>{_s.Content.BossFor(_portalGate).displayName}</size>", _portalGate.portalColor);
             if (instant) _portal.OpenInstant();
             else StartCoroutine(_portal.Open(_s.Audio));
@@ -341,7 +334,7 @@ namespace MonarkX.Gameplay
                 if (Time.unscaledTime > nextHint)
                 {
                     nextHint = Time.unscaledTime + 60f;
-                    _s.System.Enqueue("The Gate is waiting. Follow the arrow at the top of the screen.", 3f);
+                    _s.System.Enqueue("Follow the arrow to the portal.", 3f);
                 }
                 yield return null;
             }
@@ -356,7 +349,7 @@ namespace MonarkX.Gameplay
                 _s.Hud.SetVisible(true);
                 _s.Hud.SetCombatHints(true);
                 RefreshHud();
-                PublishQuest("QUEST: Enter the Gate", $"{_portalGate.displayName} · {_s.Content.BossFor(_portalGate).displayName}");
+                PublishQuest("QUEST: Enter the portal", $"Far end of the hall · {_s.Content.BossFor(_portalGate).displayName}");
             }
             _s.Locomotion.StickEnabled = on;
             _s.Hud.Stick.SetVisible(on);
@@ -364,19 +357,21 @@ namespace MonarkX.Gameplay
             if (!on) _s.Hud.SetCompass(false);
         }
 
-        private void UpdateCompass()
+        private void UpdateCompass() => PointCompass(_portal ? _portal.transform : null, "PORTAL");
+
+        private void PointCompass(Transform target, string label)
         {
-            if (!_portal)
+            if (!target)
             {
                 _s.Hud.SetCompass(false);
                 return;
             }
             var camT = _s.Camera.transform;
-            var to = _portal.transform.position - camT.position;
+            var to = target.position - camT.position;
             to.y = 0f;
             var fwd = Vector3.ProjectOnPlane(camT.forward, Vector3.up);
             if (fwd.sqrMagnitude < 0.001f) fwd = Vector3.ProjectOnPlane(camT.up, Vector3.up);
-            _s.Hud.SetCompass(true, Vector3.SignedAngle(fwd, to, Vector3.up), to.magnitude);
+            _s.Hud.SetCompass(true, Vector3.SignedAngle(fwd, to, Vector3.up), to.magnitude, label);
         }
 
         private IEnumerator FallInHall()
@@ -387,7 +382,7 @@ namespace MonarkX.Gameplay
             yield return new WaitForSeconds(1.2f);
             SaveNow();
             yield return _s.Prompt.Show("YOU HAVE FALLEN",
-                "Your HP reached zero. Progress is kept.\n\nThe monsters return to their lairs. Watch the cracks: step aside when they flare, strike while it recovers.",
+                "Your HP reached zero. Progress is kept.\n\nWhen a red mark shows on the floor: step aside. Punch while it rests.",
                 "GET UP", "RESET PROGRESS");
             _resetRequested = _s.Prompt.LastResult == 1;
             if (_resetRequested) yield break;
@@ -418,7 +413,7 @@ namespace MonarkX.Gameplay
                 {
                     _s.Inventory.Add(id, count);
                     _s.Audio.Play(Sfx.SystemChime, 0.6f);
-                    _s.System.Enqueue($"Obtained: <b>{label}</b>", 2f);
+                    _s.System.Enqueue($"Got: <b>{label}</b>", 2f);
                     SaveNow();
                 });
             }
@@ -428,11 +423,11 @@ namespace MonarkX.Gameplay
         private IEnumerator MonsterReward(MonsterDefinition def, int xp)
         {
             var kill = _s.Progression.RegisterKill();
-            _s.System.Enqueue($"{def.displayName} defeated.  +{xp} XP", 2.5f);
+            _s.System.Enqueue($"{def.displayName} defeated! +{xp} XP", 2.5f);
             if (_codex.Add(def.id))
             {
                 _s.Audio.Play(Sfx.Unlock);
-                _s.System.Enqueue($"[CODEX] New entry: <b>{def.displayName}</b>\n<size=30>{def.personality}</size>\n<size=26>(BAG → Codex)</size>", 4f);
+                _s.System.Enqueue($"New in your book: <b>{def.displayName}</b> (BAG)", 3f);
             }
             if (kill.UnlockedPotionsAndSkillPoints) yield return UnlockFlow();
             int levels = _s.Progression.AddXp(xp);
@@ -446,40 +441,38 @@ namespace MonarkX.Gameplay
             if (Fsm.Current != GameState.Explore) return;
             if (e.Aggressive)
             {
-                PublishQuest("QUEST: Survive", $"Defeat {e.Name}, or get 10 m away");
-                if (_tutAggro || !Tutorial) return;
+                PublishQuest("QUEST: Fight or run", $"Beat {e.Name}, or run 10 m away");
+                if (_tutAggro || !FirstFights) return;
                 _tutAggro = true;
-                _s.System.Enqueue($"{e.Name} has noticed you.\nWatch its cracks: step aside when they flare, punch while it recovers. Hold to block.", 4f);
+                _s.System.Enqueue("It saw you! Red mark = step aside.", 3f);
             }
-            else PublishQuest("QUEST: Enter the Gate", $"{_portalGate.displayName} · {_s.Content.BossFor(_portalGate).displayName}");
+            else PublishQuest("QUEST: Enter the portal", $"Far end of the hall · {_s.Content.BossFor(_portalGate).displayName}");
         }
 
-        // ---------------- Gate → arena → boss → back to the hall ----------------
+        // ---------------- Gate → boss realm → boss → exit portal → back to the hall ----------------
 
-        private void BuildArena(Vector3 facing, GateRankDefinition gate)
+        /// <summary>
+        /// The boss realm: a second instance of the hall model in the Gate's colour, no monsters, no Gate. The player
+        /// stands at its start; the boss lives in its territory at the far end. Runs while the screen is white.
+        /// </summary>
+        private void BuildRealm(GateRankDefinition gate)
         {
-            if (_arena) Destroy(_arena.gameObject);
+            if (_realm) Destroy(_realm.gameObject);
             _hall.gameObject.SetActive(false); // hides the Gate, monsters and loot with it
-            _s.Locomotion.SetHall(null);
-            var c = _s.Camera.transform.position;
-            var center = new Vector3(c.x, _floorY, c.z);
-            _arena = ArenaRoot.Create(center, facing, _s.Content.art, _s.Content.materials, gate.portalColor, ArenaScale);
-            if (_s.ArMode)
-            {
-                _s.Boundary.SetArena(center); // real room: darken past the cleared space and pause the boss
-                _s.Locomotion.SetArena(center, ArenaBoundary.SoftRadius + 0.1f);
-            }
-            else _s.Locomotion.SetArena(center, 2f * ArenaScale); // just inside the walls (clear radius 2.2 m)
+            _realm = DungeonHall.Create(_hall.transform.position, _hall.transform.forward, _s.Content.art, _s.Content.materials, gate.portalColor);
+            _s.Locomotion.SetHall(_realm);
+            _s.Locomotion.Teleport(_realm.ToWorld(_realm.Layout.PlayerStart));
+            if (_s.ArMode) _s.Boundary.Begin(_s.Locomotion.Rig); // real steps only: keeps the player inside their cleared space
         }
 
         private IEnumerator ReturnToHall(bool cleared)
         {
             yield return _s.Fx.Whiteout(() =>
             {
-                if (_arena) Destroy(_arena.gameObject);
-                _arena = null;
+                if (_realm) Destroy(_realm.gameObject);
+                _realm = null;
+                _exit = null;
                 _s.Boundary.Clear();
-                _s.Locomotion.ClearArena();
                 _hall.gameObject.SetActive(true);
                 _s.Locomotion.SetHall(_hall);
                 if (cleared)
@@ -492,8 +485,8 @@ namespace MonarkX.Gameplay
             });
             if (cleared)
             {
-                _s.System.Enqueue($"WARNING. A new Gate has opened: <b>{_portalGate.displayName}</b>.", 2.5f);
-                _s.System.Enqueue($"The monsters of this hall have grown stronger.  [Tier {MonsterRules.TierLabel(_portalsCleared)}]", 3f);
+                _s.System.Enqueue($"A new portal opened: <b>{_portalGate.displayName}</b>.", 2.5f);
+                _s.System.Enqueue($"The monsters got stronger! [Tier {MonsterRules.TierLabel(_portalsCleared)}]", 3f);
             }
         }
 
@@ -507,26 +500,42 @@ namespace MonarkX.Gameplay
             _s.Hud.SetVisible(true);
             _s.Hud.SetCombatHints(true);
             RefreshHud();
-            PublishQuest("QUEST: Gatekeeper", $"Defeat {bossDef.displayName}");
+            PublishQuest("QUEST: Beat the boss", $"{bossDef.displayName} waits at the far end");
 
-            var pos = _arena.Center + _arena.Forward * (BossSpawnDistance * ArenaScale);
-            _boss = BossController.Spawn(bossDef, gate, _s.Content.art, _s.Content.materials, _s.Player, _s.Camera,
-                _s.Audio, _arena.Center, pos, Quaternion.LookRotation(-_arena.Forward, Vector3.up), 1.9f * ArenaScale);
-            _s.System.Enqueue(Tutorial
-                ? "[QUEST] Defeat the Gatekeeper.\nTap to strike when you are close. Hold to block. Step to dodge."
-                : $"<b>{gate.displayName}</b> · {bossDef.displayName}\n<color=#ff9a9a>{gate.dangerWarning}</color>", 4f);
-            _s.System.SetCompact(true);
+            var home = _realm.ToWorld(_realm.Layout.FarEnd);
+            var toStart = _realm.ToWorld(_realm.Layout.PlayerStart) - home;
+            toStart.y = 0f;
+            _boss = BossController.Spawn(bossDef, gate, _s.Content.art, _s.Content.materials, _s.Player, _s.Camera, _s.Audio,
+                _realm, home, Quaternion.LookRotation(toStart.sqrMagnitude > 0.01f ? toStart.normalized : -_realm.transform.forward, Vector3.up));
+            _s.System.Enqueue($"<b>{gate.displayName}</b> · {bossDef.displayName}\n<color=#ff9a9a>{gate.dangerWarning}</color>", 3.5f);
+            _s.Locomotion.StickEnabled = true;
+            _s.Hud.Stick.SetVisible(true);
             _s.Player.SetCombatEnabled(true);
             _fightStart = Time.time;
 
+            bool engaged = false;
             while (!_playerDied && !_boss.DeathFinished)
             {
-                _boss.Paused = _s.Boundary.PastHardLine; // only for safety: standing at the soft line no longer freezes the fight
+                _boss.Paused = _s.Boundary.PastHardLine; // AR safety only: real steps out of the cleared space
+                if (_boss.Engaged != engaged)
+                {
+                    engaged = _boss.Engaged;
+                    if (engaged) PublishQuest("QUEST: Beat the boss", $"Defeat {bossDef.displayName}");
+                    else if (_boss.IsAlive)
+                    {
+                        PublishQuest("QUEST: Beat the boss", $"{bossDef.displayName} went home to heal");
+                        _s.System.Enqueue("It went back home. It is healing!", 2.5f);
+                    }
+                }
+                if (engaged) _s.Hud.SetCompass(false);
+                else PointCompass(_boss.transform, "BOSS");
                 yield return null;
             }
+            _s.Hud.SetCompass(false);
             _s.Player.SetCombatEnabled(false);
+            _s.Locomotion.StickEnabled = false;
+            _s.Hud.Stick.SetVisible(false);
             _s.Hud.SetCombatHints(false);
-            _s.System.SetCompact(false);
 
             if (_playerDied)
             {
@@ -537,23 +546,24 @@ namespace MonarkX.Gameplay
                 _boss = null;
                 SaveNow();
                 yield return _s.Prompt.Show("YOU HAVE FALLEN",
-                    $"Your HP reached zero. {bossDef.displayName} remains.\n\nProgress is kept. You wake in the hall, in front of its Gate. Watch its wind-ups: step aside, block the burst, strike when it staggers.",
+                    $"Your HP reached zero. {bossDef.displayName} remains.\n\nProgress is kept. You wake in the hall, in front of its portal.\nRed mark: step aside. Blue mark: hold to block. Punch while it rests.",
                     "RETURN TO THE HALL", "RESET PROGRESS");
                 _resetRequested = _s.Prompt.LastResult == 1;
                 won(false);
                 yield break;
             }
 
-            // ---------- VICTORY: rewards → level up → stats → results ----------
+            // ---------- VICTORY: rewards → level up → stats → results → exit portal ----------
             float seconds = Time.time - _fightStart;
             int xp = _boss.XpReward;
+            var deathSpot = _boss.transform.position;
             Destroy(_boss.gameObject);
             _boss = null;
 
             var kill = _s.Progression.RegisterKill();
             bool unlocked = _s.Progression.UnlockPotionsAndSkillPoints() || kill.UnlockedPotionsAndSkillPoints;
             _s.Audio.Play(Sfx.SystemChime);
-            yield return _s.System.ShowAndWait($"[QUEST COMPLETE] {bossDef.displayName} defeated.\n+{xp} XP", null, 2.5f);
+            yield return _s.System.ShowAndWait($"[QUEST COMPLETE] {bossDef.displayName} defeated!\n+{xp} XP", null, 2.5f);
             if (unlocked) yield return UnlockFlow();
             int levels = _s.Progression.AddXp(xp);
             if (_highestRankCleared < (int)gate.rank)
@@ -570,10 +580,50 @@ namespace MonarkX.Gameplay
             To(GameState.Results);
             yield return _s.Prompt.Show("GATE CLEARED",
                 $"{bossDef.displayName} defeated\nXP gained: {xp}\nTime: {seconds:0}s\n\nLevel {_s.Progression.Level}  ·  {_s.Progression.Title}\n\n" +
-                $"A new Gate is opening in the hall. Its monsters grow stronger (Tier {MonsterRules.TierLabel(_portalsCleared)}).",
+                $"Walk into the exit portal to go back. A new portal opens in the hall, and its monsters get stronger (Tier {MonsterRules.TierLabel(_portalsCleared)}).",
                 "CONTINUE", "RESET PROGRESS");
             _resetRequested = _s.Prompt.LastResult == 1;
+            if (_resetRequested)
+            {
+                won(true);
+                yield break;
+            }
+            yield return WalkToExit(deathSpot, gate.portalColor);
             won(true);
+        }
+
+        /// <summary>An exit portal opens where the boss fell (never on top of the player); walking into it ends the realm.</summary>
+        private IEnumerator WalkToExit(Vector3 deathSpot, Color color)
+        {
+            var player = PlayerTarget.Position(_s.Camera);
+            player.y = _realm.FloorY;
+            var away = deathSpot - player;
+            away.y = 0f;
+            if (away.magnitude < 3f) away = (away.sqrMagnitude > 0.01f ? away.normalized : _realm.transform.forward) * 3f;
+            var pos = _realm.Slide(player, player + away, 1.2f);
+            var face = player - pos;
+            face.y = 0f;
+            _exit = Portal.Create(new Pose(pos, Quaternion.LookRotation(face.sqrMagnitude > 0.01f ? face.normalized : -_realm.transform.forward, Vector3.up)),
+                color, _s.Content.materials, PortalHeight);
+            _exit.transform.SetParent(_realm.transform, true);
+            _exit.SetLabel("EXIT", color);
+            yield return _exit.Open(_s.Audio);
+
+            To(GameState.Explore);
+            PublishQuest("QUEST: Go back", "Walk into the exit portal");
+            _s.System.Enqueue("Walk into the portal to go back.", 3f);
+            _s.Locomotion.StickEnabled = true;
+            _s.Hud.Stick.SetVisible(true);
+            while (!_exit.CheckCrossing(PlayerTarget.Position(_s.Camera)))
+            {
+                PointCompass(_exit.transform, "EXIT");
+                yield return null;
+            }
+            _s.Hud.SetCompass(false);
+            _s.Locomotion.StickEnabled = false;
+            _s.Hud.Stick.SetVisible(false);
+            _s.System.ClearQueue();
+            _s.Audio.Play(Sfx.Rush);
         }
 
         private IEnumerator UnlockFlow()
@@ -583,8 +633,8 @@ namespace MonarkX.Gameplay
             EventBus.Publish(new FeatureUnlockedEvent { Feature = "Inventory" });
             EventBus.Publish(new FeatureUnlockedEvent { Feature = "Potions" });
             EventBus.Publish(new FeatureUnlockedEvent { Feature = "SkillPoints" });
-            yield return _s.System.ShowAndWait("New functions unlocked:\n[Inventory]  [Recovery Potion x1]  [Skill Points]", null, 3.5f);
-            _s.System.Enqueue("Tap POTION when your HP is low. It restores 40% of your max HP.", 3.5f);
+            yield return _s.System.ShowAndWait("Unlocked: BAG, potions, Skill Points!", null, 3f);
+            _s.System.Enqueue("Low HP? Tap POTION.", 2.5f);
         }
 
         private IEnumerator LevelUpFlow(bool backToHall)
@@ -597,7 +647,7 @@ namespace MonarkX.Gameplay
             _s.Player.RecalculateStats(true);
             RefreshHud();
             yield return _s.System.ShowAndWait(
-                $"LEVEL UP. You are now Level {_s.Progression.Level}.\nHP fully restored. Stat points available: {_s.Progression.UnspentStatPoints}.", null, 2.5f);
+                $"LEVEL UP! Level {_s.Progression.Level}. HP full. +{_s.Progression.UnspentStatPoints} stat points.", null, 2.5f);
             yield return _s.Stats.Open(_s.Progression, _s.Content.player.coefficients, true);
             _s.Player.RecalculateStats(false);
             RefreshHud();
@@ -654,33 +704,31 @@ namespace MonarkX.Gameplay
 
         private void OnTelegraph(BossTelegraphEvent e)
         {
-            if (!Tutorial) return;
+            if (!FirstFights) return;
             if (e.MustBlock)
             {
                 if (_tutBlock) return;
                 _tutBlock = true;
                 EventBus.Publish(new CenterFlashEvent("HOLD TO BLOCK!", new Color(0.5f, 0.85f, 1f)));
-                _s.System.Enqueue("Hold to block the shard burst.", 3f);
             }
-            else if (_tutStep < 2)
+            else if (!_tutDodge)
             {
+                _tutDodge = true;
                 EventBus.Publish(new CenterFlashEvent("STEP ASIDE!", new Color(1f, 0.5f, 0.3f)));
-                if (_tutStep == 0) _s.System.Enqueue("Step aside when it winds up.", 3f);
-                _tutStep++;
             }
         }
 
         private void OnStaggered(BossStaggeredEvent e)
         {
-            if (!Tutorial || _tutStagger) return;
+            if (!FirstFights || _tutStagger) return;
             _tutStagger = true;
-            _s.System.Enqueue("Strike when it staggers.", 3f);
+            _s.System.Enqueue("It is dizzy! Punch now!", 2.5f);
         }
 
         private void OnPhase(BossPhaseEvent e)
         {
             EventBus.Publish(new CenterFlashEvent("ENRAGED", new Color(1f, 0.35f, 0.25f)));
-            _s.System.Enqueue("Warning: the Gatekeeper is enraged. It is faster, and it has new attacks.", 3f);
+            _s.System.Enqueue("It is angry now: faster, new attacks!", 3f);
         }
 
         private void OnPunchMissed(PunchMissedEvent e)
@@ -688,7 +736,7 @@ namespace MonarkX.Gameplay
             if (!e.TooFar || _tooFarHints >= 2) return;
             _tooFarHints++;
             EventBus.Publish(new CenterFlashEvent("TOO FAR", new Color(0.8f, 0.8f, 0.8f)));
-            if (_tooFarHints == 1) _s.System.Enqueue("Too far. Its reach is longer than yours: step in to strike, then step back out.", 3.5f);
+            if (_tooFarHints == 1) _s.System.Enqueue("Too far! Step closer, punch, step back.", 3f);
         }
 
         private void OnPlayerDied(PlayerDiedEvent e) => _playerDied = true;
@@ -710,7 +758,9 @@ namespace MonarkX.Gameplay
         private void SaveNow()
         {
             if (_s?.Save == null) return;
-            _s.Save.Save(SaveData.FromRuntime(_s.Progression, _s.Inventory, _introSeen, _highestRankCleared, _portalsCleared, _codex));
+            var data = SaveData.FromRuntime(_s.Progression, _s.Inventory, _introSeen, _highestRankCleared, _portalsCleared, _codex);
+            data.tutorialDone = _tutorialDone;
+            _s.Save.Save(data);
         }
     }
 }

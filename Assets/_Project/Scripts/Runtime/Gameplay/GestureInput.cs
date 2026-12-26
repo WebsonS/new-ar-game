@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using MonarkX.Logic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -9,6 +10,8 @@ namespace MonarkX.Gameplay
     /// <summary>
     /// Single-finger gestures from touch (or left mouse in the Editor): tap, hold (start/end), swipe.
     /// Presses that begin over UI (buttons, the move stick) are ignored; other fingers keep working meanwhile.
+    /// A skill swipe must be deliberate (SwipeGate): a fast flick on the right half, never while the stick is held.
+    /// The mouse never swipes: dragging it looks around (EditorFallbackRig), and Q is the skill key.
     /// </summary>
     public class GestureInput : MonoBehaviour
     {
@@ -19,6 +22,11 @@ namespace MonarkX.Gameplay
         public event Action HoldStarted;
         public event Action HoldEnded;
 
+        /// <summary>True while a thumb is on the move stick (set by the bootstrap).</summary>
+        public Func<bool> StickHeld;
+
+        private const float MouseTapMaxMove = 8f; // pixels: more is a look-around drag
+
         private static readonly List<RaycastResult> UiHits = new List<RaycastResult>();
 
         private bool _down;
@@ -28,10 +36,11 @@ namespace MonarkX.Gameplay
         private Vector2 _last;
         private float _startTime;
         private int _touchId; // 0 = not following a finger
+        private bool _fromTouch, _stickAtStart;
 
         private float Dpi => Screen.dpi > 0 ? Screen.dpi : 160f;
         private float TapMaxMove => Dpi * 0.12f;
-        private float SwipeMinDistance => Dpi * 0.35f;
+        private float TapMax => _fromTouch ? TapMaxMove * 2f : MouseTapMaxMove;
 
         private void OnDisable()
         {
@@ -72,6 +81,7 @@ namespace MonarkX.Gameplay
                 pressed = true;
                 pos = Mouse.current.position.ReadValue();
             }
+            bool touch = _touchId != 0;
 
             float now = Time.unscaledTime;
             if (pressed && !_down)
@@ -80,12 +90,14 @@ namespace MonarkX.Gameplay
                 _start = _last = pos;
                 _startTime = now;
                 _holding = false;
+                _fromTouch = touch;
+                _stickAtStart = StickHeld != null && StickHeld();
                 _ignore = IsOverUI(pos);
             }
             else if (pressed)
             {
                 _last = pos;
-                if (!_ignore && !_holding && now - _startTime >= holdSeconds && (pos - _start).magnitude < TapMaxMove * 2f)
+                if (!_ignore && !_holding && now - _startTime >= holdSeconds && (pos - _start).magnitude < TapMax)
                 {
                     _holding = true;
                     HoldStarted?.Invoke();
@@ -102,8 +114,10 @@ namespace MonarkX.Gameplay
                     return;
                 }
                 var delta = _last - _start;
-                if (delta.magnitude >= SwipeMinDistance) Swiped?.Invoke(delta);
-                else if (delta.magnitude <= TapMaxMove * 2f) Tapped?.Invoke(_last);
+                bool stick = _stickAtStart || (StickHeld != null && StickHeld());
+                if (SwipeGate.IsSkillSwipe(_fromTouch, stick, _start.x, Screen.width, delta.magnitude, Dpi, now - _startTime))
+                    Swiped?.Invoke(delta);
+                else if (delta.magnitude <= TapMax) Tapped?.Invoke(_last);
             }
         }
 

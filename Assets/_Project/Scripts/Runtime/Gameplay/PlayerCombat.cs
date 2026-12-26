@@ -9,9 +9,10 @@ using UnityEngine.InputSystem;
 namespace MonarkX.Gameplay
 {
     /// <summary>
-    /// First-person player: HP/mana/stamina, punch (tap, lands on the nearest boss or hall monster up close and roughly in front),
-    /// block (hold, costs stamina per hit; empty stamina = guard break), skill (swipe – locked in the slice),
-    /// potion, and placeholder fists parented to the AR camera. No invincibility frames: if you are in a hit zone
+    /// First-person player: HP/mana/stamina, punch (tap, lands on the nearest boss or hall monster whose body is within
+    /// reach and roughly in front, at any height: a spark where it lands, a grey puff where it doesn't), block (hold,
+    /// costs stamina per hit; empty stamina = guard break), skill (swipe – locked in the slice, said at most every 30 s),
+    /// potion, and placeholder fists parented to the AR camera that jab at the crosshair. No invincibility frames: if you are in a hit zone
     /// during its active frames you are hit, punching or not.
     /// </summary>
     public class PlayerCombat : MonoBehaviour
@@ -39,6 +40,8 @@ namespace MonarkX.Gameplay
         private float _guardBrokenUntil;
         private int _lastStaminaShown = -1;
         private float _nextStaminaFlash;
+        private readonly MessageThrottle _skillMessage = new MessageThrottle(30.0);
+        private bool _aimInReach;
 
         public int Hp { get; private set; }
         public int MaxHp => _derived.MaxHp;
@@ -48,6 +51,9 @@ namespace MonarkX.Gameplay
         public float Stamina => _stamina.Current;
         public float TelegraphBonus => _derived.TelegraphBonus;
         public DerivedStats Derived => _derived;
+
+        /// <summary>A potion was drunk (the tutorial waits for this).</summary>
+        public event System.Action PotionUsed;
 
         public void Init(PlayerConfig cfg, PlayerProgression progression, Inventory inventory, ItemDefinition potion,
             AudioHub audio, Camera cam, GestureInput input, Material fistMaterial)
@@ -150,6 +156,8 @@ namespace MonarkX.Gameplay
                 _fistR.localPosition = Vector3.Lerp(_fistR.localPosition, r, Time.deltaTime * 14f);
             }
 
+            UpdateAim();
+
             // Editor / keyboard shortcuts
             var kb = Keyboard.current;
             if (kb == null || !_combatEnabled) return;
@@ -178,12 +186,12 @@ namespace MonarkX.Gameplay
             if (_jab != null) StopCoroutine(_jab);
             _jab = StartCoroutine(Jab(fist, fist == _fistL ? _fistLRest : _fistRRest));
 
-            // Judge reach and aim on the floor plane: a target's body is far below screen centre when you are close.
-            var fwd = Vector3.ProjectOnPlane(_cam.transform.forward, Vector3.up);
-            var target = Combatant.FindPunchTarget(PlayerTarget.Position(_cam), fwd, _cfg.punchReach, _cfg.punchFacingAngle, out bool tooFar);
+            // Judge reach and aim on the floor plane against the body's footprint: pointing anywhere at it, head to feet, counts.
+            var target = FindTarget(out bool tooFar, out var contact);
             if (target == null)
             {
                 if (_audio) _audio.Play(Sfx.PunchWhiff);
+                HitMarker.Spawn(_cam.transform.position + _cam.transform.forward * 0.85f - Vector3.up * 0.08f, new Color(0.8f, 0.8f, 0.8f, 0.6f), 0.12f, 0.35f, 0.3f);
                 if (tooFar) EventBus.Publish(new PunchMissedEvent { TooFar = true });
                 return;
             }
@@ -202,13 +210,37 @@ namespace MonarkX.Gameplay
             int dmg = CombatMath.ComputeDamage(input);
             target.TakeHit(dmg, crit, PoiseMeter.PunchPoiseDamage(_derived.PhysicalPower));
             if (_audio) _audio.Play(Sfx.PunchHit, crit ? 1f : 0.8f);
+            HitMarker.Spawn(contact, crit ? new Color(1f, 0.85f, 0.3f) : new Color(1f, 0.95f, 0.8f), 0.15f, crit ? 0.7f : 0.5f, 0.25f);
             EventBus.Publish(new CenterFlashEvent(crit ? $"CRITICAL  {dmg}" : dmg.ToString(),
                 crit ? new Color(1f, 0.85f, 0.3f) : Color.white));
         }
 
+        private Combatant FindTarget(out bool tooFar, out Vector3 contact)
+        {
+            var fwd = Vector3.ProjectOnPlane(_cam.transform.forward, Vector3.up);
+            if (fwd.sqrMagnitude < 0.001f) fwd = Vector3.ProjectOnPlane(_cam.transform.up, Vector3.up); // phone pointing at the floor
+            return Combatant.FindPunchTarget(PlayerTarget.Position(_cam), fwd, _cfg.punchReach, _cfg.punchFacingAngle, out tooFar, out contact);
+        }
+
+        /// <summary>The crosshair turns red when a punch would land right now.</summary>
+        private void UpdateAim()
+        {
+            bool inReach = _combatEnabled && !IsDead && FindTarget(out _, out _) != null;
+            if (inReach == _aimInReach) return;
+            _aimInReach = inReach;
+            EventBus.Publish(new AimChangedEvent { InReach = inReach });
+        }
+
+        /// <summary>Tutorial: a scratch so the potion has something to heal.</summary>
+        public void SetHpFraction(float fraction)
+        {
+            Hp = Mathf.Clamp(Mathf.RoundToInt(MaxHp * fraction), 1, MaxHp);
+            PublishVitals();
+        }
+
         private IEnumerator Jab(Transform fist, Vector3 rest)
         {
-            var forward = rest + new Vector3(-rest.x * 0.8f, 0.12f, 0.22f);
+            var forward = new Vector3(rest.x * 0.15f, -0.04f, 0.62f); // straight out under the crosshair
             float t = 0f;
             while (t < 0.07f) { t += Time.deltaTime; fist.localPosition = Vector3.Lerp(rest, forward, t / 0.07f); yield return null; }
             t = 0f;
@@ -227,12 +259,10 @@ namespace MonarkX.Gameplay
 
         private void OnSwipe(Vector2 delta)
         {
-            if (_progression.SkillPointsUnlocked)
-                EventBus.Publish(new SystemMessageEvent(
-                    $"Skill slot: EMPTY. You hold {_progression.SkillPoints} Skill Point(s), but no skill can be learned yet.", 2.5f));
-            else
-                EventBus.Publish(new SystemMessageEvent("Skill: [LOCKED]. Requirements not met.", 2f));
-            EventBus.Publish(new CenterFlashEvent("LOCKED", new Color(0.6f, 0.7f, 0.8f)));
+            if (!_skillMessage.TryFire(Time.unscaledTime)) return; // a stray swipe must never nag
+            EventBus.Publish(new SystemMessageEvent(_progression.SkillPointsUnlocked
+                ? "No skills yet. Keep your Skill Points!"
+                : "Skills come later. Punch for now!", 2.5f));
         }
 
         /// <summary>
@@ -311,6 +341,7 @@ namespace MonarkX.Gameplay
             EventBus.Publish(new CenterFlashEvent($"+{heal} HP", new Color(0.4f, 1f, 0.5f)));
             EventBus.Publish(new ProgressionChangedEvent());
             PublishVitals();
+            PotionUsed?.Invoke();
             return true;
         }
 

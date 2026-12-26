@@ -82,11 +82,12 @@ namespace MonarkX.Gameplay
             var safety = gameObject.AddComponent<SessionSafety>();
             safety.Init(arCamera, arMode);
 
-            // UI: separate canvases so draw order is fixed: HUD < System window < modals < screen fx < intro.
+            // UI: separate canvases so draw order is fixed: HUD < tutorial card < System messages < modals < screen fx < intro.
             var hudCanvas = UIFactory.CreateCanvas("HUDCanvas", 10);
             var modalCanvas = UIFactory.CreateCanvas("ModalCanvas", 33); // above the System window (30) so it never hides the stat rows
             var systemCanvas = UIFactory.CreateCanvas("SystemCanvas", 30);
             var introCanvas = UIFactory.CreateCanvas("IntroCanvas", 40);
+            var tutorial = TutorialCard.Build(UIFactory.CreateCanvas("TutorialCanvas", 29).transform); // above the HUD, below the System messages
             var hud = HudView.Build(hudCanvas.transform);
             var stats = StatAllocationPanel.Build(modalCanvas.transform);
             var inventoryPrompt = PromptPanel.Build(modalCanvas.transform, "InventoryPrompt");
@@ -99,6 +100,7 @@ namespace MonarkX.Gameplay
             // Player
             var input = gameObject.AddComponent<GestureInput>();
             input.enabled = false;
+            input.StickHeld = () => hud.Stick.IsHeld; // no skill swipes while a thumb steers
             var player = gameObject.AddComponent<PlayerCombat>();
             player.Init(content.player, progression, inventory, content.potion, audio, arCamera, input, content.materials.fist);
 
@@ -135,6 +137,7 @@ namespace MonarkX.Gameplay
                 InventoryPrompt = inventoryPrompt,
                 Stats = stats,
                 Boundary = boundary,
+                Tutorial = tutorial,
                 CameraBackground = arMode ? arCamera.GetComponent<ARCameraBackground>() : null,
                 FallbackGround = fallbackGround
             });

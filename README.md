@@ -13,18 +13,19 @@ You start as a nobody with bare fists, wake up inside a sealed dungeon, and the 
 | `docs/03_BlenderAssets.md` | Poly and texture budgets, Blender → Unity pipeline (sculpt, retopo, bake, PBR, LOD, Rigify, FBX), animation and sound lists |
 
 ## What the slice contains
-One loop: **safety → wake up inside a sealed dungeon hall → roam it, fight its monsters if you want → walk into the Gate → closed arena → boss → back in the hall in front of a new Gate, monsters one tier harder.**
+One loop: **safety → wake up inside a sealed dungeon hall → first run: a short tutorial → roam the hall, fight its monsters if you want → walk into the portal at the far end → the boss realm (a big room; the boss lives at its far end) → boss → exit portal → back in the hall in front of a new portal, monsters one tier harder.**
 1. **Safety screen** (short, over the camera view) and a quiet floor scan.
 2. **One wake-up** (about 9 s): the view fades to black, heartbeat and breathing, red light through closed eyelids, two heavy half-blinks, double vision, then sharp. You are **already inside the dungeon hall**: there is no real-room wake and no second faint.
-3. **Dungeon hall** (about 24 × 36 m, `Art/DungeonHall/DungeonHall.fbx` or a procedural stand-in): opaque floor, walls and ceiling, no camera feed. The System speaks for the first time.
-4. **Move**: on-screen **stick** bottom left (2.2 m/s, dead zone, the base appears under your thumb). Real steps still count, for dodging. Walls and pillars block both. Compass arrow at the top points to the Gate.
-5. **Roaming monsters** (2–3 **Shardlings** at their lairs, 14–28 m away): they idle, sniff and wander, and ignore you until you come within 4 m or punch one. Only one fights you at a time; it gives up beyond 10 m. Same Souls rules as the boss (telegraphs, hit zones, stamina, block, poise). Kills drop glowing shards you walk over ("Obtained: …"), give XP and unlock a codex entry (BAG → Codex).
-6. **The Gate** stands about 4.5 m ahead (5–6 steps). Walk into it: whiteout, and a **closed arena** surrounds you. Leave its centre by more than 1.3 m and the screen darkens and the boss waits.
-7. **Boss: Shardmaw** (Souls-style, `docs/01_GDD.md` §3.2), fought with physical steps (the stick is off in the arena).
-8. **Rewards**: XP, first kill unlocks Inventory, Recovery Potion and Skill Points, level-up stat allocation, Results.
-9. **Back in the hall** in front of the Gate. After a clear the next Gate opens (D-rank Azure Shardmaw, then E again…) and every hall monster respawns ×1.35 HP and damage per cleared Gate ("Tier II"…).
-10. **Comfort and safety**: no flashing above 3 Hz, 10-minute break reminder, auto-pause when AR tracking is lost, arena boundary darkening.
-11. **Save**: JSON (versioned, atomic, `.bak` fallback), including cleared Gates and codex. **EditMode tests**: formulas, progression, boss attack selection, poise, stamina, hit zones, aggro token, leash, tier scaling, stick dead zone, loot, timings / layout JSON.
+3. **Dungeon hall** (about 24 × 36 m, `Art/DungeonHall/DungeonHall.fbx` or a procedural stand-in): opaque floor, walls and ceiling, no camera feed. The System speaks (two short lines).
+4. **Tutorial (first run only)**, in the start area, one thing at a time with a big card (animated icon, ≤ 6 words, big green ✓): move to a glowing spot → look around → punch a training crystal 3× → hold to block a slow shard → step out of a red circle → drink a potion (this unlocks potions and Skill Points) → follow the arrow to the portal. Nothing can hurt you; a SKIP button appears if a step takes over 25 s.
+5. **Move**: on-screen **stick** bottom left (2.2 m/s, dead zone, the base appears under your thumb). Real steps still count, for dodging. Walls and pillars block both. Compass arrow at the top points to the portal.
+6. **Roaming monsters** (Vesk, Skrag, Whelp once imported, else Shardlings) at their lairs, 14–24 m in: they idle, sniff and wander, and ignore you until you come close or punch one. Only one fights you at a time; it gives up beyond 10 m. They are scaled so their head or chest is at your eye level (≥ 1.6 m). Souls movement: they come straight at you, stop at striking range facing you, telegraph, strike, recover, sometimes step back. No circling; they turn slowly enough to get behind. Kills drop loot you walk over, give XP and a codex entry (BAG).
+7. **The portal** stands at the **far end** of the hall, in front of the throne (about 26 m from the start), so you pass every lair on the way. Walk into it: whiteout.
+8. **Boss realm**: the same hall model again, recoloured in the Gate's colour, no monsters. You start at one end; the **boss (3–3.5 m tall) lives in its territory at the far end**, idling, patrolling and roaming. It fights when you come within 8 m or hit it; run more than 14 m from its territory and it walks home and slowly heals. Move with the stick / WASD as in the hall.
+9. **Rewards**: XP, level-up stat allocation, Results, then an **exit portal** opens: walk into it to return.
+10. **Back in the hall** in front of the portal. After a clear the next portal opens (D-rank Azure Shardmaw / Hask, then E again…) and every hall monster respawns ×1.35 HP and damage per clear ("Tier II"…).
+11. **Comfort and safety**: no flashing above 3 Hz, 10-minute break reminder, auto-pause when AR tracking is lost; in a boss fight in AR, walking more than 1.3 m of **real** steps from where the fight started darkens the screen (1.7 m pauses the boss). The stick never trips it.
+12. **Save**: JSON (versioned, atomic, `.bak` fallback), including cleared Gates and codex. **EditMode tests**: formulas, progression, boss attack selection, poise, stamina, hit zones, aggro token, leash, tier scaling, stick dead zone, loot, timings / layout JSON, boss territory and leash, Souls movement, body scale, punch reach, swipe gating, the tutorial steps, the HUD layout (portrait and landscape).
 
 ## Project layout
 ```
@@ -74,17 +75,19 @@ Art is optional: `Art/Shardmaw/Shardmaw.fbx`, `Art/Arena/Arena.fbx`, `Art/Dungeo
 
 ## 3. Test in the Editor
 **Option A — No-AR fallback (fastest):** select **MonarkX Bootstrap** → tick **Force No AR** (or use *MonarkX → Create Laptop Preview Scene*) → Play.
-Confirm the safety screen; after the wake-up you stand in the dungeon hall with the Gate about 4.5 m ahead. **Hold W (or drag the stick) to walk into it**, or go hunting the Shardlings first (follow the hall: their lairs are 14–28 m in).
+Confirm the safety screen; after the wake-up you stand in the dungeon hall. First run: do the tutorial card's steps. Then follow the arrow to the portal at the far end (about 26 m), past the monster lairs.
 | Input | Action |
 |---|---|
 | W A S D, or drag the on-screen stick (bottom left) | Walk (through the hall, into Gates) and step (out of hit zones) |
-| Right mouse drag | Look |
-| Left mouse click | Tap (punch; only lands within 1.4 m) |
-| Left mouse hold / Space | Block |
-| Left mouse drag / Q | Swipe |
+| Left or right mouse drag | Look |
+| Left mouse click (without moving) | Tap (punch; lands when the body is within 1.4 m, at any height; the crosshair turns red when it would land) |
+| Left mouse hold (still) / Space | Block |
+| Q | Skill swipe (locked in the slice; a friendly line at most every 30 s) |
 | F | Potion |
 
-Fight tips to check the design: stay ~1.8 m away, watch the cracks brighten and the red floor marker, press A or D for half a second just before the hit, then W in and click 2–3 times during its recovery, S back out. Hold Space for the blue (burst) marker. Tick **Reset Save On Start** to see the first-run lines again.
+Fight tips to check the design: stay ~2 m away, watch the cracks brighten and the red floor marker, press A or D for half a second just before the hit, then W in and click 2–3 times during its recovery, S back out. Hold Space for the blue (burst) marker. Tick **Reset Save On Start** to see the first-run lines and the tutorial again.
+
+Layout check: in the Game view try **1080×1920 Portrait** and **1920×1080 Landscape**. System messages always appear in one band above the control hints and below the crosshair, never over the HP / stamina / level / quest / boss bars or buttons.
 
 **Option B — XR Simulation:** untick Force No AR. Enable *XR Plug-in Management → Windows, Mac, Linux → XR Simulation*. Pick an environment in *Window → XR → AR Foundation → XR Environment*. Play, then use the simulation camera controls (RMB + WASD) to scan the floor.
 
@@ -108,16 +111,17 @@ Fight tips to check the design: stay ~1.8 m away, watch the cracks brighten and 
 | 1 | Launch | Camera view with a short safety screen |
 | 2 | Floor | Quiet hint to point at the floor; continues within about 10 s (15 s at most) |
 | 3 | Wake | Fade to black, heartbeat, red lids, two half-blinks, blur that swims, then sharp: you are **inside the dungeon hall**, no camera feed anywhere, no second faint |
-| 4 | System | First lines, then how to move |
+| 4 | System | Two short lines, in the band above the control hints (never over the bars) |
+| 4b | Tutorial | First run only: card with icon + ≤ 6 words; each step waits until you do it, then a big ✓: walk to the glowing spot, turn around, punch the crystal 3×, hold while the shard arrives, step out of the red circle, tap the throbbing POTION, follow the arrow |
 | 5 | Stick | Thumb bottom left: the base appears under it, walking speed rises smoothly from the dead zone; tapping with another finger at the same time still punches; touching the stick never punches |
 | 6 | Walls | Walking (stick or real steps) into a wall or pillar stops you; you slide along it |
-| 7 | Compass | Arrow at the top points at the Gate with its distance |
-| 8 | Monsters | 2–3 Shardlings at their lairs idle, sniff and wander; they ignore you until you are within about 4 m or punch one; only one fights at a time; target bar with its name at the top |
+| 7 | Compass | Arrow at the top points at the portal (far end, about 26 m) with its distance |
+| 8 | Monsters | Monsters at their lairs idle, sniff and wander, heads/chests at eye level; they ignore you until you come close or punch one; only one fights at a time; target bar with its name at the top. When fighting: straight at you, stop, telegraph, strike, recover; never circling. Punching anywhere on the body lands (spark); a miss shows a grey puff. Taps and stick drags never say "LOCKED" |
 | 9 | Leash | Run more than 10 m away: it turns back, walks home, the bar disappears |
 | 10 | Kill | Glowing shards drop; walking over one shows "Obtained: Glass Shard Fragment"; first kill shows a codex entry; BAG lists items and the codex |
-| 11 | Gate | The Gate is about 5–6 steps ahead of where you woke; walking into it → white flash → closed stone arena |
-| 12 | Boss | Shardmaw as before (rises, roars, telegraphs, stagger, phase 2, block the burst); the stick is hidden; leaving 1.3 m darkens the screen and freezes the boss |
-| 13 | Victory | Rewards, LEVEL UP, GATE CLEARED, then whiteout: back in the hall 2.2 m in front of a new (green, D-rank) Gate; the System says monsters grew stronger; Shardlings show "Tier II" and hit harder |
+| 11 | Portal | At the far end in front of the throne; walking into it → white flash → the boss realm (same hall, Gate-coloured) |
+| 12 | Boss | You start far from it; compass says BOSS; it idles/patrols/roars at the far end; at 8 m (or when hit) it roars and fights (telegraphs, stagger, phase 2, block the burst); retreat 14 m and it walks home and heals; stick works; real steps beyond 1.3 m darken the screen |
+| 13 | Victory | Rewards, LEVEL UP, GATE CLEARED, then an EXIT portal opens: walk in → back in the hall 2.2 m in front of a new (green, D-rank) portal; monsters show "Tier II" and hit harder |
 | 14 | Death (boss) | "YOU HAVE FALLEN" → RETURN TO THE HALL puts you in front of the same Gate |
 | 15 | Death (hall) | "YOU HAVE FALLEN" → GET UP puts you back at the start, monsters reset |
 | 16 | Persistence | Kill the app and relaunch: level, stats, items, codex, cleared Gates (tier) are kept; "Welcome back" |
@@ -138,7 +142,9 @@ iOS Player Settings: **Camera Usage Description** = "MONARK X uses the camera to
 - Bloom (`enableBloom`) needs post-processing on the camera. Turn it off if the frame rate drops.
 - Boss death is a crumble into the floor. A Shader Graph dissolve comes later.
 - The hall is not an ARAnchor (the stick moves the XR Origin, and anchors would move with it), so on a long session tracking drift can slowly shift it. It is fully virtual, so drift is not visible against the room.
-- Until monster models land, Shardlings are the Shardmaw model at 0.45× and reuse its clips (Stalk for walking, Roar for alert); there is no Hit reaction clip.
+- Until monster models land, Shardlings are the Shardmaw model scaled to 1.6 m and reuse its clips (Stalk for walking, Roar for alert); there is no Hit reaction clip.
+- Small monsters are scaled up at runtime (Vesk 0.9 m → 1.6 m, Whelp 0.69 m → 1.6 m, ×1.8–2.3), and their attack reach and walk speed scale with them; the art team's files keep the real sizes.
+- The hall model's stone portal ring near the start is now empty: the portal opens at the far end. The lair that sat in front of the throne is moved 4.5 m aside and toward the start in code (`HallLayout.ClearLairsAround`).
 
 ## Next stage (awaiting your approval)
 Playtest the boss loop (does Shardmaw feel fair and hard?), then tune numbers in `Boss_Shardmaw.asset` and `PlayerConfig.asset`. After that: the hero model for the third-person POVs and a second boss with its own moveset.
@@ -149,7 +155,7 @@ A **POV** button sits at the top right in the Editor and in Development Builds (
 - **Shoulder (AR)**: a placeholder hero stands 1.1 m ahead of the phone and mirrors your movement. The boss targets the hero, its hit zones test the hero, punches start from the hero, and the hero walks into Gates.
 - **Chase Cam** / **Top Down**: a virtual camera renders full screen with no camera feed. Only use these in a cleared area.
 
-Physical dodging works in every view. The arena boundary always measures the phone, not the hero.
+Physical dodging works in every view. The AR step boundary always measures the phone's real movement, not the hero.
 
 ## Monster art: Obsidian Shardmaw (first pass)
 `Art/Blender/shardmaw.py` builds the monster procedurally. Run `blender -b -P Art/Blender/shardmaw.py -- Art/Blender`, or pip `bpy` 5.0 with Python 3.11. It outputs `Shardmaw.blend`, `Shardmaw_LOD0.fbx` and `Shardmaw_preview.png`. This is a blockout, not the final model. Sculpting, retopology, bakes, rigging and LODs come next (see docs/03_BlenderAssets.md).
@@ -162,7 +168,7 @@ ARCore and ARKit are both set to **Required**.
 ## Opening sequence
 1. A short safety screen over the camera view, then a quiet hint to point at the floor.
 2. The view fades to black and you wake up once (heartbeat, red eyelid glow, heavy blinks, double vision) **already inside a sealed dungeon hall**. The real room is gone.
-3. The System speaks for the first time: you have been selected, a Gate has opened ahead of you, move with the stick, the monsters here leave you alone unless you get close or strike first.
-4. Explore and fight Shardlings, or walk straight into the Gate (5–6 steps ahead): whiteout, closed arena, the Gatekeeper.
+3. The System speaks for the first time (two short lines). First run: the tutorial card teaches move, look, punch, block, dodge, potion, then points to the portal.
+4. Explore and fight the hall monsters, or walk past them to the portal at the far end: whiteout, the boss realm, the Gatekeeper waiting at its far end.
 
 On a returning run the System welcomes you back instead.

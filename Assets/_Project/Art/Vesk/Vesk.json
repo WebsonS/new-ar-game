@@ -2,13 +2,15 @@
  "id": "vesk",
  "name": "Vesk, the Shardling Hound",
  "level": 2,
- "height_m": 0.9,
+ "height_m": 1.71,
+ "shoulder_m": 1.65,
+ "eye_m": 1.45,
  "note": "All numbers under stats, speeds and attacks.damage are untested starting points, not balanced values.",
  "personality": "Patient and loyal. It stares, circles, and never barks.",
  "backstory": "A Bureau tracking dog left behind when its handler died in the first Gate. It still wears the collar and still guards the spot.",
  "weapon": "Mask-fangs and shard-claws",
  "routine": "Walks the same circle around an old pack, then lies down beside it.",
- "fight": "Circles, delayed lunge (it waits longer than expected), bite into a shoulder check, tail-shard flick.",
+ "fight": "Squares up at eye level. Delayed lunge (it waits longer than expected), sideways bite into a shoulder check, rears up and slams both paws down (long opening after it), hops back, tail-shard flick at anyone behind.",
  "stats": {
   "untested": true,
   "maxHealth": 170,
@@ -21,15 +23,15 @@
    "intelligence": 2,
    "perception": 12
   },
-  "aggroRadius": 9,
+  "aggroRadius": 12,
   "leashRadius": 22,
   "xp": 45
  },
  "speeds": {
   "untested": true,
-  "wander": 0.62,
-  "chase": 5.6,
-  "turnDegPerSec": 260
+  "wander": 0.87,
+  "chase": 6.0,
+  "turnDegPerSec": 140
  },
  "attacks": [
   {
@@ -37,6 +39,7 @@
    "damage": 26,
    "postureDamage": 22,
    "cooldown": 4.5,
+   "start_distance": 5.2,
    "untested": true
   },
   {
@@ -50,6 +53,15 @@
     20
    ],
    "cooldown": 2.6,
+   "start_distance": 3.3,
+   "untested": true
+  },
+  {
+   "clip": "Attack_PawSlam",
+   "damage": 34,
+   "postureDamage": 30,
+   "cooldown": 6.0,
+   "start_distance": 3.1,
    "untested": true
   },
   {
@@ -57,6 +69,7 @@
    "damage": 16,
    "postureDamage": 10,
    "cooldown": 3.2,
+   "start_distance": 1.8,
    "use": "player behind",
    "untested": true
   }

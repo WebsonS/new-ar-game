@@ -7,72 +7,88 @@ using UnityEngine;
 namespace MonarkX.Gameplay
 {
     /// <summary>
-    /// Souls-style Gate boss: emerges and roars, stalks at 1.6–2.2 m, picks attacks by range (weighted, no immediate
-    /// repeats), stops turning shortly before each hit (Combatant runs the attack). Punches drain poise; at 0 it staggers.
-    /// Phase 2 below 50% HP: roar, faster, more attacks. Stays inside the arena.
+    /// Souls-style Gate boss living in its own territory at the far end of its realm (like a dragon on its perch):
+    /// until the player comes within 8 m or hits it, it idles, patrols its 5 m circle and roars. Then: intro roar, and
+    /// Souls rules - it closes in straight at you, holds at striking range facing you, telegraphs and strikes (Combatant
+    /// runs the attack), recovers, sometimes steps back. It never circles and turns slowly enough to get behind it.
+    /// Punches drain poise; at 0 it staggers. Phase 2 below 50% HP: roar, faster, more attacks. If the player retreats
+    /// more than 14 m from its territory it walks home and slowly regains HP. Scaled to 3–3.5 m (BodyScale).
     /// </summary>
     public class BossController : Combatant
     {
-        private enum State { Emerging, Roar, Stalk, Attack, Stagger, Dead }
+        private enum State { Idle, Patrol, Roar, Stalk, Attack, Recover, Stagger, Return, Dead }
+
+        private const float MaxTurnSpeed = 90f; // degrees per second: a giant can be outflanked
 
         public static BossController Current { get; private set; }
 
-        private float _arenaLimit; // boss root stays within this distance of the arena centre
-        private const float EmergeSeconds = 1.2f;
-
         private BossDefinition _def;
-        private Vector3 _center;
+        private DungeonHall _realm;
+        private Vector3 _home;
         private State _state;
-        private float _stalkTime;
-        private float _circleDir = 1f;
-        private float _nextCircleFlip;
+        private float _stateSeconds, _held, _hp;
+        private float _moveSpeed, _strikeMin, _strikeMax, _bodyRadius;
+        private Vector3 _patrolTarget;
+        private bool _engaged, _introDone, _punched, _backStep;
         private bool _phase2, _phase2Pending;
 
         public bool Paused { get; set; }
+        /// <summary>It has noticed the player and is fighting (false while it idles in or walks back to its territory).</summary>
+        public bool Engaged => _engaged && IsAlive;
+        public Vector3 Home => _home;
         public override bool IsAlive => _state != State.Dead;
         public override bool IsStaggered => _state == State.Stagger;
 
         private float SpeedMult => _phase2 ? _def.phase2Speed : 1f;
 
-        protected override bool Armored => _state == State.Roar || _state == State.Emerging ||
+        protected override bool Armored => _state == State.Roar ||
                                            (_state == State.Attack && Attacks[AttackIndex].HyperArmorAt(T));
+        protected override bool ShowsBar => _engaged;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics() => Current = null;
 
         public static BossController Spawn(BossDefinition def, GateRankDefinition gate, ArtLibrary art, MaterialLibrary mats,
-            PlayerCombat player, Camera cam, AudioHub audio, Vector3 arenaCenter, Vector3 position, Quaternion rotation, float arenaLimit = 1.9f)
+            PlayerCombat player, Camera cam, AudioHub audio, DungeonHall realm, Vector3 home, Quaternion rotation)
         {
             var root = new GameObject("Boss_" + def.displayName);
-            root.transform.SetPositionAndRotation(position, rotation);
+            root.transform.SetParent(realm.MonsterRoot, false);
+            root.transform.SetPositionAndRotation(home, rotation);
             var b = root.AddComponent<BossController>();
             b._def = def;
-            b._center = arenaCenter;
-            b._arenaLimit = arenaLimit;
+            b._realm = realm;
+            b._home = home;
             b.DisplayName = def.displayName;
             b.Defense = def.defense;
-            b.TurnSpeed = def.turnSpeed;
-            b.Attacks = def.attacks;
+            b.TurnSpeed = Mathf.Min(def.turnSpeed, MaxTurnSpeed);
+            float height = BodyScale.BossHeight(def.height);
+            float k = height / Mathf.Max(0.1f, def.height);
+            b.Attacks = BodyScale.Scale(def.attacks, k);
+            b._moveSpeed = def.moveSpeed * k;
+            b._strikeMin = def.preferredMin * k;
+            b._strikeMax = def.preferredMax * k;
+            b._bodyRadius = Mathf.Min(0.45f * k, 0.9f);
             b.MaxHp = b.Hp = Mathf.Max(1, Mathf.RoundToInt(def.maxHp * gate.hpMultiplier));
+            b._hp = b.Hp;
             b.AttackPower = def.attack * gate.attackMultiplier;
             b.XpReward = XpMath.MonsterXp(def.xpReward, gate.xpMultiplier);
             b.Poise = new PoiseMeter(def.poise, def.poiseRegenPerSecond, def.poiseRegenDelay);
-            b.BuildBody(art ? art.BossPrefab(def.modelName) : null, mats, player, cam, audio, def.crackColor, def.height);
+            b.BuildBody(art ? art.BossPrefab(def.modelName) : null, mats, player, cam, audio, def.crackColor, height);
             b.TintBody(def.bodyTint);
 
             Current = b;
-            b.Enter(State.Emerging);
-            b.Model.localPosition = new Vector3(0f, -def.height, 0f);
-            b.Play(BossClips.Idle);
-            b.PublishVitals(true);
+            b.EnterIdle();
             return b;
         }
 
-        private void Enter(State s)
+        private void Enter(State s, float seconds = 0f)
         {
             _state = s;
+            _stateSeconds = seconds;
             T = PrevT = 0f;
         }
+
+        private float Roll(float a, float b) => a + (float)Rng.NextDouble() * (b - a);
 
         private void Update()
         {
@@ -94,104 +110,195 @@ namespace MonarkX.Gameplay
             if (_state != State.Stagger) Poise.Tick(dt);
             PrevT = T;
             T += dt * speed;
+            if (!_engaged && Hp < MaxHp) // healing while it is not fighting
+            {
+                _hp = TerritoryRules.Regen(_hp, MaxHp, dt);
+                Hp = Mathf.FloorToInt(_hp);
+            }
 
+            float dist = ToPlayer().magnitude;
             switch (_state)
             {
-                case State.Emerging:
-                {
-                    float k = Mathf.SmoothStep(0f, 1f, T / EmergeSeconds);
-                    Model.localPosition = new Vector3(0f, Mathf.Lerp(-_def.height, 0f, k), 0f);
-                    Glow(1f + 2f * k);
-                    if (T >= EmergeSeconds) StartRoar();
+                case State.Idle:
+                    Play(BossClips.Idle);
+                    Glow(0.9f);
+                    if (TryEngage(dist)) break;
+                    if (T >= _stateSeconds) NextPassiveAction();
                     break;
-                }
+                case State.Patrol:
+                    Glow(0.9f);
+                    if (TryEngage(dist)) break;
+                    if (!Walk(_patrolTarget, _moveSpeed * 0.5f, dt, BossClips.Stalk, BossClips.Idle) || T >= _stateSeconds) EnterIdle();
+                    break;
                 case State.Roar:
-                    Face(ToPlayer(), dt);
+                    if (_engaged) Face(ToPlayer(), dt);
+                    else if (TryEngage(dist)) break;
                     Glow(2.5f);
-                    if (T >= (_phase2Roar ? BossClips.RoarSeconds : _def.introSeconds)) StartStalk();
+                    if (T >= _stateSeconds)
+                    {
+                        if (_engaged) StartStalk();
+                        else EnterIdle();
+                    }
                     break;
                 case State.Stalk:
-                    TickStalk(dt * speed);
+                    TickStalk(dt * speed, dist);
                     break;
                 case State.Attack:
                     if (TickAttack(dt * speed))
                     {
-                        if (_phase2Pending) StartRoar();
-                        else StartStalk();
+                        if (_phase2Pending) StartRoar(true);
+                        else StartRecover();
                     }
+                    break;
+                case State.Recover:
+                    Glow(1f);
+                    Play(_backStep ? BossClips.Stalk : BossClips.Idle);
+                    if (_backStep && T < 0.7f) StepBack(_moveSpeed * 0.6f, dt);
+                    if (T >= _stateSeconds) StartStalk();
                     break;
                 case State.Stagger:
                     Glow(0.35f);
                     if (T >= _def.staggerSeconds)
                     {
                         Poise.Refill();
-                        if (_phase2Pending) StartRoar();
+                        if (_phase2Pending) StartRoar(true);
                         else StartStalk();
                     }
+                    break;
+                case State.Return:
+                    Glow(0.7f);
+                    if (TryEngage(dist)) break;
+                    if (!Walk(_home, _moveSpeed * 0.7f, dt, BossClips.Stalk, BossClips.Idle, 0.6f)) EnterIdle();
                     break;
             }
         }
 
-        // ---------------- states ----------------
+        // ---------------- its own business ----------------
 
-        private bool _phase2Roar;
-
-        private void StartRoar()
+        private void EnterIdle()
         {
-            Enter(State.Roar);
-            Model.localPosition = Vector3.zero;
             HideDecal();
-            _phase2Roar = _phase2Pending;
-            Play(_phase2Roar ? BossClips.Roar : _def.introClip, true);
-            if (Audio) Audio.Play(Sfx.Roar);
-            if (_phase2Pending)
+            Enter(State.Idle, Roll(2f, 4.5f));
+        }
+
+        private void NextPassiveAction()
+        {
+            if (Rng.NextDouble() < 0.25)
             {
-                _phase2 = true;
-                _phase2Pending = false;
-                EventBus.Publish(new BossPhaseEvent { Phase = 2 });
+                Enter(State.Roar, BossClips.RoarSeconds); // a roar into the dark, to nobody
+                Play(BossClips.Roar, true);
+                if (Audio) Audio.Play(Sfx.Roar, 0.35f);
+                return;
             }
+            var p = _home + Quaternion.Euler(0f, Roll(0f, 360f), 0f) * Vector3.forward * Roll(1.5f, TerritoryRules.TerritoryRadius - 1f);
+            _patrolTarget = Constrain(_home, p);
+            Enter(State.Patrol, 10f);
+        }
+
+        private bool TryEngage(float dist)
+        {
+            bool hit = _punched;
+            _punched = false;
+            if (Player == null || Player.IsDead || !TerritoryRules.ShouldEngage(dist, hit)) return false;
+            _engaged = true;
+            PublishVitals(true);
+            if (_introDone) StartStalk();
+            else
+            {
+                _introDone = true;
+                Enter(State.Roar, _def.introSeconds);
+                Play(_def.introClip, true);
+                if (Audio) Audio.Play(Sfx.Roar);
+            }
+            return true;
+        }
+
+        // ---------------- fighting ----------------
+
+        private void StartRoar(bool phase2)
+        {
+            HideDecal();
+            Enter(State.Roar, BossClips.RoarSeconds);
+            Play(BossClips.Roar, true);
+            if (Audio) Audio.Play(Sfx.Roar);
+            if (!phase2) return;
+            _phase2 = true;
+            _phase2Pending = false;
+            EventBus.Publish(new BossPhaseEvent { Phase = 2 });
         }
 
         private void StartStalk()
         {
-            Enter(State.Stalk);
+            Enter(State.Stalk, Roll(_def.stalkMin, _def.stalkMax) * (_phase2 ? 0.6f : 1f));
             AttackIndex = -1;
+            _held = 0f;
             HideDecal();
-            _stalkTime = Mathf.Lerp(_def.stalkMin, _def.stalkMax, (float)Rng.NextDouble()) * (_phase2 ? 0.6f : 1f);
         }
 
-        private void TickStalk(float dt)
+        private void StartRecover()
+        {
+            Enter(State.Recover, Roll(0.6f, 1.1f) * (_phase2 ? 0.7f : 1f));
+            _backStep = Rng.NextDouble() < 0.4;
+            HideDecal();
+        }
+
+        private void StartReturn()
+        {
+            _engaged = false;
+            _hp = Hp;
+            PublishVitals(false);
+            HideDecal();
+            Enter(State.Return);
+        }
+
+        /// <summary>Souls approach: straight at the player, hold at striking range facing them, strike when ready. Never sideways.</summary>
+        private void TickStalk(float dt, float dist)
         {
             if (_phase2Pending)
             {
-                StartRoar();
+                StartRoar(true);
                 return;
             }
-            var to = ToPlayer();
-            float dist = to.magnitude;
-            var dir = dist > 0.001f ? to / dist : transform.forward;
-            Face(to, dt);
-
-            if (Time.time >= _nextCircleFlip)
+            var playerFromHome = Flat(PlayerTarget.Position(Cam) - _home).magnitude;
+            if (Player == null || Player.IsDead || TerritoryRules.ShouldLeash(playerFromHome))
             {
-                _circleDir = Rng.NextDouble() < 0.5 ? -1f : 1f;
-                _nextCircleFlip = Time.time + 2f + (float)Rng.NextDouble() * 2f;
+                StartReturn();
+                return;
             }
-            var move = Vector3.zero;
-            if (dist > _def.preferredMax) move = dir;
-            else if (dist < _def.preferredMin) move = -dir * 0.6f;
-            else move = Vector3.Cross(Vector3.up, dir) * (_circleDir * 0.55f);
-            transform.position = Constrain(transform.position, transform.position + move * (_def.moveSpeed * dt));
-            Play(move.sqrMagnitude > 0.01f ? BossClips.Stalk : BossClips.Idle);
             Glow(1f);
-
-            if (Player == null || Player.IsDead || T < _stalkTime) return;
-            int pick = BossAi.PickAttack(Attacks, dist, _phase2, LastAttack, Rng.NextDouble(), allowRepeat: T > _stalkTime + 2.5f);
-            if (pick >= 0)
+            var move = SoulsRules.Decide(dist, _strikeMin, _strikeMax);
+            _held = move == SoulsMove.Hold ? _held + dt : 0f;
+            var target = transform.position + ToPlayer();
+            switch (move)
             {
-                Enter(State.Attack);
-                StartAttack(pick);
+                case SoulsMove.Run:
+                    Walk(target, _moveSpeed, dt, BossClips.Stalk, BossClips.Idle, 0f);
+                    break;
+                case SoulsMove.Walk:
+                    Walk(target, _moveSpeed * 0.6f, dt, BossClips.Stalk, BossClips.Idle, 0f);
+                    break;
+                case SoulsMove.BackStep:
+                    Face(ToPlayer(), dt);
+                    StepBack(_moveSpeed * 0.5f, dt);
+                    Play(BossClips.Stalk);
+                    break;
+                default:
+                    Face(ToPlayer(), dt);
+                    Play(BossClips.Idle);
+                    break;
             }
+
+            if (T < _stateSeconds || move == SoulsMove.Run || (move == SoulsMove.Hold && _held < 0.5f)) return;
+            int pick = BossAi.PickAttack(Attacks, dist, _phase2, LastAttack, Rng.NextDouble(), allowRepeat: T > _stateSeconds + 2.5f);
+            if (pick < 0)
+            {
+                if (_held <= 2f) return;
+                StartRecover(); // nothing fits from here: reposition with a step back
+                _backStep = true;
+                return;
+            }
+            Enter(State.Attack);
+            StartAttack(pick);
         }
 
         protected override void StartStagger()
@@ -216,15 +323,14 @@ namespace MonarkX.Gameplay
 
         protected override void OnPunched()
         {
+            _punched = true;
+            _hp = Hp;
             if (!_phase2 && Hp > 0 && Hp <= MaxHp * _def.phase2Threshold) _phase2Pending = true;
+            if (!_engaged && (_state == State.Idle || _state == State.Patrol || _state == State.Return || _state == State.Roar))
+                TryEngage(ToPlayer().magnitude); // a sneak attack wakes it at once
         }
 
-        protected override Vector3 Constrain(Vector3 from, Vector3 to)
-        {
-            var off = Flat(to - _center);
-            if (off.magnitude > _arenaLimit) off = off.normalized * _arenaLimit;
-            return new Vector3(_center.x + off.x, FloorY, _center.z + off.z);
-        }
+        protected override Vector3 Constrain(Vector3 from, Vector3 to) => _realm ? _realm.Slide(from, to, _bodyRadius) : to;
 
         protected override void OnDestroy()
         {

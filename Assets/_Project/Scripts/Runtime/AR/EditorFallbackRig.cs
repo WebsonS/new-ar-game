@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 
 namespace MonarkX.AR
@@ -6,7 +7,8 @@ namespace MonarkX.AR
     /// <summary>
     /// No-AR mode for the Editor (or unsupported devices in development builds):
     /// grey ground at y = 0, camera at standing eye height. WASD = walk / step (like real steps on a phone: through the
-    /// hall, into Gates, out of hit zones), RMB-drag = look. The on-screen stick also works (PlayerLocomotion moves this camera).
+    /// hall, into Gates, out of hit zones), RMB-drag or LMB-drag = look (a left click that doesn't move is a punch,
+    /// holding it still is a block). The on-screen stick also works (PlayerLocomotion moves this camera).
     /// </summary>
     public class EditorFallbackRig : MonoBehaviour
     {
@@ -19,6 +21,8 @@ namespace MonarkX.AR
 
         private float _yaw;
         private float _pitch = 10f;
+        private Vector2 _leftStart;
+        private bool _leftLook, _leftOverUi;
 
         public static EditorFallbackRig Create(Camera cam, Material groundMaterial)
         {
@@ -45,11 +49,22 @@ namespace MonarkX.AR
             var mouse = Mouse.current;
             float dt = Time.unscaledDeltaTime;
 
-            if (mouse != null && mouse.rightButton.isPressed)
+            if (mouse != null)
             {
-                var d = mouse.delta.ReadValue();
-                _yaw += d.x * lookSensitivity;
-                _pitch = Mathf.Clamp(_pitch - d.y * lookSensitivity, -60f, 70f);
+                if (mouse.leftButton.wasPressedThisFrame)
+                {
+                    _leftStart = mouse.position.ReadValue();
+                    _leftLook = false;
+                    _leftOverUi = EventSystem.current && EventSystem.current.IsPointerOverGameObject(); // the stick or a button
+                }
+                if (mouse.leftButton.isPressed && !_leftOverUi && (mouse.position.ReadValue() - _leftStart).magnitude > 8f)
+                    _leftLook = true; // same 8 px as GestureInput's mouse tap limit
+                if (mouse.rightButton.isPressed || (mouse.leftButton.isPressed && _leftLook))
+                {
+                    var d = mouse.delta.ReadValue();
+                    _yaw += d.x * lookSensitivity;
+                    _pitch = Mathf.Clamp(_pitch - d.y * lookSensitivity, -60f, 70f);
+                }
             }
             transform.rotation = Quaternion.Euler(_pitch, _yaw, 0f);
 

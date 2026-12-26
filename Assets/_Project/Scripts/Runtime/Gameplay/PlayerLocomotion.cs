@@ -23,6 +23,8 @@ namespace MonarkX.Gameplay
         private bool _hasLast;
 
         public bool StickEnabled { get; set; }
+        /// <summary>What the stick moves: the XR Origin in AR, the camera on a laptop.</summary>
+        public Transform Rig => _rig;
 
         public static PlayerLocomotion Create(GameObject host, Camera cam, Transform rig, Func<Vector2> stick)
         {
@@ -33,7 +35,7 @@ namespace MonarkX.Gameplay
             return l;
         }
 
-        /// <summary>Collide with this hall (null = no collision, e.g. in the boss arena).</summary>
+        /// <summary>Collide with this hall or boss realm (null = no collision).</summary>
         public void SetHall(DungeonHall hall)
         {
             _hall = hall;
@@ -41,20 +43,6 @@ namespace MonarkX.Gameplay
         }
 
         /// <summary>Puts the player's body at a floor point (keeps facing and height).</summary>
-        private bool _arenaActive;
-        private Vector3 _arenaCenter;
-        private float _arenaRadius;
-
-        /// <summary>Inside the boss arena: stick and WASD movement can't carry the player past this radius (walls).</summary>
-        public void SetArena(Vector3 center, float radius)
-        {
-            _arenaActive = true;
-            _arenaCenter = center;
-            _arenaRadius = radius;
-        }
-
-        public void ClearArena() => _arenaActive = false;
-
         public void Teleport(Vector3 floorPos)
         {
             var c = _cam.transform.position;
@@ -83,22 +71,12 @@ namespace MonarkX.Gameplay
             {
                 _rig.position += move;
                 _hasLast = false;
-                if (_arenaActive) ClampToArena();
                 return;
             }
             var resolved = _hall.Slide(_hasLast ? _last : body, body + move, BodyRadius);
             _rig.position += new Vector3(resolved.x - body.x, 0f, resolved.z - body.z);
             _last = resolved;
             _hasLast = true;
-        }
-
-        /// <summary>Pushes the rig back so the body stays inside the arena circle (also catches WASD on the laptop rig).</summary>
-        private void ClampToArena()
-        {
-            var c = _cam.transform.position;
-            var d = new Vector3(c.x - _arenaCenter.x, 0f, c.z - _arenaCenter.z);
-            float excess = d.magnitude - _arenaRadius;
-            if (excess > 0f) _rig.position -= d.normalized * excess;
         }
     }
 }

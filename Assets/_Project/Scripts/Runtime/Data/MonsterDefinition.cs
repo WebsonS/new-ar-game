@@ -51,6 +51,10 @@ namespace MonarkX.Data
         public float turnSpeed = 220f;
         public float aggroRadius = MonsterRules.AggroRadius;
         public float preferredMin = 1.1f;
+        [Tooltip("Body radius in metres: hall collision, and it never stands closer than 2.5× this.")]
+        public float bodyRadius = 0.35f;
+        [Tooltip("Squared-up wait between attacks, and the hop away. Empty = idle / walk clip.")]
+        public string combatIdleClip = "", backStepClip = "";
         public float preferredMax = 1.5f;
         public float stalkMin = 0.8f;
         public float stalkMax = 1.6f;

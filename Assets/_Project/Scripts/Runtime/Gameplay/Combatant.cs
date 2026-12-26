@@ -12,6 +12,8 @@ namespace MonarkX.Gameplay
     /// against the player's body (stops turning trackLead s before each hit, zone locked where it stood, hit during
     /// the active window, "DODGED" if you were inside at lock-on and got out), cracks that brighten and a floor marker
     /// as telegraph, model + Animator (state names = clip names) or the procedural Shardmaw. Subclasses are the brains.
+    /// Punches land on a hurt box: the model's footprint (measured once at spawn) with its full height, so aiming
+    /// anywhere at the body from head to feet counts.
     /// </summary>
     public abstract class Combatant : MonoBehaviour
     {
@@ -43,14 +45,13 @@ namespace MonarkX.Gameplay
         protected virtual void LateUpdate()
         {
             if (!_lift || _skins == null || _skins.Length == 0) return;
-            float prev = _lift.localPosition.y; // the bounds were computed with last frame's lift still applied
-            _lift.localPosition = Vector3.zero;
-            if (Model.localPosition.y < -0.01f) return; // emerging from or sinking into the floor on purpose
+            // Read the bounds before moving the lift: they include the current lift, so take it off exactly once.
             float min = float.MaxValue;
             foreach (var sk in _skins)
                 if (sk && sk.enabled) min = Mathf.Min(min, sk.bounds.min.y);
-            min -= prev;
-            if (min < FloorY - 0.02f) _lift.localPosition = new Vector3(0f, FloorY - min, 0f);
+            min -= _lift.localPosition.y;
+            bool onPurpose = Model.localPosition.y < -0.01f; // emerging from or sinking into the floor
+            _lift.localPosition = new Vector3(0f, !onPurpose && min < FloorY - 0.02f ? Mathf.Min(FloorY - min, 2f) : 0f, 0f);
         }
         protected Animator Anim;
         protected ProceduralShardmaw Proc;
@@ -75,6 +76,7 @@ namespace MonarkX.Gameplay
         private Material _decalMat;
         private readonly Dictionary<int, Mesh> _decalMeshes = new Dictionary<int, Mesh>();
         private bool[] _locked, _done, _insideAtLock;
+        private float _hurtMinX = -0.4f, _hurtMaxX = 0.4f, _hurtMinZ = -0.4f, _hurtMaxZ = 0.4f;
         private Vector3[] _origin, _forward;
         private string _clip;
 
@@ -82,6 +84,8 @@ namespace MonarkX.Gameplay
         public string DisplayName { get; protected set; }
         public int XpReward { get; protected set; }
         public bool DeathFinished { get; protected set; }
+        /// <summary>Top of the body above its floor (the hurt box height).</summary>
+        public float BodyTop => Height;
         public abstract bool IsAlive { get; }
         public abstract bool IsStaggered { get; }
 
@@ -129,6 +133,7 @@ namespace MonarkX.Gameplay
                 _glowMats.Add(glow);
                 Proc = ProceduralShardmaw.Build(Model, mats.monsterBody, glow, height);
             }
+            MeasureHurtBox();
 
             var lightGo = new GameObject("CrackLight");
             lightGo.transform.SetParent(transform, false);
@@ -156,6 +161,43 @@ namespace MonarkX.Gameplay
             var b = renderers[0].bounds;
             foreach (var r in renderers) b.Encapsulate(r.bounds);
             if (b.size.y > 0.05f) t.localScale *= height / b.size.y;
+        }
+
+        /// <summary>The footprint of the model in root space (measured facing +Z so the box is tight), padded a little.</summary>
+        private void MeasureHurtBox()
+        {
+            var renderers = Model.GetComponentsInChildren<Renderer>();
+            if (renderers.Length == 0) return;
+            var rot = transform.rotation;
+            transform.rotation = Quaternion.identity;
+            var b = renderers[0].bounds;
+            foreach (var r in renderers) b.Encapsulate(r.bounds);
+            transform.rotation = rot;
+            var c = b.center - transform.position;
+            const float pad = 0.1f;
+            SetHurtBox(c.x - b.extents.x - pad, c.x + b.extents.x + pad, c.z - b.extents.z - pad, c.z + b.extents.z + pad);
+        }
+
+        /// <summary>Footprint in root space (x right, z forward) that punches can land on.</summary>
+        protected void SetHurtBox(float minX, float maxX, float minZ, float maxZ)
+        {
+            _hurtMinX = Mathf.Min(minX, -0.25f);
+            _hurtMaxX = Mathf.Max(maxX, 0.25f);
+            _hurtMinZ = Mathf.Min(minZ, -0.25f);
+            _hurtMaxZ = Mathf.Max(maxZ, 0.25f);
+        }
+
+        /// <summary>How far the front of the body reaches ahead of its root.</summary>
+        protected float FrontReach => _hurtMaxZ;
+
+        /// <summary>Flat distance from a point to the body's hurt box, and the closest point on it (world, on the floor).</summary>
+        public float SurfaceDistance(Vector3 point, out Vector3 closest)
+        {
+            var local = transform.InverseTransformPoint(point);
+            float d = PunchMath.DistanceToRect(local.x, local.z, _hurtMinX, _hurtMaxX, _hurtMinZ, _hurtMaxZ, out var cx, out var cz);
+            closest = transform.TransformPoint(new Vector3(cx, 0f, cz));
+            closest.y = FloorY;
+            return d;
         }
 
         protected static Color Normalised(Color c)
@@ -288,7 +330,7 @@ namespace MonarkX.Gameplay
             var to = ToPlayer();
             float along = Vector3.Dot(to, fwd);
             float side = Vector3.Cross(fwd, to).magnitude;
-            if (side < 0.6f && along > 0f) step = Mathf.Min(step, Mathf.Max(0f, along - 0.7f)); // stop in front of the player, never through
+            if (side < 0.6f && along > 0f) step = Mathf.Min(step, Mathf.Max(0f, along - FrontReach - 0.3f)); // stop in front of the player, never through
             transform.position = Constrain(transform.position, transform.position + fwd * step);
         }
 
@@ -316,6 +358,35 @@ namespace MonarkX.Gameplay
         {
             v.y = 0f;
             return v;
+        }
+
+        /// <summary>
+        /// Walks toward a floor point the way a body does: turns (limited by TurnSpeed) and only steps forward once it
+        /// roughly faces the target, so it never slides sideways or orbits. False when it has arrived or is stuck.
+        /// </summary>
+        protected bool Walk(Vector3 target, float speed, float dt, string clip, string turnClip, float arrive = 0.3f)
+        {
+            var to = Flat(target - transform.position);
+            if (to.magnitude < arrive) return false;
+            Face(to, dt);
+            float angle = Vector3.Angle(Flat(transform.forward), to);
+            if (angle > 40f)
+            {
+                Play(turnClip); // turn on the spot first
+                return true;
+            }
+            var before = transform.position;
+            float step = speed * dt * Mathf.Cos(angle * Mathf.Deg2Rad);
+            transform.position = Constrain(before, before + Flat(transform.forward).normalized * step);
+            Play(clip);
+            return (transform.position - before).sqrMagnitude > step * step * 0.04f;
+        }
+
+        /// <summary>A few steps straight back, still facing the player.</summary>
+        protected void StepBack(float speed, float dt)
+        {
+            var before = transform.position;
+            transform.position = Constrain(before, before - Flat(transform.forward).normalized * (speed * dt));
         }
 
         protected void Face(Vector3 dir, float dt)
@@ -430,31 +501,36 @@ namespace MonarkX.Gameplay
 
         /// <summary>
         /// The combatant a punch from <paramref name="body"/> facing <paramref name="facing"/> lands on: the nearest live one
-        /// within <paramref name="reach"/> (flat) and <paramref name="maxAngle"/>°. tooFar = something was in front but out of reach.
+        /// whose hurt box is within <paramref name="reach"/> (flat) and that the player faces (any part of it within
+        /// <paramref name="maxAngle"/>°). Height never matters. tooFar = something was aimed at but out of reach.
+        /// <paramref name="contact"/> = the closest point of its body, at the player's chest height.
         /// </summary>
-        public static Combatant FindPunchTarget(Vector3 body, Vector3 facing, float reach, float maxAngle, out bool tooFar)
+        public static Combatant FindPunchTarget(Vector3 body, Vector3 facing, float reach, float maxAngle, out bool tooFar, out Vector3 contact)
         {
             tooFar = false;
+            contact = default;
             Combatant best = null;
             float bestDist = float.MaxValue;
             facing.y = 0f;
+            if (facing.sqrMagnitude < 0.0001f) return null;
             foreach (var c in All)
             {
                 if (!c || !c.IsAlive || !c.isActiveAndEnabled) continue;
-                var to = Flat(c.transform.position - body);
-                float d = to.magnitude;
-                bool inFront = facing.sqrMagnitude > 0.0001f && Vector3.Angle(facing, to) <= maxAngle;
-                if (!inFront) continue;
+                float d = c.SurfaceDistance(body, out var closest);
+                var toClosest = Flat(closest - body);
+                float aClosest = toClosest.sqrMagnitude > 0.0001f ? Vector3.Angle(facing, toClosest) : 0f;
+                float aCentre = Vector3.Angle(facing, Flat(c.transform.position - body));
+                if (!PunchMath.Aimed(d, aClosest, aCentre, maxAngle)) continue;
                 if (d > reach)
                 {
                     if (d < reach + 3f) tooFar = true;
                     continue;
                 }
-                if (d < bestDist)
-                {
-                    bestDist = d;
-                    best = c;
-                }
+                if (d >= bestDist) continue;
+                bestDist = d;
+                best = c;
+                contact = closest;
+                contact.y = Mathf.Clamp(body.y - 0.2f, c.FloorY + 0.3f, c.FloorY + c.BodyTop * 0.9f);
             }
             if (best) tooFar = false;
             return best;

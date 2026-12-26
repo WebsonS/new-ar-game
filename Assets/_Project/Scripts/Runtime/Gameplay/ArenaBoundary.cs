@@ -6,9 +6,10 @@ using UnityEngine.UI;
 namespace MonarkX.Gameplay
 {
     /// <summary>
-    /// Keeps the player inside the arena (and so inside their cleared space): past 1.3 m from the centre the screen
-    /// darkens progressively and the System says "Return to the arena"; at 1.7 m it is nearly black.
-    /// The director pauses the boss while OutOfBounds. Measured from the phone, not the debug avatar.
+    /// AR safety only, not a room limit: keeps the player's real feet inside their cleared space during a boss fight.
+    /// It measures physical movement (camera relative to the XR Origin, which the move stick shifts), so travelling the
+    /// big virtual boss realm with the stick never trips it. Past 1.3 m of real walking from where the fight started the
+    /// screen darkens; at 1.7 m it is nearly black and the director pauses the boss.
     /// </summary>
     public class ArenaBoundary : MonoBehaviour
     {
@@ -16,6 +17,7 @@ namespace MonarkX.Gameplay
         public const float HardRadius = 1.7f;
 
         private Camera _cam;
+        private Transform _rig;
         private Image _dark;
         private Text _label;
         private Vector3 _center;
@@ -34,17 +36,21 @@ namespace MonarkX.Gameplay
             b._cam = cam;
             b._dark = UIFactory.CreateImage(canvas.transform, "Dark", new Color(0f, 0f, 0f, 0f));
             UIFactory.Stretch(b._dark.rectTransform);
-            b._label = UIFactory.Label(canvas.transform, "Return", "RETURN TO THE ARENA\n<size=34>Step back toward the glowing centre</size>",
+            b._label = UIFactory.Label(canvas.transform, "Return", "STEP BACK\n<size=34>Go back to your safe spot</size>",
                 52, TextAnchor.MiddleCenter, new Color(1f, 0.8f, 0.4f, 0f));
             UIFactory.Stretch(b._label.rectTransform, 80);
             return b;
         }
 
-        public void SetArena(Vector3 center)
+        /// <summary>Starts watching real steps from where the player stands now. <paramref name="rig"/> = what the stick moves.</summary>
+        public void Begin(Transform rig)
         {
-            _center = center;
+            _rig = rig;
+            _center = Physical();
             _active = true;
         }
+
+        private Vector3 Physical() => _cam.transform.position - (_rig ? _rig.position : Vector3.zero);
 
         public void Clear()
         {
@@ -57,7 +63,7 @@ namespace MonarkX.Gameplay
         private void Update()
         {
             if (!_active || !_cam) return;
-            var d = _cam.transform.position - _center;
+            var d = Physical() - _center;
             d.y = 0f;
             float dist = d.magnitude;
             OutOfBounds = dist > SoftRadius;
@@ -67,7 +73,7 @@ namespace MonarkX.Gameplay
             if (OutOfBounds && !_wasOut && Time.unscaledTime >= _nextMessage)
             {
                 _nextMessage = Time.unscaledTime + 5f;
-                EventBus.Publish(new SystemMessageEvent("Return to the arena.", 2.5f));
+                EventBus.Publish(new SystemMessageEvent("Step back to your safe spot.", 2.5f));
             }
             _wasOut = OutOfBounds;
         }

@@ -39,6 +39,9 @@ namespace MonarkX.Core
 
     public struct PunchMissedEvent { public bool TooFar; }
 
+    /// <summary>A punch would land right now (the crosshair turns red) or not.</summary>
+    public struct AimChangedEvent { public bool InReach; }
+
     /// <summary>A hall monster died (its loot drops where it fell).</summary>
     public struct MonsterKilledEvent { public string MonsterId; public string Name; public int Xp; public Vector3 Position; }
 

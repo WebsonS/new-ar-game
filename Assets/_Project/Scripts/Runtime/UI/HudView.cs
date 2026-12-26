@@ -7,7 +7,11 @@ using UnityEngine.UI;
 
 namespace MonarkX.UI
 {
-    /// <summary>System HUD: level/title, HP/stamina/XP, target bar, quest, timer, Gate compass, move stick, crosshair, potion/status/bag buttons, feedback flashes.</summary>
+    /// <summary>
+    /// System HUD: level/title, HP/stamina/XP, target bar, quest, timer, Gate compass, move stick, crosshair (red when a
+    /// punch would land), potion/status/bag buttons, feedback flashes. Positions come from ScreenLayout and are
+    /// re-applied whenever the screen size or orientation changes.
+    /// </summary>
     public class HudView : MonoBehaviour
     {
         private CanvasGroup _group;
@@ -19,8 +23,11 @@ namespace MonarkX.UI
         private Image _vignette;
         private Button _potionButton, _statusButton, _bagButton;
         private Coroutine _flashRoutine, _vignetteRoutine;
-        private RectTransform _compass, _compassArrow;
+        private RectTransform _compass, _compassArrow, _status, _quest;
+        private RectTransform _bossBar;
         private Text _compassText;
+        private Vector2 _laidOutFor;
+        private bool _potionPulse;
 
         /// <summary>Bottom-left thumb stick that walks the player through the hall.</summary>
         public VirtualStick Stick { get; private set; }
@@ -43,7 +50,7 @@ namespace MonarkX.UI
 
             // Top-left: status block
             var status = UIFactory.Panel(safe, "StatusBlock", new Color(0.02f, 0.05f, 0.1f, 0.6f), false);
-            UIFactory.Place(status.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(24, -24), new Vector2(470, 220));
+            hud._status = status.rectTransform;
             hud._levelTitle = UIFactory.Label(status.transform, "LevelTitle", "Lv. 1  The Nameless", 34, TextAnchor.UpperLeft, Color.white);
             UIFactory.Place(hud._levelTitle.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(18, -12), new Vector2(440, 46));
             hud._hpFill = UIFactory.Bar(status.transform, "HP", new Color(0.85f, 0.15f, 0.2f), out hud._hpText);
@@ -57,40 +64,34 @@ namespace MonarkX.UI
 
             // Top-right: quest + session timer
             var quest = UIFactory.Panel(safe, "Quest", new Color(0.02f, 0.05f, 0.1f, 0.6f), false);
-            UIFactory.Place(quest.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-24, -24), new Vector2(470, 170));
-            hud._questTitle = UIFactory.Label(quest.transform, "QuestTitle", "QUEST", 28, TextAnchor.UpperLeft, UIFactory.SystemBlue);
-            UIFactory.Place(hud._questTitle.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(18, -12), new Vector2(440, 70));
-            hud._questObjective = UIFactory.Label(quest.transform, "Objective", "", 30, TextAnchor.UpperLeft, Color.white);
-            UIFactory.Place(hud._questObjective.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(18, -84), new Vector2(440, 44));
-            hud._timer = UIFactory.Label(quest.transform, "Timer", "Session 00:00", 22, TextAnchor.UpperLeft, new Color(1, 1, 1, 0.6f));
-            UIFactory.Place(hud._timer.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(18, -128), new Vector2(440, 32));
+            hud._quest = quest.rectTransform;
+            hud._questTitle = UIFactory.Label(quest.transform, "QuestTitle", "QUEST", 26, TextAnchor.UpperLeft, UIFactory.SystemBlue);
+            UIFactory.Place(hud._questTitle.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(16, -10), new Vector2(400, 36));
+            hud._questObjective = UIFactory.Label(quest.transform, "Objective", "", 28, TextAnchor.UpperLeft, Color.white);
+            UIFactory.Place(hud._questObjective.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(16, -48), new Vector2(400, 66));
+            hud._timer = UIFactory.Label(quest.transform, "Timer", "Session 00:00", 20, TextAnchor.UpperLeft, new Color(1, 1, 1, 0.5f));
+            UIFactory.Place(hud._timer.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(16, -116), new Vector2(400, 28));
 
             // Centre: crosshair + flash text
-            hud._crosshair = UIFactory.Label(safe, "Crosshair", "+", 64, TextAnchor.MiddleCenter, new Color(1, 1, 1, 0.75f));
-            UIFactory.Place(hud._crosshair.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(100, 100));
+            hud._crosshair = UIFactory.Label(safe, "Crosshair", "+", 72, TextAnchor.MiddleCenter, CrosshairIdle);
+            hud._crosshair.fontStyle = FontStyle.Bold;
             hud._centerFlash = UIFactory.Label(safe, "CenterFlash", "", 64, TextAnchor.MiddleCenter, Color.white);
-            UIFactory.Place(hud._centerFlash.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 160), new Vector2(900, 100));
             hud._centerFlash.fontStyle = FontStyle.Bold;
             var shadow = hud._centerFlash.gameObject.AddComponent<Shadow>();
             shadow.effectDistance = new Vector2(3, -3);
 
             // Bottom
             hud._blockText = UIFactory.Label(safe, "Block", "BLOCKING", 40, TextAnchor.MiddleCenter, UIFactory.SystemBlue);
-            UIFactory.Place(hud._blockText.rectTransform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 260), new Vector2(500, 60));
             hud._blockText.gameObject.SetActive(false);
-            hud._skillHint = UIFactory.Label(safe, "SkillHint", "Stick: move · Tap up close: punch · Hold: block · Step: dodge", 26, TextAnchor.MiddleCenter, new Color(1, 1, 1, 0.65f));
-            UIFactory.Place(hud._skillHint.rectTransform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 200), new Vector2(900, 40));
+            hud._skillHint = UIFactory.Label(safe, "SkillHint", Hints, 26, TextAnchor.MiddleCenter, new Color(1, 1, 1, 0.65f));
 
             // Bottom-left belongs to the move stick (thumb); STATUS / BAG sit under the status block.
             hud.Stick = VirtualStick.Build(safe);
             hud._statusButton = UIFactory.CreateButton(safe, "StatusButton", "STATUS", () => hud.StatusPressed?.Invoke(), 28);
-            UIFactory.Place((RectTransform)hud._statusButton.transform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(24, -258), new Vector2(200, 78));
             hud._bagButton = UIFactory.CreateButton(safe, "BagButton", "BAG", () => hud.BagPressed?.Invoke(), 28);
-            UIFactory.Place((RectTransform)hud._bagButton.transform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(234, -258), new Vector2(150, 78));
 
             // Top centre: arrow + distance to the nearest Gate.
             hud._compass = UIFactory.Panel(safe, "Compass", new Color(0.02f, 0.05f, 0.1f, 0.55f), false).rectTransform;
-            UIFactory.Place(hud._compass, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -258f), new Vector2(250f, 78f));
             hud._compassArrow = UIFactory.Rect("Arrow", hud._compass);
             UIFactory.Place(hud._compassArrow, new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(42f, 0f), new Vector2(60f, 60f));
             var shaft = UIFactory.CreateImage(hud._compassArrow, "Shaft", UIFactory.SystemBlue);
@@ -103,13 +104,49 @@ namespace MonarkX.UI
             hud._compass.gameObject.SetActive(false);
             hud._bagButton.gameObject.SetActive(false);
             hud._potionButton = UIFactory.CreateButton(safe, "PotionButton", "POTION x0", () => hud.PotionPressed?.Invoke(), 32);
-            UIFactory.Place((RectTransform)hud._potionButton.transform, new Vector2(1, 0), new Vector2(1, 0), new Vector2(-30, 40), new Vector2(300, 110));
             hud._potionButton.gameObject.SetActive(false);
 
-            BossHealthBar.Build(safe);
+            hud._bossBar = (RectTransform)BossHealthBar.Build(safe).transform;
 
+            hud.ApplyLayout();
             hud.SetVisible(false);
             return hud;
+        }
+
+        private const string Hints = "Tap: punch  ·  Hold: block  ·  Step aside: dodge";
+        private static readonly Color CrosshairIdle = new Color(1f, 1f, 1f, 0.75f);
+        private static readonly Color CrosshairHot = new Color(1f, 0.3f, 0.25f, 1f);
+
+        /// <summary>Everything from ScreenLayout, for the current canvas size (portrait or landscape).</summary>
+        private void ApplyLayout()
+        {
+            var c = ((RectTransform)transform).rect.size;
+            _laidOutFor = c;
+            ScreenLayout.Apply(_status, ScreenLayout.StatusBlock(c));
+            ScreenLayout.Apply((RectTransform)_statusButton.transform, ScreenLayout.StatusButton(c));
+            ScreenLayout.Apply((RectTransform)_bagButton.transform, ScreenLayout.BagButton(c));
+            ScreenLayout.Apply(_quest, ScreenLayout.Quest(c));
+            ScreenLayout.Apply(_compass, ScreenLayout.Compass(c));
+            ScreenLayout.Apply(_bossBar, ScreenLayout.BossBar(c));
+            ScreenLayout.Apply(_crosshair.rectTransform, ScreenLayout.Crosshair(c));
+            ScreenLayout.Apply(_centerFlash.rectTransform, ScreenLayout.CenterFlash(c));
+            ScreenLayout.Apply(_blockText.rectTransform, ScreenLayout.BlockLabel(c));
+            ScreenLayout.Apply(_skillHint.rectTransform, ScreenLayout.Hints(c));
+            ScreenLayout.Apply((RectTransform)_potionButton.transform, ScreenLayout.Potion(c));
+        }
+
+        private void Update()
+        {
+            var c = ((RectTransform)transform).rect.size;
+            if ((c - _laidOutFor).sqrMagnitude > 1f) ApplyLayout();
+            if (_potionPulse) _potionButton.transform.localScale = Vector3.one * (1f + 0.12f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 4f)));
+        }
+
+        /// <summary>Tutorial: the potion button throbs until it is pressed.</summary>
+        public void PulsePotion(bool on)
+        {
+            _potionPulse = on;
+            if (!on) _potionButton.transform.localScale = Vector3.one;
         }
 
         private void OnEnable()
@@ -119,6 +156,7 @@ namespace MonarkX.UI
             EventBus.Subscribe<CenterFlashEvent>(OnFlash);
             EventBus.Subscribe<QuestUpdatedEvent>(OnQuest);
             EventBus.Subscribe<PlayerBlockChangedEvent>(OnBlock);
+            EventBus.Subscribe<AimChangedEvent>(OnAim);
         }
 
         private void OnDisable()
@@ -128,6 +166,13 @@ namespace MonarkX.UI
             EventBus.Unsubscribe<CenterFlashEvent>(OnFlash);
             EventBus.Unsubscribe<QuestUpdatedEvent>(OnQuest);
             EventBus.Unsubscribe<PlayerBlockChangedEvent>(OnBlock);
+            EventBus.Unsubscribe<AimChangedEvent>(OnAim);
+        }
+
+        private void OnAim(AimChangedEvent e)
+        {
+            _crosshair.color = e.InReach ? CrosshairHot : CrosshairIdle;
+            _crosshair.rectTransform.localScale = Vector3.one * (e.InReach ? 1.25f : 1f);
         }
 
         public void SetVisible(bool visible)
@@ -140,7 +185,7 @@ namespace MonarkX.UI
         public void SetCombatHints(bool combat) => _crosshair.gameObject.SetActive(combat);
 
         /// <summary>Arrow to a Gate: <paramref name="angleDeg"/> = signed yaw from where the camera faces (+ = right).</summary>
-        public void SetCompass(bool visible, float angleDeg = 0f, float meters = 0f, string label = "GATE")
+        public void SetCompass(bool visible, float angleDeg = 0f, float meters = 0f, string label = "PORTAL")
         {
             if (_compass.gameObject.activeSelf != visible) _compass.gameObject.SetActive(visible);
             if (!visible) return;
@@ -159,9 +204,7 @@ namespace MonarkX.UI
             _bagButton.gameObject.SetActive(p.PotionsUnlocked || showBag);
             UIFactory.SetButtonLabel(_potionButton, $"POTION x{potionCount}");
             _potionButton.interactable = potionCount > 0;
-            _skillHint.text = p.SkillPointsUnlocked
-                ? $"Stick: move · Tap up close: punch · Hold: block · Step: dodge · Swipe: skill   (SP {p.SkillPoints})"
-                : "Stick: move · Tap up close: punch · Hold: block · Step: dodge";
+            _skillHint.text = Hints;
         }
 
         public void SetSessionTime(float seconds)

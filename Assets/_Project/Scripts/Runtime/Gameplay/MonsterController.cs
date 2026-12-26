@@ -9,15 +9,17 @@ namespace MonarkX.Gameplay
     /// <summary>
     /// A roaming hall monster. Passive: idles, sniffs and wanders within 4 m of its lair, ignoring the player.
     /// It turns aggressive only when the player comes within its aggro radius or punches it, and only if it can take
-    /// the hall's aggro token (one aggressive monster at a time). Aggressive: alert roar, then the boss's Souls rules
-    /// (stalk at its preferred distance, telegraphed attacks, poise and stagger). Dragged more than 10 m from its lair,
-    /// or the player more than 10 m away: it gives up, walks home and heals.
+    /// the hall's aggro token (one aggressive monster at a time). Aggressive: alert roar, then Souls rules: it closes in
+    /// straight at you (run, then walk), holds at striking range facing you, telegraphs and strikes, recovers, sometimes
+    /// steps back, repeats. It never circles you, and it turns slowly enough that you can get behind it.
+    /// Dragged more than 10 m from its lair, or the player more than 10 m away: it gives up, walks home and heals.
+    /// Scaled up so its head or chest is at the player's eye level (BodyScale); its reach scales with it.
     /// </summary>
     public class MonsterController : Combatant
     {
-        private enum State { Idle, Sniff, Wander, Alert, Stalk, Attack, Stagger, Return, Dead }
+        private enum State { Idle, Sniff, Wander, Alert, Stalk, Attack, Recover, Stagger, Return, Dead }
 
-        private const float BodyRadius = 0.35f;
+        private const float MaxTurnSpeed = 120f; // degrees per second: slow enough to circle behind it
 
         private MonsterDefinition _def;
         private DungeonHall _hall;
@@ -26,8 +28,9 @@ namespace MonarkX.Gameplay
         private State _state;
         private float _stateSeconds;
         private Vector3 _wanderTarget;
-        private bool _punched;
-        private float _circleDir = 1f, _nextCircleFlip;
+        private bool _punched, _backStep;
+        private float _held; // seconds spent holding at striking range: a brief pause before every strike
+        private float _bodyRadius, _moveSpeed, _wanderSpeed, _strikeMin, _strikeMax;
         private string _wanderClip, _chaseClip, _alertClip, _hitClip;
 
         public MonsterDefinition Definition => _def;
@@ -56,19 +59,27 @@ namespace MonarkX.Gameplay
             m.MaxHp = m.Hp = Mathf.Max(1, Mathf.RoundToInt(def.maxHp * tier));
             m.AttackPower = def.attack * tier;
             m.Defense = def.defense;
-            m.TurnSpeed = def.turnSpeed;
+            m.TurnSpeed = Mathf.Min(def.turnSpeed, MaxTurnSpeed);
             m.XpReward = XpMath.MonsterXp(def.xpReward, tier);
             m.Poise = new PoiseMeter(def.poise * tier, def.poiseRegenPerSecond, def.poiseRegenDelay);
 
             // Own model + timings once imported; until then the Shardmaw model stands in with its own clip names.
             var own = art ? art.FindMonster(def.modelName) : null;
-            m.Attacks = own != null && own.timings ? AttackTimings.Apply(def.attacks, own.timings.text) : def.attacks;
+            var attacks = own != null && own.timings ? AttackTimings.Apply(def.attacks, own.timings.text) : def.attacks;
+            float height = BodyScale.MonsterHeight(def.height);
+            float k = height / Mathf.Max(0.1f, def.height);
+            m.Attacks = BodyScale.Scale(attacks, k);
+            m._moveSpeed = def.moveSpeed * k; // longer legs: the walk cycle covers more ground, so feet don't slide
+            m._wanderSpeed = def.wanderSpeed * k;
+            m._strikeMin = def.preferredMin * k;
+            m._strikeMax = def.preferredMax * k;
+            m._bodyRadius = def.bodyRadius * k;
             bool standIn = own == null;
             m._wanderClip = standIn ? BossClips.Stalk : def.wanderClip;
             m._chaseClip = standIn ? BossClips.Stalk : def.chaseClip;
             m._alertClip = standIn ? BossClips.Roar : def.alertClip;
             m._hitClip = standIn ? "" : def.hitClip;
-            m.BuildBody(own != null ? own.prefab : art ? art.shardmawPrefab : null, mats, player, cam, audio, def.crackColor, def.height);
+            m.BuildBody(own != null ? own.prefab : art ? art.shardmawPrefab : null, mats, player, cam, audio, def.crackColor, height);
             m.EnterIdle();
             return m;
         }
@@ -115,7 +126,7 @@ namespace MonarkX.Gameplay
                 case State.Wander:
                     Glow(0.8f);
                     if (TryAggro(toPlayer)) break;
-                    if (!MoveToward(_wanderTarget, _def.wanderSpeed, dt, _wanderClip) || T >= _stateSeconds) EnterIdle();
+                    if (!Walk(_wanderTarget, _wanderSpeed, dt, _wanderClip, _def.idleClip) || T >= _stateSeconds) EnterIdle();
                     break;
                 case State.Alert:
                     Face(ToPlayer(), dt);
@@ -126,7 +137,13 @@ namespace MonarkX.Gameplay
                     TickStalk(dt, toPlayer);
                     break;
                 case State.Attack:
-                    if (TickAttack(dt)) StartStalk();
+                    if (TickAttack(dt)) StartRecover();
+                    break;
+                case State.Recover:
+                    Glow(0.9f);
+                    Play(_backStep ? Or(_def.backStepClip, _wanderClip) : Or(_def.combatIdleClip, _def.idleClip));
+                    if (_backStep && T < 0.6f) StepBack(_moveSpeed * 0.6f, dt);
+                    if (T >= _stateSeconds) StartStalk();
                     break;
                 case State.Stagger:
                     Glow(0.35f);
@@ -140,7 +157,7 @@ namespace MonarkX.Gameplay
                     Glow(0.6f);
                     if (_punched && TryAggro(toPlayer)) break;
                     _punched = false;
-                    if (!MoveToward(_lair, _def.moveSpeed, dt, _chaseClip) || Flat(transform.position - _lair).magnitude < 0.4f)
+                    if (!Walk(_lair, _moveSpeed * 0.7f, dt, _wanderClip, _def.idleClip, 0.4f))
                     {
                         Hp = MaxHp;
                         Poise.Refill();
@@ -167,20 +184,8 @@ namespace MonarkX.Gameplay
                 return;
             }
             var p = _lair + Quaternion.Euler(0f, Roll(0f, 360f), 0f) * Vector3.forward * Roll(1f, MonsterRules.WanderRadius);
-            _wanderTarget = _hall.Slide(_lair, p, BodyRadius);
+            _wanderTarget = _hall.Slide(_lair, p, _bodyRadius);
             Enter(State.Wander, 8f);
-        }
-
-        /// <summary>Walks toward a floor point. False when it has arrived or is stuck against a wall.</summary>
-        private bool MoveToward(Vector3 target, float speed, float dt, string clip)
-        {
-            var to = Flat(target - transform.position);
-            if (to.magnitude < 0.25f) return false;
-            Face(to, dt);
-            var before = transform.position;
-            transform.position = _hall.Slide(before, before + to.normalized * (speed * dt), BodyRadius);
-            Play(clip);
-            return (transform.position - before).sqrMagnitude > (speed * dt * 0.2f) * (speed * dt * 0.2f);
         }
 
         private bool TryAggro(float toPlayer)
@@ -208,6 +213,7 @@ namespace MonarkX.Gameplay
             HideDecal();
         }
 
+        /// <summary>Souls approach: straight at the player, hold at striking range facing them, strike when ready. Never sideways.</summary>
         private void TickStalk(float dt, float dist)
         {
             float fromLair = Flat(transform.position - _lair).magnitude;
@@ -216,27 +222,48 @@ namespace MonarkX.Gameplay
                 StartReturn();
                 return;
             }
-            var to = ToPlayer();
-            var dir = dist > 0.001f ? to / dist : transform.forward;
-            Face(to, dt);
-            if (Time.time >= _nextCircleFlip)
-            {
-                _circleDir = Rng.NextDouble() < 0.5 ? -1f : 1f;
-                _nextCircleFlip = Time.time + 1.5f + (float)Rng.NextDouble() * 2f;
-            }
-            Vector3 move;
-            if (dist > _def.preferredMax) move = dir;
-            else if (dist < _def.preferredMin) move = -dir * 0.6f;
-            else move = Vector3.Cross(Vector3.up, dir) * (_circleDir * 0.5f);
-            transform.position = _hall.Slide(transform.position, transform.position + move * (_def.moveSpeed * dt), BodyRadius);
-            Play(dist > _def.preferredMax ? _chaseClip : move.sqrMagnitude > 0.01f ? _wanderClip : _def.idleClip);
             Glow(1f);
+            var move = SoulsRules.Decide(dist, _strikeMin, _strikeMax);
+            _held = move == SoulsMove.Hold ? _held + dt : 0f;
+            var target = transform.position + ToPlayer();
+            switch (move)
+            {
+                case SoulsMove.Run:
+                    Walk(target, _moveSpeed, dt, _chaseClip, _def.idleClip, 0f);
+                    break;
+                case SoulsMove.Walk:
+                    Walk(target, Mathf.Max(_wanderSpeed, _moveSpeed * 0.5f), dt, _wanderClip, _def.idleClip, 0f);
+                    break;
+                case SoulsMove.BackStep:
+                    Face(ToPlayer(), dt);
+                    StepBack(_moveSpeed * 0.5f, dt);
+                    Play(Or(_def.backStepClip, _wanderClip));
+                    break;
+                default:
+                    Face(ToPlayer(), dt);
+                    Play(Or(_def.combatIdleClip, _def.idleClip));
+                    break;
+            }
 
-            if (T < _stateSeconds) return;
+            if (T < _stateSeconds || move == SoulsMove.Run || (move == SoulsMove.Hold && _held < 0.4f)) return;
             int pick = BossAi.PickAttack(Attacks, dist, false, LastAttack, Rng.NextDouble(), allowRepeat: T > _stateSeconds + 2.5f);
-            if (pick < 0) return;
+            if (pick < 0)
+            {
+                if (_held <= 2f) return;
+                StartRecover(); // nothing fits from here: reposition with a step back
+                _backStep = true;
+                return;
+            }
             Enter(State.Attack);
             StartAttack(pick);
+        }
+
+        /// <summary>After a strike: a short recovery (the player's window), sometimes a step back.</summary>
+        private void StartRecover()
+        {
+            Enter(State.Recover, Roll(0.5f, 0.9f));
+            _backStep = Rng.NextDouble() < 0.4;
+            HideDecal();
         }
 
         private void StartReturn()
@@ -281,7 +308,8 @@ namespace MonarkX.Gameplay
             EventBus.Publish(new MonsterKilledEvent { MonsterId = _def.id, Name = _def.displayName, Xp = XpReward, Position = transform.position });
         }
 
-        protected override Vector3 Constrain(Vector3 from, Vector3 to) => _hall.Slide(from, to, BodyRadius);
+        private static string Or(string a, string b) => string.IsNullOrEmpty(a) ? b : a;
+        protected override Vector3 Constrain(Vector3 from, Vector3 to) => _hall.Slide(from, to, _bodyRadius);
 
         protected override void OnDisable()
         {

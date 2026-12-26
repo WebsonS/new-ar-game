@@ -24,6 +24,7 @@ namespace MonarkX.Core
         public bool potionsUnlocked;
         public bool skillPointsUnlocked;
         public bool introSeen;
+        public bool tutorialDone;
         public string title = "The Nameless";
         public int highestRankCleared = -1;
         public int portalsCleared;                          // hall Gates cleared: monster tier and which Gate opens next

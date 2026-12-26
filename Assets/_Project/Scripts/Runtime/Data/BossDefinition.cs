@@ -27,7 +27,7 @@ namespace MonarkX.Data
         public int maxHp = 380;
         public int defense = 4;
         [Tooltip("Base attack power. Each hit multiplies it by its damageMultiplier and the Gate's attackMultiplier.")]
-        public int attack = 22;
+        public int attack = 18; // laptop round 6: a dodging bot won with 17/105 HP left; first boss should be beatable
         public float poise = 60f;
         public float poiseRegenPerSecond = 12f;
         public float poiseRegenDelay = 1.5f;

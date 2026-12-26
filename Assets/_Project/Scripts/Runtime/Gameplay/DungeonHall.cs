@@ -17,6 +17,8 @@ namespace MonarkX.Gameplay
         private static readonly RaycastHit[] Hits = new RaycastHit[24];
 
         private Material _stone, _glow;
+        private readonly System.Collections.Generic.List<Material> _tinted = new System.Collections.Generic.List<Material>();
+        private Color? _tint;
 
         public HallLayout Layout { get; private set; }
         public Transform MonsterRoot { get; private set; }
@@ -30,14 +32,18 @@ namespace MonarkX.Gameplay
             return p;
         }
 
-        public static DungeonHall Create(Vector3 floorPos, Vector3 facing, ArtLibrary art, MaterialLibrary mats)
+        /// <param name="realmTint">Set for a boss realm: the same hall model, its cracks, lights and fog in the Gate's colour.</param>
+        public static DungeonHall Create(Vector3 floorPos, Vector3 facing, ArtLibrary art, MaterialLibrary mats, Color? realmTint = null)
         {
             facing.y = 0f;
             if (facing.sqrMagnitude < 0.0001f) facing = Vector3.forward;
             var go = new GameObject("DungeonHall");
             go.transform.SetPositionAndRotation(floorPos, Quaternion.LookRotation(facing.normalized, Vector3.up));
             var hall = go.AddComponent<DungeonHall>();
+            if (realmTint.HasValue) go.name = "BossRealm";
+            hall._tint = realmTint;
             hall.Layout = art && art.dungeonHallLayout ? HallLayout.Parse(art.dungeonHallLayout.text) : new HallLayout();
+            hall.Layout.ClearLairsAround(hall.Layout.FarEnd, 4f); // the Gate (and the boss's territory) sits at the far end
 
             if (art && art.dungeonHallPrefab)
             {
@@ -49,6 +55,7 @@ namespace MonarkX.Gameplay
             hall.MonsterRoot = new GameObject("Monsters").transform;
             hall.MonsterRoot.SetParent(go.transform, false);
             hall.AddLights();
+            if (realmTint.HasValue) hall.Retint(realmTint.Value);
             DungeonAtmosphere.Push();
             hall.ApplyAtmosphere();
             return hall;
@@ -72,9 +79,38 @@ namespace MonarkX.Gameplay
             if (Layout != null) ApplyAtmosphere(); // back from an arena, which applied its own fog
         }
 
-        private void ApplyAtmosphere() =>
-            DungeonAtmosphere.Apply(Layout.FogColor ?? new Color(0.015f, 0.02f, 0.035f), 8f, 34f,
-                Layout.Ambient ?? new Color(0.12f, 0.13f, 0.17f), Layout.FogDensity);
+        private void ApplyAtmosphere()
+        {
+            var fog = Layout.FogColor ?? new Color(0.015f, 0.02f, 0.035f);
+            var ambient = Layout.Ambient ?? new Color(0.12f, 0.13f, 0.17f);
+            if (_tint.HasValue)
+            {
+                fog = Color.Lerp(fog, Normalised(_tint.Value) * 0.06f, 0.7f);
+                ambient = Color.Lerp(ambient, Normalised(_tint.Value) * 0.12f, 0.5f);
+            }
+            DungeonAtmosphere.Apply(fog, 8f, 34f, ambient, Layout.FogDensity);
+        }
+
+        /// <summary>Boss realm look: every glowing crack and every light takes the Gate's colour (instanced materials).</summary>
+        private void Retint(Color tint)
+        {
+            var c = Normalised(tint);
+            foreach (var r in GetComponentsInChildren<Renderer>(true))
+            foreach (var m in r.materials)
+            {
+                _tinted.Add(m);
+                if (!m.HasProperty("_EmissionColor")) continue;
+                var e = m.GetColor("_EmissionColor");
+                if (e.maxColorComponent > 0.001f) m.SetColor("_EmissionColor", c * e.maxColorComponent);
+            }
+            foreach (var l in GetComponentsInChildren<Light>(true)) l.color = Color.Lerp(l.color, c, 0.75f);
+        }
+
+        private static Color Normalised(Color c)
+        {
+            float m = Mathf.Max(0.01f, c.maxColorComponent);
+            return new Color(c.r / m, c.g / m, c.b / m);
+        }
 
         /// <summary>
         /// Moves a body standing on the floor from <paramref name="from"/> toward <paramref name="to"/> (flat), sliding
@@ -160,7 +196,7 @@ namespace MonarkX.Gameplay
 
         /// <summary>
         /// Fallback hall built from the arena kit: stone floor slab, four walls and a ceiling (all solid), two rows of
-        /// pillars, glowing veins, rune circles at each lair and rubble. Matches the default HallLayout.
+        /// pillars, glowing veins, rune circles at each lair, a rune path to the far-end Gate and rubble. Matches the default HallLayout.
         /// </summary>
         private void BuildProcedural(MaterialLibrary mats)
         {
@@ -222,8 +258,9 @@ namespace MonarkX.Gameplay
                 DungeonShell.Rune(t, _glow, 2.6f, 2.68f, seed++, lair);
                 DungeonShell.Rune(t, _glow, 1.2f, 1.24f, seed++, lair);
             }
-            for (float k = 1.2f; k < Layout.Portal.z - 1.2f; k += 1.1f)
-                DungeonShell.Rune(t, _glow, 0.12f, 0.16f, seed++, Vector3.Lerp(Layout.PlayerStart, Layout.Portal, k / Mathf.Max(0.1f, Layout.Portal.z)));
+            var gate = Layout.FarEnd;
+            for (float k = 1.2f; k < gate.z - 1.2f; k += 1.1f)
+                DungeonShell.Rune(t, _glow, 0.12f, 0.16f, seed++, Vector3.Lerp(Layout.PlayerStart, gate, k / Mathf.Max(0.1f, gate.z)));
 
             // Stalactites.
             for (int i = 0; i < 40; i++)
@@ -237,7 +274,7 @@ namespace MonarkX.Gameplay
         private bool TooClose(Vector3 p, float r)
         {
             var flat = new Vector3(p.x, 0f, p.z);
-            if ((flat - Layout.Portal).sqrMagnitude < r * r || (flat - Layout.PlayerStart).sqrMagnitude < r * r) return true;
+            if ((flat - Layout.FarEnd).sqrMagnitude < r * r || (flat - Layout.PlayerStart).sqrMagnitude < r * r) return true;
             foreach (var l in Layout.Lairs)
                 if ((flat - new Vector3(l.x, 0f, l.z)).sqrMagnitude < r * r) return true;
             return false;
@@ -245,6 +282,8 @@ namespace MonarkX.Gameplay
 
         private void OnDestroy()
         {
+            foreach (var m in _tinted)
+                if (m) Destroy(m);
             if (_stone) Destroy(_stone);
             if (_glow) Destroy(_glow);
             DungeonAtmosphere.Pop();
