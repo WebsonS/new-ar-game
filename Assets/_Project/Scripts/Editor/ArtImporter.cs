@@ -583,6 +583,7 @@ namespace MonarkX.EditorTools
             imp.animationType = ModelImporterAnimationType.None;
             imp.importAnimation = false;
             imp.materialImportMode = ModelImporterMaterialImportMode.ImportViaMaterialDescription; // keeps the FBX slot names
+            imp.isReadable = true; // DungeonHall cuts the old portal ring out of the joined prop mesh at load
             imp.SaveAndReimport();
 
             // One URP material per T_<Set>_<Map>.png set; FBX material slots are remapped to the set with the closest name.

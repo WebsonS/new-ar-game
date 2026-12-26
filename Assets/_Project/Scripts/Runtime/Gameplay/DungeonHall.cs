@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using MonarkX.Data;
 using MonarkX.Logic;
 using UnityEngine;
@@ -49,7 +50,7 @@ namespace MonarkX.Gameplay
             {
                 var inst = Instantiate(art.dungeonHallPrefab, go.transform, false);
                 SetupColliders(inst);
-                HideOldPortalRing(inst);
+                hall.HideOldPortalRing(inst);
             }
             else hall.BuildProcedural(mats);
 
@@ -63,15 +64,44 @@ namespace MonarkX.Gameplay
         }
 
         /// <summary>
-        /// The hall model still has the stone ring, dais and obelisks at the old portal spot 4.5 m from the start. The real
-        /// Gate opens at the far end, so the empty ring only confused players: hide it and its colliders.
+        /// The hall model still has the stone ring, its dais and seal, the two obelisks and their crystals at the old portal
+        /// spot 4.5 m from the start. The real Gate opens at the far end, so all of it goes: the export joins every prop into
+        /// one mesh per group, so cut every non-floor/wall/ceiling triangle within 3.6 m of that spot, and drop its colliders.
         /// </summary>
-        private static void HideOldPortalRing(GameObject inst)
+        private void HideOldPortalRing(GameObject inst)
         {
-            string[] names = { "DaisSteps", "DaisSeal", "PortalVous_", "PortalBand", "Obelisk_", "COL_Obelisk_", "COL_PortalRing_" };
+            var spot = new Vector2(Layout.Portal.x, Layout.Portal.z);
+            const float radius = 3.6f, top = 5.5f;
             foreach (var t in inst.GetComponentsInChildren<Transform>(true))
-                foreach (var n in names)
-                    if (t.name.StartsWith(n, System.StringComparison.OrdinalIgnoreCase)) { t.gameObject.SetActive(false); break; }
+                if (t.name.StartsWith("COL_Obelisk_") || t.name.StartsWith("COL_PortalRing_")) t.gameObject.SetActive(false);
+            foreach (var mf in inst.GetComponentsInChildren<MeshFilter>(true))
+            {
+                string n = mf.name;
+                if (n.Contains("Floor") || n.Contains("Wall") || n.Contains("Ceiling") || n.StartsWith("COL_")) continue;
+                var src = mf.sharedMesh;
+                if (!src || !src.isReadable) continue;
+                var verts = src.vertices;
+                var inZone = new bool[verts.Length];
+                bool any = false;
+                for (int v = 0; v < verts.Length; v++)
+                {
+                    var p = transform.InverseTransformPoint(mf.transform.TransformPoint(verts[v]));
+                    inZone[v] = p.y < top && (new Vector2(p.x, p.z) - spot).sqrMagnitude < radius * radius;
+                    any |= inZone[v];
+                }
+                if (!any) continue;
+                var mesh = Instantiate(src);
+                for (int sub = 0; sub < mesh.subMeshCount; sub++)
+                {
+                    var tris = mesh.GetTriangles(sub);
+                    var keep = new List<int>(tris.Length);
+                    for (int k = 0; k < tris.Length; k += 3)
+                        if (!(inZone[tris[k]] && inZone[tris[k + 1]] && inZone[tris[k + 2]]))
+                            keep.AddRange(new[] { tris[k], tris[k + 1], tris[k + 2] });
+                    mesh.SetTriangles(keep, sub);
+                }
+                mf.sharedMesh = mesh;
+            }
         }
 
         /// <summary>COL_* meshes become MeshColliders with their renderers removed (also done by the importer).</summary>
