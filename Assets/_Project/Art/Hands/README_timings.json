@@ -38,14 +38,19 @@
    "loop": true
   },
   "Swing1": {
-   "length": 0.533,
+   "length": 0.667,
    "loop": false,
-   "hit": 0.1
+   "hit": 0.167
   },
   "Swing2": {
-   "length": 0.533,
+   "length": 0.667,
    "loop": false,
-   "hit": 0.1
+   "hit": 0.167
+  },
+  "Swing3": {
+   "length": 0.9,
+   "loop": false,
+   "hit": 0.3
   },
   "HoldBlock": {
    "length": 2.0,
