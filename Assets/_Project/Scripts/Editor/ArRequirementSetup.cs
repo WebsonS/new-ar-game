@@ -29,6 +29,11 @@ namespace MonarkX.EditorTools
                 EditorUtility.SetDirty(core);
                 Debug.Log("[MonarkX] ARCore requirement set to Required.");
             }
+            if (core.depth != ARCoreSettings.Requirement.Optional) // no occlusion yet: don't hide the game from phones without depth
+            {
+                core.depth = ARCoreSettings.Requirement.Optional;
+                EditorUtility.SetDirty(core);
+            }
             var kit = ARKitSettings.GetOrCreateSettings();
             if (kit.requirement != ARKitSettings.Requirement.Required)
             {

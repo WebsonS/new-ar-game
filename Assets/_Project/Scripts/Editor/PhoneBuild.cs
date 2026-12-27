@@ -23,6 +23,18 @@ namespace MonarkX.EditorTools
         [MenuItem("MonarkX/Build Android APK", priority = 40)]
         public static void BuildAndroid()
         {
+            // Optional SDK folder (Unity's own SDK can lack CMake 3.22.1): env MONARKX_ANDROID_SDK or -androidSdk <path>
+            string sdk = System.Environment.GetEnvironmentVariable("MONARKX_ANDROID_SDK");
+            var args = System.Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length - 1; i++)
+                if (args[i] == "-androidSdk") sdk = args[i + 1];
+            if (!string.IsNullOrEmpty(sdk) && Directory.Exists(sdk))
+            {
+                EditorPrefs.SetString("AndroidSdkRoot", sdk);
+                Debug.Log($"[MonarkX] Android SDK: {sdk}");
+            }
+            // Test builds: Gradle "debug" type skips the release lint pass (it filled a 6 GB disk); add -release for a store build.
+            EditorUserBuildSettings.androidBuildType = System.Array.IndexOf(args, "-release") >= 0 ? AndroidBuildType.Release : AndroidBuildType.Debug;
             ConfigureAndroid();
             Directory.CreateDirectory("Builds");
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
@@ -53,6 +65,7 @@ namespace MonarkX.EditorTools
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(Scene, true) };
             EnableArCoreLoader();
             KeepRuntimeShaders();
+            CompressTextures();
             AssetDatabase.SaveAssets();
             Debug.Log("[MonarkX] Android phone settings applied.");
         }
@@ -86,6 +99,31 @@ namespace MonarkX.EditorTools
             settings.InitManagerOnStart = true;
             XRPackageMetadataStore.AssignLoader(settings.Manager, "UnityEngine.XR.ARCore.ARCoreLoader", BuildTargetGroup.Android);
             EditorUtility.SetDirty(perTarget);
+        }
+
+        /// <summary>
+        /// ASTC on Android with size caps (sharedassets was 280 MB uncompressed). Things seen up close stay at 2048:
+        /// hands, monsters, bosses. Weapons and the potion 1024, the hall and everything else 1024.
+        /// </summary>
+        private static void CompressTextures()
+        {
+            EditorUserBuildSettings.androidBuildSubtarget = MobileTextureSubtarget.ASTC;
+            foreach (var guid in AssetDatabase.FindAssets("t:Texture2D", new[] { "Assets/_Project/Art" }))
+            {
+                var path = AssetDatabase.GUIDToAssetPath(guid);
+                if (!(AssetImporter.GetAtPath(path) is TextureImporter ti)) continue;
+                bool close = path.Contains("/Hands/") || path.Contains("/Shardmaw/") || path.Contains("/Hask/") ||
+                             path.Contains("/Vesk/") || path.Contains("/Skrag/") || path.Contains("/Whelp/");
+                var want = new TextureImporterPlatformSettings
+                {
+                    name = "Android", overridden = true, maxTextureSize = close ? 2048 : 1024,
+                    format = TextureImporterFormat.ASTC_6x6, compressionQuality = 50,
+                };
+                var have = ti.GetPlatformTextureSettings("Android");
+                if (have.overridden && have.maxTextureSize == want.maxTextureSize && have.format == want.format) continue;
+                ti.SetPlatformTextureSettings(want);
+                ti.SaveAndReimport();
+            }
         }
 
         /// <summary>Materials made in code use Shader.Find; a material in Resources keeps each of those shaders in the build.</summary>
