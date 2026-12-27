@@ -132,8 +132,8 @@ namespace MonarkX.Gameplay
             if (_cam && !Mathf.Approximately(_cam.aspect, _aspect))
             {
                 _aspect = _cam.aspect;
-                // ~95° horizontal in landscape (genre standard), never under 60° vertical
-                _cam.fieldOfView = Mathf.Max(60f, Camera.HorizontalToVerticalFieldOfView(95f, _aspect));
+                // ~95° horizontal in landscape (genre standard), 60–80° vertical (a tall window must not fish-eye)
+                _cam.fieldOfView = Mathf.Clamp(Camera.HorizontalToVerticalFieldOfView(95f, _aspect), 60f, 80f);
             }
         }
     }

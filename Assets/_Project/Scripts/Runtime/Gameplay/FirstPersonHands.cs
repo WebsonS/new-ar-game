@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 
 namespace MonarkX.Gameplay
 {
@@ -50,8 +51,29 @@ namespace MonarkX.Gameplay
                 if (r is SkinnedMeshRenderer sk) sk.updateWhenOffscreen = true; // the arms sit at the camera: never cull them
             }
             SetLayer(inst);
-            if (cam.nearClipPlane > 0.05f) cam.nearClipPlane = 0.05f; // the bottle comes within ~0.2 m
+            AddViewModelCamera(cam);
             return h;
+        }
+
+        /// <summary>The arms were posed for a 60° vertical view. The main camera's FOV changes with the screen shape
+        /// (wider in portrait), which splayed the arms, so they get their own overlay camera with a fixed FOV.
+        /// It also clears depth, so arms and weapon never sink into walls or monsters.</summary>
+        public const float ViewModelFov = 60f;
+
+        private static void AddViewModelCamera(Camera main)
+        {
+            var go = new GameObject("HandsCamera");
+            go.transform.SetParent(main.transform, false);
+            var cam = go.AddComponent<Camera>();
+            cam.cullingMask = 1 << Layer;
+            cam.fieldOfView = ViewModelFov;
+            cam.nearClipPlane = 0.02f;
+            cam.farClipPlane = 5f;
+            var data = cam.GetUniversalAdditionalCameraData();
+            data.renderType = CameraRenderType.Overlay;
+            data.renderShadows = false;
+            main.cullingMask &= ~(1 << Layer);
+            main.GetUniversalAdditionalCameraData().cameraStack.Add(cam);
         }
 
         public void SetArmed(bool armed) => _armed = armed;
