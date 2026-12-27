@@ -30,6 +30,7 @@ namespace MonarkX.EditorTools
                 if (args[i] == "-androidSdk") sdk = args[i + 1];
             if (!string.IsNullOrEmpty(sdk) && Directory.Exists(sdk))
             {
+                EditorPrefs.SetBool("SdkUseEmbedded", false); // otherwise Unity keeps its own bundled SDK
                 EditorPrefs.SetString("AndroidSdkRoot", sdk);
                 Debug.Log($"[MonarkX] Android SDK: {sdk}");
             }
