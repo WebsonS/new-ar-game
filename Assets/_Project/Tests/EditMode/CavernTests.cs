@@ -22,11 +22,11 @@ namespace MonarkX.Tests
         }
 
         [Test]
-        public void Plan_HundredTimesTheHall_GateAtTheFarEnd()
+        public void Plan_FiftyTimesTheHall_GateAtTheFarEnd()
         {
             var p = CavernPlan.Generate(DoorZ);
             float area = (p.Max.x - p.Min.x) * (p.Max.z - p.Min.z);
-            Assert.That(area, Is.InRange(25f * 37f * 90f, 25f * 37f * 110f));
+            Assert.That(area, Is.InRange(25f * 37f * 45f, 25f * 37f * 55f));
             Assert.Greater(p.Gate.z, p.Max.z - 40f);
             Assert.IsTrue(p.Contains(p.Gate, 10f));
             Assert.Greater(CavernPlan.PathLength(p.Path), CavernPlan.Length); // it winds

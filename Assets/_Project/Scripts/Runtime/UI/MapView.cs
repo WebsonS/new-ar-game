@@ -535,6 +535,7 @@ namespace MonarkX.UI
             var rt = UIFactory.Rect("Route", parent);
             UIFactory.Stretch(rt);
             rt.pivot = Vector2.zero;
+            rt.gameObject.AddComponent<CanvasRenderer>(); // Graphic does not add it to a subclass by itself
             var line = rt.gameObject.AddComponent<MapLine>();
             line.Uv = uv;
             line.Width = width;
