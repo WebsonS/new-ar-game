@@ -1,0 +1,97 @@
+{
+ "id": "cinderhide",
+ "name": "Cinderhide, the Magma Bear",
+ "zone": "hall",
+ "height_m": {
+  "on_four_legs": 1.45,
+  "fighting_stance": 1.8,
+  "full_rear": 2.75
+ },
+ "eye_m": {
+  "fighting": 1.65,
+  "stunned": 1.2
+ },
+ "bones": 25,
+ "triangles": 18858,
+ "note": "Stats, speeds and damage are untested starting points, not balanced values. Nothing here has been tested in Unity or on a phone.",
+ "personality": "Slow to anger and impossible to calm once roused. It treats the hall as its den and anything that walks in as a threat to the embers it sleeps on.",
+ "fight": "Walks on four legs, rears into a hunched stance at eye level to fight. Telegraphs: the right arm rises high and trembles (double swipe), it stands fully upright and roars (overhead slam, long opening after it with the head low), it rocks back with ears flat (lunging bite).",
+ "stats": {
+  "untested": true,
+  "maxHealth": 420,
+  "posture": 120,
+  "defense": 14,
+  "attributes": {
+   "strength": 16,
+   "agility": 5,
+   "vitality": 14,
+   "intelligence": 2,
+   "perception": 7
+  },
+  "aggroRadius": 14,
+  "leashRadius": 26,
+  "xp": 160
+ },
+ "speeds": {
+  "untested": true,
+  "wander": 0.9,
+  "chase": 3.6,
+  "turnDegPerSec": 90
+ },
+ "attacks": [
+  {
+   "clip": "Attack_DoubleSwipe",
+   "damage": [
+    24,
+    28
+   ],
+   "postureDamage": [
+    18,
+    22
+   ],
+   "cooldown": 3.5,
+   "start_distance": 1.95,
+   "untested": true
+  },
+  {
+   "clip": "Attack_OverheadSlam",
+   "damage": 48,
+   "postureDamage": 45,
+   "cooldown": 7.0,
+   "start_distance": 2.05,
+   "vfx": "ember_burst at frame 45",
+   "untested": true
+  },
+  {
+   "clip": "Attack_LungeBite",
+   "damage": 32,
+   "postureDamage": 26,
+   "cooldown": 4.5,
+   "start_distance": 2.6,
+   "untested": true
+  }
+ ],
+ "loot": [
+  {
+   "id": "cinderclaw",
+   "name": "Cinderclaw",
+   "type": "claw gauntlet",
+   "effect": "burn"
+  },
+  {
+   "id": "cinder_core",
+   "name": "Cinder Core",
+   "type": "material"
+  }
+ ],
+ "materials": {
+  "M_Cinderhide_Body": [
+   "T_Cinderhide_BaseColor",
+   "T_Cinderhide_Normal",
+   "T_Cinderhide_MetallicSmoothness",
+   "T_Cinderhide_Emission",
+   "T_Cinderhide_AO"
+  ],
+  "emission_strength": 5.0
+ }
+}

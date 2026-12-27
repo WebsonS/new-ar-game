@@ -304,8 +304,66 @@ def textures_unity(src_folder, name, dst, extra=None):
 
 def reel(dst, name, dist, h, emi, specs, dummy=0, expo=None, out=None):
     """Preview video through three.js (Art/Blender/reel). specs = ['Clip:from-to:azimuth', ...]."""
-    env = dict(os.environ, PLAYWRIGHT_BROWSERS_PATH='/opt/pw-browsers'); env['DUMMY'] = str(dummy)
+    env = dict(os.environ, PLAYWRIGHT_BROWSERS_PATH='/tmp/pwb'); env['DUMMY'] = str(dummy)
     if expo: env['EXPO'] = str(expo)
     if out:
         return subprocess.run(['node', '/tmp/three/reel.js', os.path.abspath(dst), name, out, ','.join(specs), str(dist), str(h), str(emi)], env=env, capture_output=True, text=True)
     return subprocess.run(['bash', '/tmp/three/all.sh', os.path.abspath(dst), name, str(dist), str(h), str(emi)] + list(specs), env=env, capture_output=True, text=True)
+
+
+def part_rot(q, k): return Rot.from_rotvec(Rot.from_matrix(q).as_rotvec() * k).as_matrix()
+def mixr(a, b, k): return a if k <= 0 else b if k >= 1 else a @ part_rot(a.T @ b, k)
+
+
+def ik_world(sk, a, b, c, Ap, target, pole):
+    """World rotations of bones a, b so that the head of c lands on target (clamped to reach), bending towards pole."""
+    ia, ib, ic = sk.IX[a], sk.IX[b], sk.IX[c]; A0, B0, C0 = sk.HEAD[ia], sk.HEAD[ib], sk.HEAD[ic]; l1, l2 = np.linalg.norm(B0 - A0), np.linalg.norm(C0 - B0)
+    dv = np.asarray(target, float) - Ap; L = np.clip(np.linalg.norm(dv), abs(l1 - l2) + 1e-4, (l1 + l2) * .999); dn = dv / max(np.linalg.norm(dv), 1e-9); T = Ap + dn * L
+    ca = (l1 * l1 + L * L - l2 * l2) / (2 * l1 * L); pl = unit(np.asarray(pole, float) - dn * (np.asarray(pole, float) @ dn)); K = Ap + dn * l1 * ca + pl * l1 * np.sqrt(max(1 - ca * ca, 0))
+    d0 = unit(C0 - A0); rp = B0 - A0 - d0 * ((B0 - A0) @ d0); rp = unit(rp) if np.linalg.norm(rp) > 1e-5 else unit(np.cross(d0, D(1, 0, 0)))
+    Qa = frame3(K - Ap, pl) @ frame3(B0 - A0, rp).T; Qb = frame3(T - K, pl) @ frame3(C0 - B0, rp).T; return Qa, Qb, T
+
+
+def solve(sk, rot, root, ik):
+    """FK from local rotations, then IK chains: ik = [(a, b, c, target, pole, weight, end_world or None)]. Blends IK with FK by weight."""
+    Q, p = sk.pose(rot, root)
+    if not ik: return Q, p
+    rot = dict(rot)
+    for a, b, c, tgt, pole, w, endw in ik:
+        if w <= 0: continue
+        Qa, Qb, _ = ik_world(sk, a, b, c, p[sk.IX[a]], tgt, pole); Pa = Q[sk.PAR[sk.IX[a]]]
+        la = Pa.T @ Qa; lb = Qa.T @ Qb; rot[a] = mixr(rot.get(a, np.eye(3)), la, w); rot[b] = mixr(rot.get(b, np.eye(3)), lb, w)
+        if endw is not None: rot[c] = mixr(rot.get(c, np.eye(3)), Qb.T @ endw, w)
+    return sk.pose(rot, root)
+
+
+def verify_fbx(sk, path, rig_npz, clips_npz, names, frames=(0,)):
+    """Re-import the FBX and compare skinned vertices with the numpy solver (bind pose and a few frames)."""
+    import bpy
+    reset(); bpy.context.scene.render.fps = FPS; bpy.ops.import_scene.fbx(filepath=path); arm = next(o for o in bpy.data.objects if o.type == 'ARMATURE'); o = next(o for o in bpy.data.objects if o.type == 'MESH'); m = o.data
+    z = np.load(rig_npz); cl = np.load(clips_npz); tris = sum(len(p.vertices) - 2 for p in m.polygons); print('  tris', tris, 'verts', len(m.vertices), 'bones', len(arm.data.bones), 'actions', len(bpy.data.actions))
+    def world():
+        e = o.evaluated_get(bpy.context.evaluated_depsgraph_get()); P = np.empty(len(m.vertices) * 3, F32); e.data.vertices.foreach_get('co', P); M = np.array(e.matrix_world); return P.reshape(-1, 3) @ M[:3, :3].T + M[:3, 3]
+    for n in names:
+        act = next(a for a in bpy.data.actions if a.name.split('|')[-1] == n); ad = arm.animation_data or arm.animation_data_create()
+        for t in ad.nla_tracks: t.mute = True
+        ad.action = act
+        if act.slots: ad.action_slot = act.slots[0]
+        for f in frames:
+            bpy.context.scene.frame_set(int(round(act.frame_range[0])) + f); P = world(); R = lbs(z['V'], z['W'], cl[n + '_Q'][f], cl[n + '_p'][f], sk.HEAD)
+            print(f'  {n} f{f}: max error {np.abs(P - R).max():.4f} m (z err {np.abs(P[:, 2] - R[:, 2]).max():.4f}); fbx z range {P[:, 2].min():.2f}..{P[:, 2].max():.2f} y {P[:, 1].min():.2f}..{P[:, 1].max():.2f}')
+
+
+def reel_movie(dst, name, parts, out, emi=5, expo=None, procs=3):
+    """parts = [(spec 'Clip:from-to:az', dist, look_height, dummy_metres)], rendered three at a time, joined into out (mp4)."""
+    from concurrent.futures import ThreadPoolExecutor
+    tmp = f'/tmp/three/parts_{name}'; os.makedirs(tmp, exist_ok=True)
+    def one(a):
+        i, (spec, dist, h, dm) = a; env = dict(os.environ, PLAYWRIGHT_BROWSERS_PATH='/tmp/pwb', DUMMY=str(dm)); o = f'{tmp}/{i:02d}.mp4'
+        if expo: env['EXPO'] = str(expo)
+        r = subprocess.run(['node', '/tmp/three/reel.js', os.path.abspath(dst), name, o, spec, str(dist), str(h), str(emi)], env=env, capture_output=True, text=True); return o, r.stdout[-200:] + r.stderr[-300:]
+    with ThreadPoolExecutor(procs) as ex: res = list(ex.map(one, enumerate(parts)))
+    for o, log in res:
+        if not os.path.exists(o): print('  failed', o, log)
+    open(f'{tmp}/list.txt', 'w').write(''.join(f'file {o}\n' for o, _ in res if os.path.exists(o)))
+    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', f'{tmp}/list.txt', '-c', 'copy', out], check=True); print('  movie', out, round(os.path.getsize(out) / 1e6, 1), 'MB')

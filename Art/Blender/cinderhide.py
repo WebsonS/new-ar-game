@@ -12,7 +12,7 @@ FORE = dict(S=(.30, -.55, 1.00), E=(.33, -.38, .57), W=(.30, -.58, .18), P=(.30,
 HIND = dict(H=(.25, .60, .93), K=(.30, .36, .54), A=(.28, .70, .19), P=(.28, .55, .06))
 SPINE = [(0, .84, .97), (0, .62, 1.05), (0, .30, 1.10), (0, -.05, 1.18), (0, -.40, 1.32), (0, -.68, 1.25), (0, -.90, 1.17), (0, -1.08, 1.14)]
 HO = A(0, -1.10, 1.13)
-EYE = (.093, -1.236, 1.185); ER = .023
+EYE = (.095, -1.246, 1.188); ER = .025
 JAW_HINGE = (.125, -1.05, 1.055)
 sx = lambda p, s: A(p[0] * s, p[1], p[2])
 HK, HC = 1.22, A(0, -1.0, 1.12)                                                             # head is sculpted in these coordinates, then scaled about the neck
@@ -65,24 +65,24 @@ def head(f):
     f.frame(HC * (1 - HK), np.eye(3), HK, True)
     f.add(ell((0, -1.06, 1.18), (.20, .22, .17)), .02)                                        # cranium
     f.add(ell((.12, -1.12, 1.09), (.12, .14, .11)), .10)                                      # jowls
-    f.add(tube([(0, -1.17, 1.13), (0, -1.32, 1.085), (0, -1.42, 1.058)], [.125, .105, .088], 5, squash=((0, 0, 1), .85)), .09)      # muzzle
-    f.add(ell((0, -1.445, 1.072), (.078, .05, .054)), .03); f.sub(ell((.033, -1.492, 1.06), (.017, .012, .012)), .008)          # nose pad, nostrils
+    f.add(tube([(0, -1.15, 1.13), (0, -1.28, 1.09), (0, -1.37, 1.065)], [.135, .118, .10], 5, squash=((0, 0, 1), .85)), .09)      # muzzle
+    f.add(ell((0, -1.395, 1.08), (.088, .052, .056)), .03); f.sub(ell((.036, -1.443, 1.068), (.018, .012, .012)), .008)          # nose pad, nostrils
     f.add(tube([(.02, -1.26, 1.212), (.09, -1.255, 1.248), (.165, -1.17, 1.238)], [.032, .044, .03]), .04)       # brow ridge, angry V
     f.add(tube([(.0, -1.24, 1.21), (.0, -1.12, 1.29), (0, -.98, 1.32)], [.03, .05, .05]), .06)                      # sagittal crest
     f.add(tube([(.13, -1.15, 1.10), (.17, -1.02, 1.12)], [.06, .05]), .06)                   # cheekbone
     f.sub(ell(EYE, (.056, .046, .034), euler(y=-20)), .02)                                   # socket
     f.add(ell(EYE, (ER * 1.25,) * 3), .012)
     f.add(tube([(.06, -1.262, 1.21), (.095, -1.27, 1.224), (.13, -1.235, 1.212)], [.012, .014, .01]), .012)        # upper lid
-    f.sub(ell(EYE, (ER * 1.02,) * 3), .004)
+    f.sub(ell(EYE, (ER * 1.02,) * 3), .004); ed = norm(A(.45, -1, .05)); f.sub(ell(A(*EYE) + ed * ER * 1.15, (ER * 1.25, ER * .9, ER * .78), axes(ed, (0, 0, 1))), .006)       # almond opening
     # snarl: wrinkled upper lip pulled up over the fangs
-    f.add(tube([(.04, -1.40, 1.0), (.085, -1.33, 1.0), (.115, -1.23, 1.01), (.13, -1.13, 1.03)], [.03, .034, .032, .026]), .03)
-    f.add(tube([(0, -1.425, 1.0), (.04, -1.40, .995)], [.028, .03]), .02)
+    f.add(tube([(.045, -1.35, 1.0), (.09, -1.29, 1.0), (.12, -1.20, 1.01), (.135, -1.11, 1.03)], [.032, .036, .033, .026]), .03)
+    f.add(tube([(0, -1.375, 1.0), (.045, -1.35, .995)], [.03, .032]), .02)
     # lower jaw, hanging open
-    f.add(tube([JAW_HINGE, (.105, -1.19, .955), (.055, -1.31, .89), (0, -1.345, .878)], [.068, .058, .05, .048]), .04)
-    f.add(ell((0, -1.335, .866), (.055, .045, .036)), .03)
-    f.add(tube([(.055, -1.27, .918), (.09, -1.16, .965), (.115, -1.08, .995)], [.02, .022, .02]), .02)              # lower lip
-    f.sub(ell((0, -1.23, .965), (.095, .19, .05), euler(x=14)), .025)                         # mouth
-    f.add(ell((0, -1.18, .925), (.06, .14, .022), euler(x=14)), .02)                           # tongue
+    f.add(tube([JAW_HINGE, (.11, -1.17, .955), (.06, -1.27, .89), (0, -1.30, .878)], [.07, .062, .055, .052]), .04)
+    f.add(ell((0, -1.29, .866), (.06, .045, .036)), .03)
+    f.add(tube([(.06, -1.23, .918), (.095, -1.13, .965), (.12, -1.06, .995)], [.021, .023, .02]), .02)              # lower lip
+    f.sub(ell((0, -1.20, .965), (.10, .16, .05), euler(x=14)), .025)                         # mouth
+    f.add(ell((0, -1.16, .925), (.065, .12, .022), euler(x=14)), .02)                           # tongue
     f.add(ell((.155, -1.0, 1.335), (.075, .045, .08), euler(y=-25)), .04)                         # ear
     f.sub(ell((.162, -1.03, 1.345), (.045, .03, .055), euler(y=-25)), .015)
 
@@ -180,24 +180,25 @@ def build_body():
         hd = name == 'head'; Vh = hinv(V) if hd else V
         fur = sstep(.09, .03, cKDTree(roots).query(V)[0]); fur = np.maximum(fur, sstep(.07, .0, -IN_HEAD(V) - .02) * sstep(1.05, 1.15, V[:, 2]) * .0)
         scale = .062 - .022 * sstep(.6, .25, V[:, 2]) - .02 * hd
-        d, crack, fcrack, cid, edge, lava = crust(s, V, N, .095 if not hd else .065, 7, lava_bias, 1 if not hd else .45, .004 if not hd else .0028)
+        d, crack, fcrack, cid, edge, lava = crust(s, V, N, .095 if not hd else .065, 7, lava_bias, 1 if not hd else .65, .004 if not hd else .0028)
         if hd:                                                                                    # face: smaller plates, no plates round the eyes, nose and lips
-            soft = np.maximum.reduce([sstep(.085, .045, np.linalg.norm(Vh - sx(EYE, 1), axis=1)), sstep(.085, .045, np.linalg.norm(Vh - sx(EYE, -1), axis=1)), sstep(-1.30, -1.36, Vh[:, 1]), sstep(.06, .02, np.abs(Vh[:, 2] - .965)) * (Vh[:, 1] < -1.12) * (np.abs(Vh[:, 0]) < .14)])
-            d *= 1 - soft; crack *= 1 - soft; edge *= 1 - soft; d += soft * (.0025 * noise(V * (1, 2.5, 1), 70, 2) + .0012 * noise(V, 200, 1))
+            soft = np.maximum.reduce([sstep(.07, .035, np.linalg.norm(Vh - sx(EYE, 1), axis=1)), sstep(.07, .035, np.linalg.norm(Vh - sx(EYE, -1), axis=1)), sstep(-1.26, -1.32, Vh[:, 1]), sstep(.06, .02, np.abs(Vh[:, 2] - .965)) * (Vh[:, 1] < -1.12) * (np.abs(Vh[:, 0]) < .14)])
+            eyeball = np.minimum(np.linalg.norm(Vh - sx(EYE, 1), axis=1), np.linalg.norm(Vh - sx(EYE, -1), axis=1)); soft = np.maximum(soft, sstep(ER * 1.9, ER * 1.3, eyeball))
+            d *= 1 - soft; crack *= 1 - soft; edge *= 1 - soft; d += soft * sstep(ER * 1.3, ER * 2.0, eyeball) * (.004 * noise(V * (1, 2.5, 1), 60, 2) + .0015 * noise(V, 200, 1) - .003 * np.clip(fcrack * 2, 0, 1))
         # grooming: combed fur strokes around the ember clumps (baked into the normal map in the game)
         gdir = flow_dir(V, N, [((0, -1.0, 1.2), (0, .8, 1.0)), ((.2, -.85, 1.2), (.32, -.6, .9)), ((-.2, -.85, 1.2), (-.32, -.6, .9))], .3, .3)
         comb = noise(V - gdir * (V * gdir).sum(1, keepdims=True) * .9, 160, 2) * .0018 + noise(V - gdir * (V * gdir).sum(1, keepdims=True) * .9, 60, 1) * .002
         d = d * (1 - fur) + fur * (comb + .006)
         # wrinkles of the snarl, brow furrows
         if hd:
-            lines = [[(s * .03, -1.385, 1.04), (s * .07, -1.36, 1.05), (s * .105, -1.33, 1.04)] for s in (-1, 1)] + [[(s * .0, -1.27 - .035 * i, 1.165 - .012 * i), (s * .05, -1.27 - .035 * i, 1.16 - .012 * i), (s * .10, -1.26 - .03 * i, 1.12 - .01 * i)] for s in (-1, 1) for i in range(4)] + [[(s * .04, -1.21, 1.265), (s * .07, -1.17, 1.29), (s * .06, -1.12, 1.31)] for s in (-1, 1)]
-            d += s.strokes([hs(p)[None] * 0 + np.array([hs(q) for q in l]) for l in lines for p in l[:1]], .006, -.004)
+            lines = [[(s * .03, -1.335, 1.04), (s * .07, -1.31, 1.05), (s * .105, -1.28, 1.04)] for s in (-1, 1)] + [[(s * .0, -1.23 - .03 * i, 1.175 - .012 * i), (s * .055, -1.23 - .03 * i, 1.17 - .012 * i), (s * .11, -1.22 - .028 * i, 1.13 - .01 * i)] for s in (-1, 1) for i in range(4)] + [[(s * .04, -1.21, 1.265), (s * .07, -1.17, 1.29), (s * .06, -1.12, 1.31)] for s in (-1, 1)]
+            d += s.strokes([np.array([hs(q) for q in l]) for l in lines], .0075, -.0075)
         s.push(d); s.relax(1); N = s.normals(); c0, c1 = s.cavity((.004, .012)); ao = s.ao(f, .08)
         col, orm, emi = paint_crust(V, N, crack, fcrack, edge, lava, c0, c1, ao, fur)
         if hd:
-            mouth = (np.abs(Vh[:, 2] - (.975 - .05 * sstep(-1.12, -1.38, Vh[:, 1]))) < .04) & (np.abs(Vh[:, 0]) < .10 + .02 * (Vh[:, 1] > -1.2)) & (Vh[:, 1] < -1.08) & (Vh[:, 1] > -1.405)
-            col[mouth] = srgb(70, 18, 10); orm[mouth, 1] = .3; emi[mouth] = srgb(255, 92, 22) * 1.6 * (1 + .4 * noise(V[mouth], 40, 2))[:, None]          # magma throat
-            nose = sstep(.06, .035, np.linalg.norm((Vh - A(0, -1.445, 1.07)) * (1, 1, 1.2), axis=1)); col = mix(col, srgb(14, 12, 12), nose); orm[:, 1] -= .45 * nose
+            mouth = (np.abs(Vh[:, 2] - (.975 - .05 * sstep(-1.10, -1.33, Vh[:, 1]))) < .04) & (np.abs(Vh[:, 0]) < .105 + .02 * (Vh[:, 1] > -1.18)) & (Vh[:, 1] < -1.06) & (Vh[:, 1] > -1.355)
+            col[mouth] = srgb(46, 10, 8); orm[mouth, 1] = .25; emi[mouth] = srgb(255, 92, 22) * 1.4 * (sstep(-1.24, -1.08, Vh[mouth, 1]) ** 2 + .03)[:, None] * (1 + .4 * noise(V[mouth], 40, 2))[:, None]          # magma throat
+            nose = sstep(.065, .04, np.linalg.norm((Vh - A(0, -1.395, 1.08)) * (1, 1, 1.2), axis=1)); col = mix(col, srgb(14, 12, 12), nose); orm[:, 1] -= .45 * nose
         save_part(f'{TMP}/{name}.npz', s, np.clip(col, 0, 1), orm, emi); print(name, len(V), round(time.time() - t0), flush=True)
 
 
@@ -209,17 +210,17 @@ def build_small():
         iris = sstep(.78, .70, r) * front; slit = sstep(.02, -.02, np.abs(q[:, 0]) - .10 * np.sqrt(np.clip(1 - (q[:, 2] / .62) ** 2, 0, 1))) * iris; a = np.arctan2(q[:, 2], q[:, 0])
         ray = .6 + .4 * noise(np.column_stack([np.cos(a) * 3, np.sin(a) * 3, r]), 3, 2)
         col = mix(np.tile(srgb(60, 14, 6), (len(r), 1)), srgb(255, 170, 40), iris) * (1 - slit)[:, None]
-        e = (iris * (1 - slit) * ray * (.6 + 1.6 * sstep(.75, .1, r)))[:, None] * srgb(255, 140, 30) * 3 + ((1 - iris) * front * .3)[:, None] * srgb(255, 60, 10)
+        e = (iris * (1 - slit) * ray * (.8 + 2.0 * sstep(.75, .1, r)))[:, None] * srgb(255, 140, 30) * 6 + ((1 - iris) * front * .3)[:, None] * srgb(255, 60, 10)
         out.append((s, col, np.tile([1, .05, 0], (len(r), 1)), e))
     n = len(out[0][0].V); save_part(TMP + '/eyes.npz', Sculpt(np.vstack([o[0].V for o in out]), np.vstack([out[0][0].F, out[1][0].F + n])), *[np.vstack([o[i] for o in out]) for i in (1, 2, 3)])
     f = Field().frame(HC * (1 - HK), np.eye(3), HK); g = np.random.default_rng(8)
     for s in (-1, 1):
-        f.add(tube([(s * .054, -1.375, 1.0), (s * .058, -1.39, .955), (s * .052, -1.385, .905)], [.018, .015, .002]), .006)            # upper fangs
-        f.add(tube([(s * .046, -1.325, .905), (s * .05, -1.34, .94), (s * .045, -1.345, .98)], [.015, .012, .002]), .006)           # lower fangs
-        for i, y in enumerate(np.linspace(-1.33, -1.15, 5)):
-            x = s * (.072 + .045 * (y + 1.33) / .18); L = .022 * g.uniform(.7, 1.1)
+        f.add(tube([(s * .058, -1.325, 1.0), (s * .062, -1.34, .955), (s * .056, -1.335, .905)], [.019, .016, .002]), .006)            # upper fangs
+        f.add(tube([(s * .05, -1.275, .905), (s * .054, -1.29, .94), (s * .049, -1.295, .98)], [.016, .013, .002]), .006)           # lower fangs
+        for i, y in enumerate(np.linspace(-1.29, -1.13, 5)):
+            x = s * (.078 + .045 * (y + 1.29) / .16); L = .022 * g.uniform(.7, 1.1)
             f.add(tube([(x, y, 1.0 - .0), (x, y, .985 - L)], [.009, .002]), .004); f.add(tube([(x * .95, y + .01, .935), (x * .95, y + .01, .945 + L * .8)], [.008, .002]), .004)
-        for x in (.012, .03): f.add(tube([(s * x, -1.415, .998), (s * x, -1.42, .975)], [.007, .003]), .003)
+        for x in (.013, .033): f.add(tube([(s * x, -1.365, .998), (s * x, -1.37, .975)], [.008, .003]), .003)
     s = f.mesh((-.2, -1.66, .80), (.2, -1.12, 1.06), .0009 * Q); s.relax(1); n1 = noise(s.V, 60, 2); c0, _ = s.cavity((.0015, .004)); Vh = hinv(s.V)
     col = mix(srgb(196, 176, 140), srgb(120, 90, 60), sstep(-.2, .6, n1)); tip = sstep(.95, .91, s.V[:, 2]) * 0; col = mix(col, srgb(30, 20, 16), np.clip(-c0, 0, 1) * .8 + sstep(.96, 1.0, Vh[:, 2]) * .5)
     save_part(TMP + '/teeth.npz', s, col, np.column_stack([s.ao(f, .01), .35 + .1 * n1, n1 * 0]), (Vh[:, 2] * 0)[:, None] * srgb(255, 90, 20))
@@ -267,7 +268,7 @@ def lookmats():
 
 
 def lookdev(parts):
-    M = lookmats; glow = [(A(0, -1.62, .95), 2.5, (1, .4, .1)), (A(0, -.2, .45), 6, (1, .35, .08))]
+    M = lookmats; glow = [(hs((0, -1.20, .95)), 1.2, (1, .4, .1)), (A(0, -.2, .45), 6, (1, .35, .08))]
     return stage(TMP, M, parts, c=(0, -.3, .9), k=2.0, glow=glow)
 
 
@@ -286,3 +287,22 @@ if __name__ == '__main__':
         loc, tgt, lens, fs, (w, h) = CAMS[sys.argv[2]]; camera(loc, tgt, lens); render(f'{TMP}/clay_{sys.argv[2]}.png', w // 2, h // 2, 16); print(round(time.time() - t0, 1), 's')
     if cmd == 'render':
         view, scale, spp = sys.argv[2], float(sys.argv[3]), int(sys.argv[4]); lookdev((PARTS + ',floor').split(',')); still(TMP, view, CAMS, scale, spp, f'{TMP}/{view}.png', fog=.6 if view == 'hero' else .0); print(round(time.time() - t0, 1), 's')
+
+
+BUDGET = dict(body=7000, head=3000, tufts=5400, shards=1500, claws=1100, teeth=700, eyes=160)       # about 18 900 tris
+GROUPS = [['body'], ['head'], ['tufts'], ['claws', 'shards', 'eyes'], ['teeth']]
+EMI = 5.0                                                                                 # emission strength to set in the engine
+
+
+def bake(size=2048):
+    import bpy
+    for p in BUDGET: outward(f'{TMP}/{p}.npz')
+    keep = TMP + '/bake_low.npz'
+    if not os.path.exists(keep): low = game_mesh(TMP, BUDGET, None, dict(head=1.8, eyes=2.0, teeth=1.4, tufts=.7, shards=.9, claws=1.0)); np.savez(keep, **{f'{p}_{i}': x for p, l in low.items() for i, x in enumerate(l)})
+    z = np.load(keep); low = {p: [z[f'{p}_{i}'] for i in range(3)] for p in BUDGET}
+    def high(ps): reset(); M = lookmats(); return [load_part(f'{TMP}/{p}.npz', M[p], p) for p in ps]
+    maps, used = bake_maps(low, GROUPS, high, size, emi_scale=EMI, cache=TMP, ao_dist=.10); P = save_maps(maps, OUT, 'Cinderhide'); print('atlas used', round(used, 3))
+    reset(); o = join_low(list(low.values()), 'Cinderhide'); o.data.materials.append(game_material('Cinderhide', P, EMI)); export_fbx([o], OUT + '/Cinderhide_static.fbx'); print('tris', len(o.data.polygons))
+
+
+if __name__ == '__main__' and sys.argv[1] == 'bake': t0 = time.time(); bake(); print(round(time.time() - t0, 1), 's')

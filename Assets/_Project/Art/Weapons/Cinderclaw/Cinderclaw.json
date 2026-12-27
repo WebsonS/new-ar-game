@@ -1,0 +1,9 @@
+{
+  "id": "Cinderclaw",
+  "name": "Cinderclaw",
+  "monster": "Cinderhide",
+  "type": "claw gauntlet",
+  "damageBonus": 8,
+  "effect": "burn",
+  "description": "Three of Cinderhide's claws set in a plate of its crust. They stay hot for days."
+}

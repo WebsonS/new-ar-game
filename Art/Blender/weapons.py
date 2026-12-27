@@ -13,6 +13,7 @@ INFO = {
     'Wickhook': dict(name='Wickhook', monster='Skrag', damageBonus=4, description="Skrag's hook. The ember in the cage never goes out."),
     'HoundsFang': dict(name="Hound's Fang", monster='Vesk', damageBonus=6, description="A fang from Vesk's mask, still cold and still sharp."),
     'Emberjaw': dict(name='Emberjaw', monster='Whelp', damageBonus=9, description="Half a dragon's jaw. Heavy, hot and full of teeth."),
+    'Cinderclaw': dict(name='Cinderclaw', monster='Cinderhide', type='claw gauntlet', damageBonus=8, effect='burn', description="Three of Cinderhide's claws set in a plate of its crust. They stay hot for days."),
 }
 
 
@@ -179,6 +180,25 @@ def potion():
         return mix(srgb(70, 48, 46) * (1 - .85 * (np.hypot(s.V[:, 0], s.V[:, 1]) < .0078) * (s.V[:, 2] > .06))[:, None], mix(srgb(120, 12, 14), srgb(190, 30, 18), sstep(-.3, .6, n)), fill), np.column_stack([z + 1, .38 + .06 * n, z]), ((.30 + .35 * sstep(-.2, .7, n)) * fill + 1.6 * k)[:, None] * srgb(255, 46, 26)
     return dict(glass=(g, ((-.032, -.032, -.058), (.032, .032, .092)), 560, lambda s: s.push(.0002 * noise(s.V, 90, 2)), glass),
                 metal=(m, ((-.032, -.032, -.062), (.032, .032, .084)), 700, lambda s: s.push(.0002 * noise(s.V, 200, 3)), iron))
+
+
+def cinderclaw():
+    """Punch-claw: grip along Z, a crust knuckle plate above the fist, three hooked obsidian claws forward (+Z) curving to the cutting side (-Y)."""
+    c = Field()
+    for i, x in enumerate((-.032, 0, .032)):
+        L = (.26, .30, .27)[i]; c.add(tube([(x, .006, .085), (x * 1.1, .004, .085 + L * .35), (x * 1.15, -.012, .085 + L * .72), (x * 1.1, -.048, .085 + L)], [.017, .015, .0095, .0006], 6, squash=((1, 0, 0), .62)), .003)
+    pl = Field(); pl.frame((0, .004, .072)); pl.add(chunk((.062, .030, .026), 3, 11), .002)
+    pl.frame((0, .0, .0)); pl.add(tube([(.0, .03, .075), (0, .052, .04), (0, .055, -.02), (0, .026, -.066)], [.012, .010, .009, .010], squash=((1, 0, 0), .55)), .004)        # knuckle bow
+    k = Field(); k.add(ell((0, 0, -.074), (.019, .019, .016)), .004); k.add(ell((0, 0, -.092), (.011, .011, .011)), .004)
+    def obsidian(s, f):
+        c, o, _ = hard(s, f, (18, 16, 18), (34, 30, 32), (6, 5, 5), .35, wear=(120, 112, 110), sc=40); k_ = cracks(s.V, .034, .0011, 4, (1, 1, .6)) * sstep(.15, .45, noise(s.V + 2, 18)); root = sstep(.12, .09, s.V[:, 2])
+        return mix(c, srgb(60, 14, 4), np.clip(k_ + root * .6, 0, 1)), o, (k_ * 4 + root ** 2 * 3)[:, None] * EMBER
+    def crust(s, f):
+        c, o, _ = hard(s, f, (40, 36, 34), (24, 22, 22), (8, 6, 6), .78, wear=(130, 120, 112), sc=35); k_ = cracks(s.V, .026, .0010, 7) * sstep(-.1, .3, noise(s.V + 5, 20)); return mix(c, srgb(70, 18, 6), k_), o, (k_ * 3)[:, None] * EMBER
+    def gem(s, f): c, o, _ = hard(s, f, (60, 20, 8), (40, 10, 4), (10, 4, 2), .3, sc=40); return c, o, (1.5 + noise(s.V, 60, 2))[:, None] * EMBER * 1.5
+    return dict(claws=(c, ((-.06, -.08, .06), (.06, .03, .40)), 620, lambda s: s.push(facets(s, .016, .0008, 5) * sstep(.12, .2, s.V[:, 2])), obsidian),
+                plate=(pl, ((-.08, -.05, -.09), (.08, .09, .12)), 520, lambda s: s.push(.0008 * noise(s.V, 120, 3) - .0012 * cracks(s.V, .022, .0016, 7)), crust),
+                wrap=(grip(.0140), ((-.022, -.022, -.07), (.022, .022, .07)), 130, None, hide), pommel=(k, ((-.025, -.025, -.11), (.025, .025, -.055)), 160, None, gem))
 
 
 BUMP = dict(wood=(('noise', 700, .0002),), wrap=(('noise', 1400, .0003),), metal=(('noise', 700, .0002),), hook=(('noise', 700, .0002),), glove=(('cells', 1100, .0002),), sleeve=(('noise', 1500, .0002),), straps=(('cells', 1100, .0002),), jaw=(('noise', 900, .0003),))
