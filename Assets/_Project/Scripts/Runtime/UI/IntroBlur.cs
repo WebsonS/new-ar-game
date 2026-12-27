@@ -6,7 +6,6 @@ namespace MonarkX.UI
 {
     /// <summary>
     /// "Waking up" blur using a runtime URP Volume with Gaussian Depth of Field.
-    /// The AR camera background is drawn without depth, so it counts as "far" and is blurred.
     /// Falls back to a no-op when URP is not the active pipeline; IntroSequence also fades a
     /// dark haze overlay so the effect still reads without blur. Untested on device.
     /// </summary>

@@ -1,7 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.Text;
-using MonarkX.AR;
 using MonarkX.Audio;
 using MonarkX.Core;
 using MonarkX.Data;
@@ -9,7 +8,6 @@ using MonarkX.Logic;
 using MonarkX.UI;
 using UnityEngine;
 using UnityEngine.SceneManagement;
-using UnityEngine.XR.ARFoundation;
 
 namespace MonarkX.Gameplay
 {
@@ -18,14 +16,11 @@ namespace MonarkX.Gameplay
     {
         public GameContent Content;
         public Camera Camera;
-        public bool ArMode;
         public bool KeepPostProcessing;
-        public ARPlacement Placement;
         public SaveService Save;
         public PlayerProgression Progression;
         public Inventory Inventory;
         public AudioHub Audio;
-        public SessionSafety Safety;
         public PlayerCombat Player;
         public PlayerLocomotion Locomotion;
         public HudView Hud;
@@ -36,15 +31,12 @@ namespace MonarkX.Gameplay
         public PromptPanel InventoryPrompt;
         public BagPanel Bag;
         public StatAllocationPanel Stats;
-        public ArenaBoundary Boundary;
         public TutorialCard Tutorial;
-        public ARCameraBackground CameraBackground; // null without AR
-        public GameObject FallbackGround;          // null with AR
     }
 
     /// <summary>
     /// Owns the GameStateMachine and runs the loop:
-    /// Safety → floor scan → Intro (one wake-up, eyes open inside the sealed dungeon hall) → first run: Tutorial →
+    /// Intro (one wake-up, eyes open inside the sealed dungeon hall) → first run: Tutorial →
     /// Explore (train: roaming monsters drop weapons for the bag, lairs refill; the Gate at the far end is optional until
     /// the player feels ready) → walk into the
     /// Gate → whiteout → the boss realm (a second, recoloured hall; the boss in its territory at the far end) →
@@ -54,14 +46,7 @@ namespace MonarkX.Gameplay
     {
         private const float PortalHeight = 2.6f;
         private const float ReturnDistance = 2.2f;   // stand this far in front of the Gate when coming back
-        private const float AssumedEyeHeight = 1.45f; // floor estimate when no floor plane is found
         private const float HallFarClip = 45f;
-
-        private const string SafetyText =
-            "• Clear about <b>2 × 2 m</b> around you. You travel the dungeon with the <b>on-screen stick</b>, not by walking.\n" +
-            "• Small real steps dodge attacks. Never run.\n" +
-            "• Keep away from stairs, windows, glass and roads.\n" +
-            "• Take a break every 10 minutes, or right away if you feel dizzy. Children: adult supervision.";
 
         private GameServices _s;
         private float _floorY;
@@ -170,14 +155,7 @@ namespace MonarkX.Gameplay
         {
             _s.Hud.SetVisible(false);
 
-            // ---------- SAFETY (short, over the camera view) ----------
-            To(GameState.Safety);
-            yield return _s.Prompt.Show("BEFORE YOU PLAY", SafetyText, "MY AREA IS CLEAR");
-            _s.Safety.StartSession();
-
-            // ---------- FLOOR (quiet hint; the hall is placed on it) ----------
-            To(GameState.PlaneScan);
-            yield return FindFloor();
+            _floorY = _s.Camera.transform.position.y - PlayerRig.EyeHeight; // the hall floor sits under the player's feet
 
             // ---------- THE ONE WAKE-UP: eyes open inside the sealed dungeon hall ----------
             To(GameState.Intro);
@@ -231,32 +209,6 @@ namespace MonarkX.Gameplay
             else SceneManager.LoadScene(scene.name);
         }
 
-        private IEnumerator FindFloor()
-        {
-            _s.Placement.SetPlaneDetection(true);
-            _s.Placement.SetPlanesVisible(false);
-            _s.Fx.Hint("Point your phone at the floor and move it slowly.");
-            float stable = 0f;
-            float giveUpAt = Time.unscaledTime + 15f;
-            while (true)
-            {
-                if (_s.Placement.TryGetFloorHeight(out var y))
-                {
-                    _floorY = y;
-                    stable += Time.unscaledDeltaTime;
-                    if (stable >= 0.75f) break;
-                }
-                else stable = 0f;
-                if (Time.unscaledTime > giveUpAt)
-                {
-                    _floorY = _s.Camera.transform.position.y - AssumedEyeHeight; // shortcut: assumes the phone at eye height; fine for a closed virtual hall
-                    break;
-                }
-                yield return null;
-            }
-            _s.Fx.Hint("");
-        }
-
         // ---------------- the hall ----------------
 
         /// <summary>Runs while the screen is black during the wake-up: hall, Gate and monsters around the player.</summary>
@@ -265,14 +217,13 @@ namespace MonarkX.Gameplay
             var camT = _s.Camera.transform;
             var fwd = Vector3.ProjectOnPlane(camT.forward, Vector3.up);
             if (fwd.sqrMagnitude < 0.001f) fwd = Vector3.ProjectOnPlane(camT.up, Vector3.up);
-            // Not an ARAnchor: the stick moves the XR Origin, and anchors would travel with it.
             _hall = DungeonHall.Create(new Vector3(camT.position.x, _floorY, camT.position.z), fwd, _s.Content.art, _s.Content.materials);
             var startOffset = _hall.transform.TransformVector(_hall.Layout.PlayerStart);
             _hall.transform.position -= new Vector3(startOffset.x, 0f, startOffset.z);
 
-            _s.Placement.SetPlanesVisible(false);
-            _s.Placement.SetPlaneDetection(false);
-            SetRealRoomVisible(false);
+            _s.Camera.clearFlags = CameraClearFlags.SolidColor;
+            _s.Camera.backgroundColor = Color.black;
+            _s.Camera.farClipPlane = HallFarClip;
             _s.Locomotion.SetHall(_hall);
             OpenHallPortal(true);
         }
@@ -370,16 +321,6 @@ namespace MonarkX.Gameplay
             return lair;
         }
 
-        private void SetRealRoomVisible(bool visible)
-        {
-            if (_s.CameraBackground) _s.CameraBackground.enabled = visible;
-            if (_s.FallbackGround) _s.FallbackGround.SetActive(visible);
-            if (visible) return;
-            _s.Camera.clearFlags = CameraClearFlags.SolidColor;
-            _s.Camera.backgroundColor = Color.black;
-            _s.Camera.farClipPlane = HallFarClip;
-        }
-
         /// <summary>Walking the hall until the player crosses the Gate. Handles monster rewards and falling in the hall.</summary>
         private IEnumerator Explore()
         {
@@ -456,7 +397,7 @@ namespace MonarkX.Gameplay
             yield return new WaitForSeconds(1.2f);
             SaveNow();
             yield return _s.Prompt.Show("YOU HAVE FALLEN",
-                "Your HP reached zero. Progress is kept.\n\nWhen a red mark shows on the floor: step aside. Punch while it rests.",
+                "Your HP reached zero. Progress is kept.\n\nWhen a red mark shows on the floor: DODGE out of it. Attack while it rests.",
                 "GET UP");
             _resetRequested = _s.Prompt.LastResult == 1;
             if (_resetRequested) yield break;
@@ -541,7 +482,7 @@ namespace MonarkX.Gameplay
                 PublishQuest("QUEST: Fight or run", $"Beat {e.Name}, or run 10 m away");
                 if (_tutAggro || !FirstFights) return;
                 _tutAggro = true;
-                _s.System.Enqueue("It saw you! Red mark = step aside.", 3f);
+                _s.System.Enqueue("It saw you! Red mark = DODGE.", 3f);
             }
             else TrainQuest();
         }
@@ -559,7 +500,6 @@ namespace MonarkX.Gameplay
             _realm = DungeonHall.Create(_hall.transform.position, _hall.transform.forward, _s.Content.art, _s.Content.materials, gate.portalColor);
             _s.Locomotion.SetHall(_realm);
             _s.Locomotion.Teleport(_realm.ToWorld(_realm.Layout.PlayerStart));
-            if (_s.ArMode) _s.Boundary.Begin(_s.Locomotion.Rig); // real steps only: keeps the player inside their cleared space
         }
 
         private IEnumerator ReturnToHall(bool cleared)
@@ -569,7 +509,6 @@ namespace MonarkX.Gameplay
                 if (_realm) Destroy(_realm.gameObject);
                 _realm = null;
                 _exit = null;
-                _s.Boundary.Clear();
                 _hall.gameObject.SetActive(true);
                 _s.Locomotion.SetHall(_hall);
                 if (cleared)
@@ -615,7 +554,6 @@ namespace MonarkX.Gameplay
             bool engaged = false;
             while (!_playerDied && !_boss.DeathFinished)
             {
-                _boss.Paused = _s.Boundary.PastHardLine; // AR safety only: real steps out of the cleared space
                 if (_boss.Engaged != engaged)
                 {
                     engaged = _boss.Engaged;
@@ -645,7 +583,7 @@ namespace MonarkX.Gameplay
                 _boss = null;
                 SaveNow();
                 yield return _s.Prompt.Show("YOU HAVE FALLEN",
-                    $"Your HP reached zero. {bossDef.displayName} remains.\n\nProgress is kept. You wake in the hall, in front of its portal.\nRed mark: step aside. Blue mark: hold to block. Punch while it rests.",
+                    $"Your HP reached zero. {bossDef.displayName} remains.\n\nProgress is kept. You wake in the hall, in front of its portal.\nRed mark: DODGE. Blue mark: hold BLOCK. Attack while it rests.",
                     "RETURN TO THE HALL");
                 _resetRequested = _s.Prompt.LastResult == 1;
                 won(false);
@@ -872,12 +810,12 @@ namespace MonarkX.Gameplay
             {
                 if (_tutBlock) return;
                 _tutBlock = true;
-                EventBus.Publish(new CenterFlashEvent("HOLD TO BLOCK!", new Color(0.5f, 0.85f, 1f)));
+                EventBus.Publish(new CenterFlashEvent("HOLD BLOCK!", new Color(0.5f, 0.85f, 1f)));
             }
             else if (!_tutDodge)
             {
                 _tutDodge = true;
-                EventBus.Publish(new CenterFlashEvent("STEP ASIDE!", new Color(1f, 0.5f, 0.3f)));
+                EventBus.Publish(new CenterFlashEvent("DODGE!", new Color(1f, 0.5f, 0.3f)));
             }
         }
 
@@ -885,7 +823,7 @@ namespace MonarkX.Gameplay
         {
             if (!FirstFights || _tutStagger) return;
             _tutStagger = true;
-            _s.System.Enqueue("It is dizzy! Punch now!", 2.5f);
+            _s.System.Enqueue("It is dizzy! ATTACK now!", 2.5f);
         }
 
         private void OnPhase(BossPhaseEvent e)
@@ -899,7 +837,7 @@ namespace MonarkX.Gameplay
             if (!_tutorialDone || !e.TooFar || _tooFarHints >= 2) return; // the tutorial card already says what to do
             _tooFarHints++;
             EventBus.Publish(new CenterFlashEvent("TOO FAR", new Color(0.8f, 0.8f, 0.8f)));
-            if (_tooFarHints == 1) _s.System.Enqueue("Too far! Step closer, punch, step back.", 3f);
+            if (_tooFarHints == 1) _s.System.Enqueue("Too far! Walk closer, attack, dodge back.", 3f);
         }
 
         private void OnPlayerDied(PlayerDiedEvent e) => _playerDied = true;

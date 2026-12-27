@@ -100,7 +100,7 @@ namespace MonarkX.UI
         /// <summary>0 = shut, 1 = the almond fills the screen height, ~1.6 = only a faint vignette left.</summary>
         private void SetOpen(float open)
         {
-            float rootH = _root.rect.height > 1f ? _root.rect.height : 1920f;
+            float rootH = _root.rect.height > 1f ? _root.rect.height : 1080f;
             float hgt = Mathf.Max(0f, open) * rootH * 1.3f;
             var m = _mask.rectTransform;
             m.anchorMin = new Vector2(-0.3f, 0.5f);
@@ -138,7 +138,7 @@ namespace MonarkX.UI
 
         /// <summary>
         /// The one wake-up, about 9 s. The camera view fades to black, <paramref name="atBlack"/> runs (the dungeon hall is
-        /// built and the real room hidden while nothing is visible), then the eyes open inside the hall.
+        /// built while nothing is visible), then the eyes open inside the hall.
         /// </summary>
         public IEnumerator Play(bool keepPostProcessing, Action atBlack = null)
         {

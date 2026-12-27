@@ -8,14 +8,13 @@ namespace MonarkX.UI
 {
     /// <summary>
     /// The tutorial's big card (ScreenLayout.TutorialCard): an animated icon drawn from UI shapes (a finger that taps,
-    /// a stick that moves, a phone that turns…), at most six big words, progress dots, and a big green check when a
-    /// step is done. A small SKIP appears if a step takes too long.
+    /// a stick that moves, a finger that drags…), at most six big words, a gold arrow from the card toward the real
+    /// control, progress dots, and a big green check when a step is done. A small SKIP appears if a step takes too long.
     /// </summary>
     public class TutorialCard : MonoBehaviour
     {
-        private static Sprite _circle;
-
-        private RectTransform _canvas, _icon;
+        private RectTransform _canvas, _icon, _arrow;
+        private Vector2? _target;
         private CanvasGroup _group;
         private Text _words, _dots;
         private Image _ring, _knob, _box, _bar1, _bar2, _checkDisc, _checkA, _checkB;
@@ -59,6 +58,15 @@ namespace MonarkX.UI
             card._words.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(3, -3);
             card._dots = UIFactory.Label(panel.transform, "Dots", "", 40, TextAnchor.LowerLeft, new Color(1f, 0.85f, 0.4f));
 
+            card._arrow = UIFactory.Rect("Arrow", panel.transform); // local +Y points at the control
+            card._arrow.anchorMin = card._arrow.anchorMax = Vector2.zero;
+            var shaft = UIFactory.CreateImage(card._arrow, "Shaft", UIIcons.Gold);
+            UIFactory.Place(shaft.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(16f, 70f));
+            var head = UIFactory.CreateImage(card._arrow, "Head", UIIcons.Gold);
+            UIFactory.Place(head.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 72f), new Vector2(38f, 38f));
+            head.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
+            card._arrow.gameObject.SetActive(false);
+
             card._skip = UIFactory.CreateButton(panel.transform, "Skip", "SKIP", () => card.SkipPressed?.Invoke(), 24);
             UIFactory.Place((RectTransform)card._skip.transform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-10f, -10f), new Vector2(110f, 50f));
             card._skip.gameObject.SetActive(false);
@@ -69,35 +77,15 @@ namespace MonarkX.UI
         private static Image Shape(Transform parent, string name, Color color, bool round)
         {
             var img = UIFactory.CreateImage(parent, name, color);
-            if (round) img.sprite = Circle();
+            if (round) img.sprite = UIFactory.Circle();
             var rt = img.rectTransform;
             rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
             return img;
         }
 
-        /// <summary>A soft-edged white disc made at runtime (no sprite assets needed).</summary>
-        private static Sprite Circle()
-        {
-            if (_circle) return _circle;
-            const int n = 128;
-            var tex = new Texture2D(n, n, TextureFormat.RGBA32, false) { name = "UICircle", wrapMode = TextureWrapMode.Clamp };
-            var px = new Color32[n * n];
-            for (int y = 0; y < n; y++)
-            for (int x = 0; x < n; x++)
-            {
-                float dx = x + 0.5f - n * 0.5f, dy = y + 0.5f - n * 0.5f;
-                float a = Mathf.Clamp01(n * 0.5f - Mathf.Sqrt(dx * dx + dy * dy));
-                px[y * n + x] = new Color32(255, 255, 255, (byte)(a * 255));
-            }
-            tex.SetPixels32(px);
-            tex.Apply();
-            _circle = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 100f);
-            return _circle;
-        }
-
         private void Layout()
         {
-            var c = _canvas ? _canvas.rect.size : new Vector2(1080f, 1920f);
+            var c = _canvas ? _canvas.rect.size : new Vector2(1920f, 1080f);
             _laidOutFor = c;
             var r = ScreenLayout.TutorialCard(c);
             ScreenLayout.Apply((RectTransform)transform, r);
@@ -117,10 +105,12 @@ namespace MonarkX.UI
             d.offsetMax = new Vector2(-20f, r.height * 0.3f);
         }
 
-        /// <summary>Shows a step: its words and its animated icon.</summary>
-        public void Show(TutorialStep step, string words)
+        /// <summary>Shows a step: its words, its animated icon, and an arrow toward <paramref name="target"/> (canvas units).</summary>
+        public void Show(TutorialStep step, string words, Vector2? target = null)
         {
             _step = step;
+            _target = target;
+            _arrow.gameObject.SetActive(target.HasValue);
             _words.text = words;
             _dots.text = "";
             _shownAt = Time.unscaledTime;
@@ -156,6 +146,7 @@ namespace MonarkX.UI
         public void Hide()
         {
             _step = TutorialStep.Done;
+            _arrow.gameObject.SetActive(false);
             _group.alpha = 0f;
             _group.blocksRaycasts = false;
         }
@@ -170,6 +161,21 @@ namespace MonarkX.UI
                 _group.blocksRaycasts = true;
             }
             Animate(Time.unscaledTime);
+            PointArrow(Time.unscaledTime);
+        }
+
+        /// <summary>The arrow leaves the card's bottom edge toward the control and bobs along that line.</summary>
+        private void PointArrow(float t)
+        {
+            if (!_target.HasValue) return;
+            var r = ((RectTransform)transform).rect;
+            var card = (Vector2)((RectTransform)transform).anchoredPosition; // bottom-left corner (ScreenLayout.Apply pivot)
+            var from = card + new Vector2(r.width * 0.5f, 0f);
+            var dir = _target.Value - from;
+            if (dir.sqrMagnitude < 1f) return;
+            dir.Normalize();
+            _arrow.anchoredPosition = new Vector2(r.width * 0.5f, 0f) + dir * (20f + 14f * Mathf.Abs(Mathf.Sin(t * 4f)));
+            _arrow.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg - 90f);
         }
 
         /// <summary>Each step's icon, drawn from a ring, a knob, a box and two bars.</summary>
@@ -199,13 +205,13 @@ namespace MonarkX.UI
                     Put(_box, false); Put(_bar1, false); Put(_bar2, false);
                     break;
                 }
-                case TutorialStep.Look: // a phone turning left and right
+                case TutorialStep.Look: // a fingertip dragging left and right along a track
                 {
-                    float rot = Mathf.Sin(t * 1.6f) * 35f;
-                    Put(_box, true, 0f, 0f, 0.36f, 0.62f, rot);
-                    Put(_bar1, true, -0.38f, 0f, 0.14f, 0.05f);
-                    Put(_bar2, true, 0.38f, 0f, 0.14f, 0.05f);
-                    Put(_ring, false); Put(_knob, false);
+                    float x = Mathf.Sin(t * 1.6f) * 0.3f;
+                    Put(_bar1, true, 0f, -0.05f, 0.8f, 0.05f);
+                    Put(_knob, true, x, -0.05f, 0.3f, 0.3f);
+                    Put(_ring, true, x, -0.05f, 0.42f, 0.42f);
+                    Put(_box, false); Put(_bar2, false);
                     break;
                 }
                 case TutorialStep.Punch: // a finger tapping: it presses in and a ring pops out
@@ -237,15 +243,13 @@ namespace MonarkX.UI
                     Put(_box, false); Put(_bar2, false);
                     break;
                 }
-                case TutorialStep.Potion: // a red bottle, and a bar pointing down-right at the POTION button
+                case TutorialStep.Potion: // a red bottle (the gold arrow points at the POTION button)
                 {
-                    Put(_knob, true, -0.1f, -0.08f, 0.46f, 0.46f);
+                    Put(_knob, true, 0f, -0.08f, 0.46f, 0.46f);
                     _knob.color = new Color(0.95f, 0.25f, 0.3f);
-                    Put(_box, true, -0.1f, 0.2f, 0.14f, 0.2f);
+                    Put(_box, true, 0f, 0.2f, 0.14f, 0.2f);
                     _box.color = new Color(0.85f, 0.85f, 0.9f);
-                    float b = Mathf.Sin(t * 5f) * 0.03f;
-                    Put(_bar1, true, 0.3f + b, -0.3f - b, 0.22f, 0.07f, -45f);
-                    Put(_ring, false); Put(_bar2, false);
+                    Put(_ring, false); Put(_bar1, false); Put(_bar2, false);
                     break;
                 }
                 case TutorialStep.Goal: // a big arrow pointing ahead, pulsing

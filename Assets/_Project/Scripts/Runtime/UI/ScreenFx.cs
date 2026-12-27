@@ -4,11 +4,10 @@ using UnityEngine.UI;
 
 namespace MonarkX.UI
 {
-    /// <summary>Full-screen overlay effects: quiet hint text (before the System speaks) and the Gate whiteout.</summary>
+    /// <summary>Full-screen overlay effect: the Gate whiteout.</summary>
     public class ScreenFx : MonoBehaviour
     {
         private Image _flash;
-        private Text _hint;
 
         public static ScreenFx Build(Transform canvasRoot)
         {
@@ -17,16 +16,7 @@ namespace MonarkX.UI
             var fx = root.gameObject.AddComponent<ScreenFx>();
             fx._flash = UIFactory.CreateImage(root, "Flash", Color.clear);
             UIFactory.Stretch(fx._flash.rectTransform);
-            fx._hint = UIFactory.Label(root, "Hint", "", 34, TextAnchor.LowerCenter, new Color(1f, 1f, 1f, 0f));
-            UIFactory.Place(fx._hint.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0, 160), new Vector2(900, 160));
             return fx;
-        }
-
-        /// <summary>Plain, quiet text (not the System window) shown before the System has spoken.</summary>
-        public void Hint(string text)
-        {
-            _hint.text = text;
-            _hint.color = new Color(1f, 1f, 1f, string.IsNullOrEmpty(text) ? 0f : 0.75f);
         }
 
         /// <summary>

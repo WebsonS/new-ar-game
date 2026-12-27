@@ -23,7 +23,6 @@ namespace MonarkX.EditorTools
     public static class ArtImporter
     {
         private const string ArtDir = "Assets/_Project/Art";
-        private const string ArenaFbx = ArtDir + "/Arena/Arena.fbx";
         private const string ShardmawFbx = ArtDir + "/Shardmaw/Shardmaw.fbx";
         private const string HallDir = ArtDir + "/DungeonHall";
         private const string HallFbx = HallDir + "/DungeonHall.fbx";
@@ -35,7 +34,7 @@ namespace MonarkX.EditorTools
         private static readonly string[] RequiredClips =
             { "Idle", "Stalk", "Roar", "SwipeR", "SwipeL", "Combo3", "Slam", "Lunge", "ShardBurst", "Stagger", "Death" };
         private static readonly string[] MonsterClips = { "Idle", "Wander", "Alert", "Chase", "Hit", "Stagger", "Death" };
-        private static readonly string[] NotMonsters = { "Shardmaw", "Arena", "DungeonHall", "Blender", "Weapons", "Hands" };
+        private static readonly string[] NotMonsters = { "Shardmaw", "DungeonHall", "Blender", "Weapons", "Hands" };
         private const string WeaponsDir = ArtDir + "/Weapons";
         private const string HandsFbx = ArtDir + "/Hands/Hands.fbx";
         private static readonly string[] HandClips =
@@ -70,7 +69,6 @@ namespace MonarkX.EditorTools
                 AssetDatabase.CreateAsset(lib, libPath);
             }
             lib.shardmawPrefab = ImportShardmaw(report);
-            lib.arenaPrefab = ImportArena(report);
             lib.dungeonHallPrefab = ImportHall(report);
             lib.dungeonHallLayout = AssetDatabase.LoadAssetAtPath<TextAsset>(HallLayoutJson);
             if (lib.dungeonHallPrefab && !lib.dungeonHallLayout)
@@ -548,34 +546,6 @@ namespace MonarkX.EditorTools
             if (missing.Length > 0)
                 report.AppendLine($"• WARNING: {Path.GetFileName(fbx)} has no clip named {string.Join(", ", missing)}. Those moves will freeze on the last pose.");
             return ctrl;
-        }
-
-        // ---------------- Arena ----------------
-
-        private static GameObject ImportArena(StringBuilder report)
-        {
-            if (!File.Exists(ArenaFbx))
-            {
-                report.AppendLine($"• {ArenaFbx} not found → the procedural arena (DungeonShell) is used.");
-                return null;
-            }
-            var imp = (ModelImporter)AssetImporter.GetAtPath(ArenaFbx);
-            imp.animationType = ModelImporterAnimationType.None;
-            imp.importAnimation = false;
-            imp.materialImportMode = ModelImporterMaterialImportMode.None;
-            imp.SaveAndReimport();
-
-            var dir = Path.GetDirectoryName(ArenaFbx)?.Replace('\\', '/');
-            var mat = BuildMaterial(dir, "Arena", report);
-            var model = AssetDatabase.LoadAssetAtPath<GameObject>(ArenaFbx);
-            var inst = (GameObject)PrefabUtility.InstantiatePrefab(model);
-            PrefabUtility.UnpackPrefabInstance(inst, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
-            foreach (var col in inst.GetComponentsInChildren<Collider>()) Object.DestroyImmediate(col);
-            if (mat) ApplyMaterial(inst, mat);
-            var prefab = PrefabUtility.SaveAsPrefabAsset(inst, dir + "/Arena.prefab");
-            Object.DestroyImmediate(inst);
-            report.AppendLine("• Arena: prefab and material built.");
-            return prefab;
         }
 
         // ---------------- Dungeon hall ----------------

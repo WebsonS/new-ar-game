@@ -33,9 +33,31 @@ namespace MonarkX.UI
             canvas.sortingOrder = sortOrder;
             var scaler = go.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1080, 1920);
+            scaler.referenceResolution = new Vector2(1920, 1080); // landscape
             scaler.matchWidthOrHeight = 0.5f;
             return canvas;
+        }
+
+        private static Sprite _circle;
+
+        /// <summary>A soft-edged white disc made at runtime (no sprite assets needed).</summary>
+        public static Sprite Circle()
+        {
+            if (_circle) return _circle;
+            const int n = 128;
+            var tex = new Texture2D(n, n, TextureFormat.RGBA32, false) { name = "UICircle", wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[n * n];
+            for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                float dx = x + 0.5f - n * 0.5f, dy = y + 0.5f - n * 0.5f;
+                float a = Mathf.Clamp01(n * 0.5f - Mathf.Sqrt(dx * dx + dy * dy));
+                px[y * n + x] = new Color32(255, 255, 255, (byte)(a * 255));
+            }
+            tex.SetPixels32(px);
+            tex.Apply();
+            _circle = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 100f);
+            return _circle;
         }
 
         public static RectTransform Rect(string name, Transform parent)

@@ -1,36 +1,33 @@
 using System;
+using MonarkX.Logic;
 using UnityEngine;
 
 namespace MonarkX.Gameplay
 {
     /// <summary>
-    /// Moves the player through the dungeon hall. The on-screen stick walks at 2.2 m/s in the direction the camera
-    /// faces by shifting the rig (AR: the XR Origin, so the tracked camera travels with it; laptop: the camera itself).
-    /// Real steps (or WASD on a laptop) still move the camera directly. Every frame the whole move since last frame,
-    /// physical plus stick, is swept against the hall's colliders and the rig is shifted back by whatever was blocked,
-    /// so neither walking nor the stick passes through walls or pillars.
+    /// Moves the player through the dungeon hall: the stick (or WASD) walks in the direction the camera faces, speed
+    /// proportional to the push and a full push runs (MoveRules); a dodge adds a short dash (DashRules). Every frame the
+    /// whole move since last frame is swept against the hall's colliders and the camera is shifted back by whatever was
+    /// blocked, so neither walking nor dashing passes through walls, pillars or monsters.
     /// </summary>
     public class PlayerLocomotion : MonoBehaviour
     {
-        public const float WalkSpeed = 2.2f;
         public const float BodyRadius = 0.25f;
 
         private Camera _cam;
-        private Transform _rig;
         private Func<Vector2> _stick;
         private DungeonHall _hall;
         private Vector3 _last;
         private bool _hasLast;
+        private Vector3 _dashDir;
+        private float _dashT = DashRules.Duration;
 
         public bool StickEnabled { get; set; }
-        /// <summary>What the stick moves: the XR Origin in AR, the camera on a laptop.</summary>
-        public Transform Rig => _rig;
 
-        public static PlayerLocomotion Create(GameObject host, Camera cam, Transform rig, Func<Vector2> stick)
+        public static PlayerLocomotion Create(GameObject host, Camera cam, Func<Vector2> stick)
         {
             var l = host.AddComponent<PlayerLocomotion>();
             l._cam = cam;
-            l._rig = rig;
             l._stick = stick;
             return l;
         }
@@ -46,38 +43,54 @@ namespace MonarkX.Gameplay
         public void Teleport(Vector3 floorPos)
         {
             var c = _cam.transform.position;
-            _rig.position += new Vector3(floorPos.x - c.x, 0f, floorPos.z - c.z);
+            _cam.transform.position += new Vector3(floorPos.x - c.x, 0f, floorPos.z - c.z);
             _hasLast = false;
+            _dashT = DashRules.Duration;
+        }
+
+        /// <summary>Starts a dodge dash along a flat world direction.</summary>
+        public void Dash(Vector3 worldDir)
+        {
+            worldDir.y = 0f;
+            if (worldDir.sqrMagnitude < 1e-4f) return;
+            _dashDir = worldDir.normalized;
+            _dashT = 0f;
         }
 
         private void LateUpdate()
         {
-            if (!_cam || !_rig) return;
-            var c = _cam.transform.position;
+            if (!_cam) return;
+            var rig = _cam.transform;
+            var c = rig.position;
             var body = new Vector3(c.x, 0f, c.z);
+            float dt = Time.deltaTime;
 
             var move = Vector3.zero;
-            var v = StickEnabled && _stick != null ? _stick() : Vector2.zero;
+            var v = StickEnabled && _stick != null ? Vector2.ClampMagnitude(_stick(), 1f) : Vector2.zero;
             if (v.sqrMagnitude > 0f)
             {
-                var f = Vector3.ProjectOnPlane(_cam.transform.forward, Vector3.up);
-                if (f.sqrMagnitude < 0.001f) f = Vector3.ProjectOnPlane(_cam.transform.up, Vector3.up); // phone pointing at the floor
+                var f = Vector3.ProjectOnPlane(rig.forward, Vector3.up);
+                if (f.sqrMagnitude < 0.001f) f = Vector3.ProjectOnPlane(rig.up, Vector3.up); // looking straight down
                 f.Normalize();
                 var r = new Vector3(f.z, 0f, -f.x);
-                move = (r * v.x + f * v.y) * (WalkSpeed * Time.deltaTime);
+                move = (r * v.x + f * v.y).normalized * (MoveRules.Speed(v.magnitude) * dt);
+            }
+            if (_dashT < DashRules.Duration && dt > 0f)
+            {
+                move += _dashDir * (DashRules.Covered(_dashT + dt) - DashRules.Covered(_dashT));
+                _dashT += dt;
             }
 
             if (!_hall || !_hall.isActiveAndEnabled)
             {
-                _rig.position += move;
+                rig.position += move;
                 _hasLast = false;
                 return;
             }
             var from = _hasLast ? _last : body;
             var resolved = _hall.Slide(from, body + move, BodyRadius);
-            if (_rig == _cam.transform) // laptop only: in AR the world must not shift because a monster walks up
-                resolved = _hall.Slide(resolved, Combatant.KeepOutside(resolved), BodyRadius);
-            _rig.position += new Vector3(resolved.x - body.x, 0f, resolved.z - body.z);
+            resolved = _hall.Slide(resolved, Combatant.KeepOutside(resolved), BodyRadius); // never inside a monster's body
+            rig.position += new Vector3(resolved.x - body.x, 0f, resolved.z - body.z);
             _last = resolved;
             _hasLast = true;
         }

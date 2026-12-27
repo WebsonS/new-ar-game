@@ -27,11 +27,21 @@ namespace MonarkX.UI
             bar._group.blocksRaycasts = false;
 
             bar._name = UIFactory.Label(root, "Name", "", 32, TextAnchor.LowerLeft, new Color(0.95f, 0.92f, 0.85f));
-            UIFactory.Place(bar._name.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), Vector2.zero, new Vector2(860f, 44f));
+            var nameRt = bar._name.rectTransform; // full width of the bar (HudView sizes the root from ScreenLayout.BossBar)
+            nameRt.anchorMin = new Vector2(0f, 1f);
+            nameRt.anchorMax = new Vector2(1f, 1f);
+            nameRt.pivot = new Vector2(0f, 1f);
+            nameRt.anchoredPosition = Vector2.zero;
+            nameRt.sizeDelta = new Vector2(0f, 44f);
             bar._name.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(2, -2);
 
             var frame = UIFactory.CreateImage(root, "Frame", new Color(0f, 0f, 0f, 0.7f));
-            UIFactory.Place(frame.rectTransform, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 6f), new Vector2(860f, 18f));
+            var frameRt = frame.rectTransform;
+            frameRt.anchorMin = Vector2.zero;
+            frameRt.anchorMax = new Vector2(1f, 0f);
+            frameRt.pivot = Vector2.zero;
+            frameRt.anchoredPosition = new Vector2(0f, 6f);
+            frameRt.sizeDelta = new Vector2(0f, 18f);
             var outline = frame.gameObject.AddComponent<Outline>();
             outline.effectColor = new Color(0.8f, 0.7f, 0.5f, 0.5f);
             outline.effectDistance = new Vector2(1, -1);

@@ -6,8 +6,6 @@ namespace MonarkX.Core
     public enum GameState
     {
         None,
-        Safety,
-        PlaneScan,
         Intro,
         Explore, // walking the dungeon hall: roaming monsters, the Gate
         Combat,
@@ -20,9 +18,7 @@ namespace MonarkX.Core
     {
         private static readonly Dictionary<GameState, GameState[]> Allowed = new Dictionary<GameState, GameState[]>
         {
-            { GameState.None, new[] { GameState.Safety } },
-            { GameState.Safety, new[] { GameState.PlaneScan } },
-            { GameState.PlaneScan, new[] { GameState.Intro } },
+            { GameState.None, new[] { GameState.Intro } },
             { GameState.Intro, new[] { GameState.Explore } },
             { GameState.Explore, new[] { GameState.Combat, GameState.LevelUp, GameState.Results } }, // level up / fall in the hall
             { GameState.Combat, new[] { GameState.LevelUp, GameState.Results } },

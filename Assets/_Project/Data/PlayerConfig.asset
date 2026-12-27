@@ -64,4 +64,3 @@ MonoBehaviour:
   blockStaminaPerDamage: 2
   guardBreakDamageFactor: 0.5
   guardBreakSeconds: 1.2
-  holdToBlockSeconds: 0.25

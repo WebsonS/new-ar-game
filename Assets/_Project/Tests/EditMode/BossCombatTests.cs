@@ -225,7 +225,7 @@ namespace MonarkX.Tests
         public void StateMachine_HallBossLoop()
         {
             var fsm = new GameStateMachine();
-            foreach (var s in new[] { GameState.Safety, GameState.PlaneScan, GameState.Intro, GameState.Explore,
+            foreach (var s in new[] { GameState.Intro, GameState.Explore,
                          GameState.Combat, GameState.Results, GameState.Explore,                       // fell to the boss
                          GameState.Combat, GameState.LevelUp, GameState.Results, GameState.Explore,    // cleared it
                          GameState.LevelUp, GameState.Explore,                                        // monster kill level-up

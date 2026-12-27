@@ -5,49 +5,48 @@ using UnityEngine.UI;
 namespace MonarkX.Gameplay
 {
     /// <summary>Where the player's "body" is. Monsters chase it and punches start from it.
-    /// In first person it is the phone; in the other debug POVs it is the avatar.</summary>
+    /// In first person it is the camera; in the other debug POVs it is the avatar.</summary>
     public static class PlayerTarget
     {
-        /// <summary>World offset from the AR camera to the player's body (zero in first person).</summary>
+        /// <summary>World offset from the camera to the player's body (zero in first person).</summary>
         public static Vector3 Offset;
         public static Vector3 Position(Camera cam) => cam.transform.position + Offset;
     }
 
-    public enum PovMode { FirstPerson, OverShoulderAR, ThirdPersonChase, TopDown }
+    public enum PovMode { FirstPerson, OverShoulder, ThirdPersonChase, TopDown }
 
     /// <summary>
     /// Debug button (top right) that cycles the camera point of view so different POVs can be compared on device.
-    /// FirstPerson: the phone is the player's eyes (default).
-    /// OverShoulderAR: a placeholder hero stands 1.1 m ahead of the phone and mirrors its movement; the room stays visible.
-    /// ThirdPersonChase / TopDown: a virtual camera behind / above the hero renders full screen (no camera feed,
-    /// so only use these for feel tests in a cleared area). Physical dodging still works in all modes.
+    /// FirstPerson: the camera is the player's eyes (default).
+    /// OverShoulder: a placeholder hero stands 1.1 m ahead of the camera and mirrors its movement.
+    /// ThirdPersonChase / TopDown: a second camera behind / above the hero renders full screen (feel tests only).
     /// </summary>
     public class DebugPovSwitcher : MonoBehaviour
     {
         private const float ShoulderDistance = 1.1f;
-        private Camera _arCam, _povCam;
+        private Camera _eyeCam, _povCam;
         private PlayerCombat _player;
         private Transform _avatar;
         private Button _button;
         private PovMode _mode;
 
-        public static DebugPovSwitcher Create(Transform canvasRoot, Camera arCam, PlayerCombat player, Material bodyMat)
+        public static DebugPovSwitcher Create(Transform canvasRoot, Camera eyeCam, PlayerCombat player, Material bodyMat)
         {
             var go = new GameObject("DebugPovSwitcher");
             var s = go.AddComponent<DebugPovSwitcher>();
-            s._arCam = arCam;
+            s._eyeCam = eyeCam;
             s._player = player;
             s._avatar = BuildAvatar(bodyMat);
             s._button = UIFactory.CreateButton(canvasRoot, "PovButton", "", s.Cycle, 26);
             UIFactory.Place((RectTransform)s._button.transform, new Vector2(1, 1), new Vector2(1, 1),
-                new Vector2(-24, -214), new Vector2(300, 70)); // just below the quest panel (ends at -194)
+                new Vector2(-24, -314), new Vector2(300, 70)); // ScreenLayout.DebugPov: just below the quest panel
             var camGo = new GameObject("DebugPovCamera");
             s._povCam = camGo.AddComponent<Camera>();
             s._povCam.clearFlags = CameraClearFlags.SolidColor;
             s._povCam.backgroundColor = new Color(0.03f, 0.03f, 0.05f);
             s._povCam.nearClipPlane = 0.05f;
             s._povCam.farClipPlane = 40f;
-            s._povCam.depth = arCam.depth + 1;
+            s._povCam.depth = eyeCam.depth + 1;
             s.Apply(PovMode.FirstPerson);
             return s;
         }
@@ -69,24 +68,24 @@ namespace MonarkX.Gameplay
         private static string Label(PovMode m) => m switch
         {
             PovMode.FirstPerson => "First Person",
-            PovMode.OverShoulderAR => "Shoulder (AR)",
+            PovMode.OverShoulder => "Shoulder",
             PovMode.ThirdPersonChase => "Chase Cam",
             _ => "Top Down"
         };
 
         private void LateUpdate()
         {
-            if (_mode == PovMode.FirstPerson || !_arCam) return;
-            var camT = _arCam.transform;
+            if (_mode == PovMode.FirstPerson || !_eyeCam) return;
+            var camT = _eyeCam.transform;
             var fwd = Vector3.ProjectOnPlane(camT.forward, Vector3.up);
             if (fwd.sqrMagnitude < 0.001f) fwd = Vector3.ProjectOnPlane(camT.up, Vector3.up);
             fwd.Normalize();
 
-            // Body: in shoulder mode it walks ahead of the phone; in virtual-camera modes it is where the phone is.
-            var offset = _mode == PovMode.OverShoulderAR ? fwd * ShoulderDistance : Vector3.zero;
+            // Body: in shoulder mode it walks ahead of the camera; in the other modes it is where the camera is.
+            var offset = _mode == PovMode.OverShoulder ? fwd * ShoulderDistance : Vector3.zero;
             PlayerTarget.Offset = offset;
             var feet = camT.position + offset;
-            feet.y -= 1.45f; // phone held at roughly chest/eye height
+            feet.y -= PlayerRig.EyeHeight;
             _avatar.SetPositionAndRotation(feet, Quaternion.LookRotation(fwd, Vector3.up));
 
             if (_mode == PovMode.ThirdPersonChase)

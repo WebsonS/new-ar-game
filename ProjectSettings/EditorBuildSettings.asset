@@ -8,8 +8,5 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/_Project/Scenes/VerticalSlice.unity
     guid: ccc6f373a3f585644b78ee2eac5a95c6
-  m_configObjects:
-    UnityEditor.XR.ARCore.ARCoreSettings: {fileID: 11400000, guid: 70b257ce4474d9f468373bab57fdc5f9, type: 2}
-    UnityEditor.XR.ARKit.ARKitSettings: {fileID: 11400000, guid: bac6cd2da5469e84e98e209398807810, type: 2}
-    com.unity.xr.arfoundation.simulation_settings: {fileID: 11400000, guid: 32d024079129f2d45baacbc82bfedf3e, type: 2}
+  m_configObjects: {}
   m_UseUCBPForAssetBundles: 0

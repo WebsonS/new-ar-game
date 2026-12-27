@@ -35,7 +35,6 @@ namespace MonarkX.Gameplay
         private bool _engaged, _introDone, _punched, _backStep;
         private bool _phase2, _phase2Pending;
 
-        public bool Paused { get; set; }
         /// <summary>It has noticed the player and is fighting (false while it idles in or walks back to its territory).</summary>
         public bool Engaged => _engaged && IsAlive;
         public Vector3 Home => _home;
@@ -122,12 +121,6 @@ namespace MonarkX.Gameplay
                 else TickDeath(dt, _def.deathSeconds);
                 return;
             }
-            if (Paused)
-            {
-                SetVisualSpeed(0f);
-                return;
-            }
-
             float speed = _state == State.Attack || _state == State.Stalk ? SpeedMult : 1f;
             SetVisualSpeed(speed);
             HitFlash = Mathf.Max(0f, HitFlash - dt * 4f);

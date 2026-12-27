@@ -2,17 +2,14 @@ using System.IO;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
-using UnityEditor.XR.Management;
-using UnityEditor.XR.Management.Metadata;
 using UnityEngine;
-using UnityEngine.XR.Management;
 
 namespace MonarkX.EditorTools
 {
     /// <summary>
     /// One menu item (or -executeMethod MonarkX.EditorTools.PhoneBuild.BuildAndroid) that sets every Android setting the
-    /// AR game needs and writes Builds/MonarkX.apk: ARCore loader on, IL2CPP + ARM64, Android 7.0+ (API 24), OpenGL ES 3,
-    /// portrait, the one scene, and the runtime-made shaders kept in the build.
+    /// game needs and writes Builds/MonarkX.apk: IL2CPP + ARM64, Android 7.0+ (API 24), OpenGL ES 3, landscape (left and
+    /// right, auto-rotating between them), the one scene, and the runtime-made shaders kept in the build.
     /// </summary>
     public static class PhoneBuild
     {
@@ -53,53 +50,25 @@ namespace MonarkX.EditorTools
         [MenuItem("MonarkX/Apply Android Phone Settings", priority = 41)]
         public static void ConfigureAndroid()
         {
-            ArRequirementSetup.Apply(); // ARCore + ARKit Required, AR background renderer feature
             var android = NamedBuildTarget.Android;
             PlayerSettings.SetApplicationIdentifier(android, "com.monarkx.ar");
             PlayerSettings.SetScriptingBackend(android, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
-            PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel24; // ARCore Required needs 7.0+
+            PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel24;
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
             PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { UnityEngine.Rendering.GraphicsDeviceType.OpenGLES3 });
-            PlayerSettings.defaultInterfaceOrientation = UIOrientation.Portrait;
-            PlayerSettings.iOS.cameraUsageDescription = "The game shows your room through the camera and places the dungeon on your floor.";
+            // landscape only, either way up (twin-stick controls need both thumbs at the bottom corners)
+            PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
+            PlayerSettings.allowedAutorotateToPortrait = false;
+            PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
+            PlayerSettings.allowedAutorotateToLandscapeLeft = true;
+            PlayerSettings.allowedAutorotateToLandscapeRight = true;
+            PlayerSettings.useAnimatedAutorotation = true;
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(Scene, true) };
-            EnableArCoreLoader();
             KeepRuntimeShaders();
             CompressTextures();
             AssetDatabase.SaveAssets();
             Debug.Log("[MonarkX] Android phone settings applied.");
-        }
-
-        /// <summary>XR Plug-in Management: Android uses the ARCore loader and starts it with the app.</summary>
-        private static void EnableArCoreLoader()
-        {
-            EditorBuildSettings.TryGetConfigObject(XRGeneralSettings.k_SettingsKey, out XRGeneralSettingsPerBuildTarget perTarget);
-            if (!perTarget)
-            {
-                perTarget = ScriptableObject.CreateInstance<XRGeneralSettingsPerBuildTarget>();
-                Directory.CreateDirectory("Assets/XR");
-                AssetDatabase.CreateAsset(perTarget, "Assets/XR/XRGeneralSettingsPerBuildTarget.asset");
-                EditorBuildSettings.AddConfigObject(XRGeneralSettings.k_SettingsKey, perTarget, true);
-            }
-            var settings = perTarget.SettingsForBuildTarget(BuildTargetGroup.Android);
-            if (!settings)
-            {
-                settings = ScriptableObject.CreateInstance<XRGeneralSettings>();
-                settings.name = "Android Settings";
-                perTarget.SetSettingsForBuildTarget(BuildTargetGroup.Android, settings);
-                AssetDatabase.AddObjectToAsset(settings, perTarget);
-            }
-            if (!settings.Manager)
-            {
-                var manager = ScriptableObject.CreateInstance<XRManagerSettings>();
-                manager.name = "Android Providers";
-                settings.Manager = manager;
-                AssetDatabase.AddObjectToAsset(manager, perTarget);
-            }
-            settings.InitManagerOnStart = true;
-            XRPackageMetadataStore.AssignLoader(settings.Manager, "UnityEngine.XR.ARCore.ARCoreLoader", BuildTargetGroup.Android);
-            EditorUtility.SetDirty(perTarget);
         }
 
         /// <summary>

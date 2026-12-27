@@ -122,21 +122,14 @@ namespace MonarkX.Tests
             Assert.IsTrue(MonsterRules.ShouldRespawn(MonsterRules.RespawnSeconds, MonsterRules.RespawnMinDistance + 0.5f));
         }
 
-        [TestCase(true)]
-        [TestCase(false)]
-        public void LootToast_CoversNoHud(bool portrait)
+        [Test]
+        public void LootToast_CoversNoHud([ValueSource(typeof(PlayTests), nameof(PlayTests.Canvases))] Vector2 c)
         {
-            var c = portrait ? new Vector2(1080f, 1920f) : new Vector2(1920f, 1080f);
             var toast = ScreenLayout.LootToast(c);
             Assert.IsTrue(toast.xMin >= 0f && toast.yMin >= 0f && toast.xMax <= c.x && toast.yMax <= c.y);
-            foreach (var r in new[]
-                     {
-                         ScreenLayout.StatusBlock(c), ScreenLayout.StatusButton(c), ScreenLayout.BagButton(c), ScreenLayout.Quest(c),
-                         ScreenLayout.Compass(c), ScreenLayout.BossBar(c), ScreenLayout.Crosshair(c), ScreenLayout.CenterFlash(c),
-                         ScreenLayout.BlockLabel(c), ScreenLayout.Hints(c), ScreenLayout.Potion(c), ScreenLayout.StickBase(c),
-                         ScreenLayout.Message(c)
-                     })
-                Assert.IsFalse(toast.Overlaps(r), $"toast {toast} covers {r}");
+            foreach (var r in PlayTests.HudRects(c))
+                if (r != toast) Assert.IsFalse(toast.Overlaps(r), $"toast {toast} covers {r}");
+            Assert.IsFalse(toast.Overlaps(ScreenLayout.Message(c)));
             Assert.IsFalse(ScreenLayout.BagButton(c).Overlaps(ScreenLayout.StatusButton(c)));
             Assert.IsFalse(ScreenLayout.BagButton(c).Overlaps(ScreenLayout.StatusBlock(c)));
         }

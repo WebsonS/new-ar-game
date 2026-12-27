@@ -3,15 +3,17 @@ using MonarkX.Audio;
 using MonarkX.Core;
 using MonarkX.Data;
 using MonarkX.Logic;
+using MonarkX.UI;
 using UnityEngine;
 
 namespace MonarkX.Gameplay
 {
     /// <summary>
     /// First-run tutorial in the hall's start area (docs/01_GDD.md §4.1): one thing at a time, learned by doing it, a big
-    /// animated icon and at most six words per step, a big check when it is done. Move → look → punch a training
-    /// crystal 3× → block a slow shard → step out of a red slam marker → drink a potion (this also unlocks potions and
-    /// skill points) → "beat monsters, get their weapons" (the portal is the player's choice). Nothing here can hurt the player.
+    /// animated icon and at most six words per step, an arrow from the card to the real control (which throbs), a big
+    /// check when it is done. Move (stick) → look (drag) → ATTACK a training crystal 3× → hold BLOCK against a slow shard →
+    /// DODGE out of a red slam marker → drink a potion (this also unlocks potions and skill points) → "beat monsters, get
+    /// their weapons" (the portal is the player's choice). Nothing here can hurt the player.
     /// </summary>
     public partial class GameDirector
     {
@@ -23,7 +25,7 @@ namespace MonarkX.Gameplay
         private IEnumerator RunTutorial()
         {
             var m = new TutorialMachine();
-            bool touch = _s.ArMode;
+            bool touch = Application.isMobilePlatform;
             _s.Tutorial.SkipPressed += SkipStep;
             To(GameState.Explore);
             _s.Hud.SetVisible(true);
@@ -38,7 +40,10 @@ namespace MonarkX.Gameplay
             {
                 var step = m.Step;
                 _skipStep = false;
-                _s.Tutorial.Show(step, TutorialMachine.Words(step, touch));
+                var control = TutorialControl(step);
+                _s.Hud.Pulse(control);
+                _s.Tutorial.Show(step, TutorialMachine.Words(step, touch),
+                    control == HudControl.None ? (Vector2?)null : _s.Hud.ControlCentre(control));
                 switch (step)
                 {
                     case TutorialStep.Move: yield return TutMove(m); break;
@@ -54,9 +59,21 @@ namespace MonarkX.Gameplay
                 _s.Audio.Play(Sfx.SystemChime, 0.8f);
                 yield return _s.Tutorial.Check();
             }
+            _s.Hud.Pulse(HudControl.None);
             _s.Tutorial.Hide();
             _s.Tutorial.SkipPressed -= SkipStep;
         }
+
+        private static HudControl TutorialControl(TutorialStep step) => step switch
+        {
+            TutorialStep.Move => HudControl.Stick,
+            TutorialStep.Look => HudControl.Look,
+            TutorialStep.Punch => HudControl.Attack,
+            TutorialStep.Block => HudControl.Block,
+            TutorialStep.Dodge => HudControl.Dodge,
+            TutorialStep.Potion => HudControl.Potion,
+            _ => HudControl.None
+        };
 
         private void SkipStep() => _skipStep = true;
 
@@ -86,7 +103,7 @@ namespace MonarkX.Gameplay
             Destroy(marker);
         }
 
-        /// <summary>Turn the phone (or drag the mouse) a good way around.</summary>
+        /// <summary>Drag the screen (or the mouse) a good way around.</summary>
         private IEnumerator TutLook(TutorialMachine m)
         {
             float turned = 0f;
@@ -148,7 +165,7 @@ namespace MonarkX.Gameplay
                     if (!warned && to.magnitude < 2f)
                     {
                         warned = true;
-                        EventBus.Publish(new CenterFlashEvent(_s.ArMode ? "HOLD!" : "HOLD CLICK!", new Color(0.5f, 0.85f, 1f)));
+                        EventBus.Publish(new CenterFlashEvent("HOLD BLOCK!", new Color(0.5f, 0.85f, 1f)));
                     }
                     shard.transform.rotation = Quaternion.LookRotation(to);
                     shard.transform.position += to.normalized * Mathf.Min(to.magnitude, 1.8f * Time.deltaTime);
@@ -162,13 +179,13 @@ namespace MonarkX.Gameplay
                     EventBus.Publish(new CenterFlashEvent("BLOCKED!", new Color(0.5f, 0.85f, 1f)));
                     m.Report(TutorialStep.Block);
                 }
-                else EventBus.Publish(new CenterFlashEvent("TRY AGAIN: HOLD", Color.white));
+                else EventBus.Publish(new CenterFlashEvent("TRY AGAIN: HOLD BLOCK", Color.white));
             }
             Destroy(thrower.gameObject);
             Destroy(shardMat);
         }
 
-        /// <summary>A red circle appears under you; a slow slam follows. Be out of the circle when it lands. No damage.</summary>
+        /// <summary>A red circle appears under you; a slow slam follows. Be out of it when it lands (DODGE, or walk). No damage.</summary>
         private IEnumerator TutDodge(TutorialMachine m)
         {
             const float radius = 1.0f, warn = 2.5f;
@@ -178,7 +195,7 @@ namespace MonarkX.Gameplay
                 var centre = PlayerFloor();
                 var marker = FloorMarker("SlamMarker", centre, radius, TutorialRed, false);
                 var r = marker.GetComponent<Renderer>();
-                EventBus.Publish(new CenterFlashEvent("STEP ASIDE!", new Color(1f, 0.5f, 0.3f)));
+                EventBus.Publish(new CenterFlashEvent("DODGE!", new Color(1f, 0.5f, 0.3f)));
                 _s.Audio.Play(Sfx.Telegraph, 0.8f);
                 float t = 0f;
                 while (t < warn && !_skipStep)
@@ -197,11 +214,11 @@ namespace MonarkX.Gameplay
                     _s.Player.NotifyDodged();
                     m.Report(TutorialStep.Dodge);
                 }
-                else EventBus.Publish(new CenterFlashEvent("TRY AGAIN: MOVE OUT", Color.white));
+                else EventBus.Publish(new CenterFlashEvent("TRY AGAIN: DODGE", Color.white));
             }
         }
 
-        /// <summary>A scratch, then the POTION button throbs until it is pressed. Unlocks potions and skill points.</summary>
+        /// <summary>A scratch, then the POTION button (throbbing) until it is pressed. Unlocks potions and skill points.</summary>
         private IEnumerator TutPotion(TutorialMachine m)
         {
             if (_s.Progression.UnlockPotionsAndSkillPoints())
@@ -214,13 +231,11 @@ namespace MonarkX.Gameplay
             if (have < potionsNeeded) _s.Inventory.Add(_s.Content.potion.id, potionsNeeded - have);
             _s.Player.SetHpFraction(0.6f);
             RefreshHud();
-            _s.Hud.PulsePotion(true);
             bool drank = false;
             void OnDrank() => drank = true;
             _s.Player.PotionUsed += OnDrank;
             while (!drank && !_skipStep) yield return null;
             _s.Player.PotionUsed -= OnDrank;
-            _s.Hud.PulsePotion(false);
             if (drank) m.Report(TutorialStep.Potion);
             _s.Player.RecalculateStats(true);
             RefreshHud();

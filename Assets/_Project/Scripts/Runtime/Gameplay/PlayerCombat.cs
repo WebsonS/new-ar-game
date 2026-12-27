@@ -9,11 +9,11 @@ using UnityEngine.InputSystem;
 namespace MonarkX.Gameplay
 {
     /// <summary>
-    /// First-person player: HP/mana/stamina, punch (tap, lands on the nearest boss or hall monster whose body is within
-    /// reach and roughly in front, at any height: a spark where it lands, a grey puff where it doesn't), block (hold,
-    /// costs stamina per hit; empty stamina = guard break), skill (swipe – locked in the slice, said at most every 30 s),
-    /// potion, and placeholder fists parented to the AR camera that jab at the crosshair. No invincibility frames: if you are in a hit zone
-    /// during its active frames you are hit, punching or not.
+    /// First-person player: HP/mana/stamina, attack (ATTACK button, held = repeat at the attack cooldown; lands on the
+    /// nearest boss or hall monster whose body is within reach and roughly in front, at any height: a spark where it
+    /// lands, a grey puff where it doesn't), block (BLOCK held, costs stamina per hit; empty stamina = guard break),
+    /// dodge (DODGE: a 2.2 m dash with 0.2 s of invulnerability, DashRules), potion, and placeholder fists parented to the
+    /// camera that jab at the crosshair. Outside a dodge's i-frames, standing in a hit zone during its active frames hits.
     /// </summary>
     public class PlayerCombat : MonoBehaviour
     {
@@ -23,7 +23,6 @@ namespace MonarkX.Gameplay
         private ItemDefinition _potion;
         private AudioHub _audio;
         private Camera _cam;
-        private GestureInput _input;
         private DerivedStats _derived;
         private readonly System.Random _rng = new System.Random();
 
@@ -40,7 +39,8 @@ namespace MonarkX.Gameplay
         private float _guardBrokenUntil;
         private int _lastStaminaShown = -1;
         private float _nextStaminaFlash;
-        private readonly MessageThrottle _skillMessage = new MessageThrottle(30.0);
+        private bool _attackHeld, _blockHeld;
+        private float _dashStart = -10f;
         private bool _aimInReach;
         private Transform _weapon;            // held in the right fist, follows it (camera child, not under the scaled capsule)
         private readonly System.Collections.Generic.List<Material> _weaponMats = new System.Collections.Generic.List<Material>();
@@ -68,11 +68,22 @@ namespace MonarkX.Gameplay
         /// <summary>Attack power the held weapon adds to every punch (0 with bare fists).</summary>
         public float WeaponBonus => _weaponBonus;
 
+        /// <summary>Invulnerable right now: the first 0.2 s of a dodge (hit windows pass through).</summary>
+        public bool IsInvulnerable => DashRules.Invulnerable(Time.time - _dashStart);
+        /// <summary>0..1 of the attack cooldown left (the ATTACK button's wedge).</summary>
+        public float AttackCooldown01 => _derived.AttackCooldown > 0f ? Mathf.Clamp01((_nextPunch - Time.time) / _derived.AttackCooldown) : 0f;
+        /// <summary>0..1 of the dodge cooldown left (the DODGE button's wedge).</summary>
+        public float DodgeCooldown01 => Mathf.Clamp01(1f - (Time.time - _dashStart) / DashRules.Cooldown);
+        /// <summary>Moves the body for a dodge (set by the bootstrap).</summary>
+        public PlayerLocomotion Locomotion;
+
         /// <summary>A potion was drunk (the tutorial waits for this).</summary>
         public event System.Action PotionUsed;
+        /// <summary>Combat input on/off: the HUD shows or hides the action buttons.</summary>
+        public event System.Action<bool> CombatEnabledChanged;
 
         public void Init(PlayerConfig cfg, PlayerProgression progression, Inventory inventory, ItemDefinition potion,
-            AudioHub audio, Camera cam, GestureInput input, Material fistMaterial)
+            AudioHub audio, Camera cam, Material fistMaterial)
         {
             _cfg = cfg;
             _progression = progression;
@@ -80,13 +91,7 @@ namespace MonarkX.Gameplay
             _potion = potion;
             _audio = audio;
             _cam = cam;
-            _input = input;
-            _input.holdSeconds = cfg.holdToBlockSeconds;
-            _input.Tapped += _ => { if (_combatEnabled) TryPunch(); };
-            _input.HoldStarted += () => { if (_combatEnabled) SetBlocking(true); };
             _stamina = new StaminaMeter(cfg.maxStamina, cfg.staminaRegenPerSecond, cfg.staminaRegenDelay);
-            _input.HoldEnded += () => SetBlocking(false);
-            _input.Swiped += d => { if (_combatEnabled) OnSwipe(d); };
 
             _fistLRest = new Vector3(-0.17f, -0.2f, 0.38f);
             _fistRRest = new Vector3(0.17f, -0.2f, 0.38f);
@@ -246,9 +251,57 @@ namespace MonarkX.Gameplay
         public void SetCombatEnabled(bool enabled)
         {
             _combatEnabled = enabled;
-            _input.enabled = enabled;
             SetFistsVisible(enabled || _fistsWanted);
-            if (!enabled) SetBlocking(false);
+            if (!enabled)
+            {
+                _attackHeld = _blockHeld = false;
+                SetBlocking(false);
+            }
+            CombatEnabledChanged?.Invoke(enabled);
+        }
+
+        // ---------- input (buttons, keys) ----------
+
+        /// <summary>ATTACK pressed / released: one swing now, then one per attack cooldown while held.</summary>
+        public void SetAttackHeld(bool held)
+        {
+            _attackHeld = held && _combatEnabled;
+            if (_attackHeld) TryPunch();
+        }
+
+        /// <summary>BLOCK pressed / released: the guard is up while held (after a guard break it comes back by itself).</summary>
+        public void SetBlockHeld(bool held)
+        {
+            _blockHeld = held && _combatEnabled;
+            SetBlocking(_blockHeld);
+        }
+
+        /// <summary>DODGE: dash along the stick (x right, y forward), backward when it is idle.</summary>
+        public void TryDodge(Vector2 stick)
+        {
+            if (!_combatEnabled || IsDead || !Locomotion || !DashRules.Ready(Time.time, _dashStart)) return;
+            if (!_stamina.TrySpend(DashRules.StaminaCost))
+            {
+                FlashNoStamina();
+                return;
+            }
+            _dashStart = Time.time;
+            SetBlocking(false);
+            DashRules.Direction(stick.x, stick.y, out var dx, out var dy);
+            var f = Vector3.ProjectOnPlane(_cam.transform.forward, Vector3.up);
+            if (f.sqrMagnitude < 0.001f) f = Vector3.ProjectOnPlane(_cam.transform.up, Vector3.up);
+            f.Normalize();
+            var r = new Vector3(f.z, 0f, -f.x);
+            Locomotion.Dash(r * dx + f * dy);
+            if (_audio) _audio.Play(Sfx.PunchWhiff, 0.5f);
+            PublishVitals();
+        }
+
+        private void FlashNoStamina()
+        {
+            if (Time.time < _nextStaminaFlash) return;
+            _nextStaminaFlash = Time.time + 1f;
+            EventBus.Publish(new CenterFlashEvent("NO STAMINA", new Color(0.9f, 0.8f, 0.3f)));
         }
 
         private void Update()
@@ -276,12 +329,17 @@ namespace MonarkX.Gameplay
             FollowFist();
             UpdateAim();
 
-            // Editor / keyboard shortcuts
+            if (!_combatEnabled) return;
+            if (_attackHeld) TryPunch(); // held ATTACK repeats at the cooldown
+            bool dashing = Time.time - _dashStart < DashRules.Duration;
+            if (_blockHeld && !_blocking && !dashing) SetBlocking(true); // back up after a dodge or a guard break
+
+            // Laptop keys: Space = block (hold), Shift = dodge along WASD, F = potion. Left click on the world = attack.
             var kb = Keyboard.current;
-            if (kb == null || !_combatEnabled) return;
-            if (kb.spaceKey.wasPressedThisFrame) SetBlocking(true);
-            if (kb.spaceKey.wasReleasedThisFrame) SetBlocking(false);
-            if (kb.qKey.wasPressedThisFrame) OnSwipe(Vector2.up);
+            if (kb == null) return;
+            if (kb.spaceKey.wasPressedThisFrame) SetBlockHeld(true);
+            if (kb.spaceKey.wasReleasedThisFrame) SetBlockHeld(false);
+            if (kb.leftShiftKey.wasPressedThisFrame) TryDodge(PlayerRig.KeyboardMove);
             if (kb.fKey.wasPressedThisFrame) TryUsePotion();
         }
 
@@ -290,11 +348,7 @@ namespace MonarkX.Gameplay
             if (IsDead || _blocking || Time.time < _nextPunch) return;
             if (!_stamina.TrySpend(_cfg.punchStaminaCost))
             {
-                if (Time.time >= _nextStaminaFlash)
-                {
-                    _nextStaminaFlash = Time.time + 1f;
-                    EventBus.Publish(new CenterFlashEvent("NO STAMINA", new Color(0.9f, 0.8f, 0.3f)));
-                }
+                FlashNoStamina();
                 return;
             }
             _nextPunch = Time.time + _derived.AttackCooldown;
@@ -343,7 +397,7 @@ namespace MonarkX.Gameplay
         private Combatant FindTarget(out bool tooFar, out Vector3 contact)
         {
             var fwd = Vector3.ProjectOnPlane(_cam.transform.forward, Vector3.up);
-            if (fwd.sqrMagnitude < 0.001f) fwd = Vector3.ProjectOnPlane(_cam.transform.up, Vector3.up); // phone pointing at the floor
+            if (fwd.sqrMagnitude < 0.001f) fwd = Vector3.ProjectOnPlane(_cam.transform.up, Vector3.up); // looking straight down
             return Combatant.FindPunchTarget(PlayerTarget.Position(_cam), fwd, _cfg.punchReach + (_weapon ? WeaponReach : 0f), _cfg.punchFacingAngle, out tooFar, out contact);
         }
 
@@ -381,14 +435,6 @@ namespace MonarkX.Gameplay
             _blocking = blocking && !IsDead;
             if (_hands) _hands.SetBlocking(_blocking);
             EventBus.Publish(new PlayerBlockChangedEvent { Blocking = _blocking });
-        }
-
-        private void OnSwipe(Vector2 delta)
-        {
-            if (!_skillMessage.TryFire(Time.unscaledTime)) return; // a stray swipe must never nag
-            EventBus.Publish(new SystemMessageEvent(_progression.SkillPointsUnlocked
-                ? "No skills yet. Keep your Skill Points!"
-                : "Skills come later. Punch for now!", 2.5f));
         }
 
         /// <summary>

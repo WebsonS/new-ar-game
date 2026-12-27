@@ -8,10 +8,14 @@ using UnityEngine.UI;
 
 namespace MonarkX.UI
 {
+    /// <summary>A control the tutorial can point at.</summary>
+    public enum HudControl { None, Stick, Look, Attack, Block, Dodge, Potion }
+
     /// <summary>
-    /// System HUD: level/title, HP/stamina/XP, target bar, quest, timer, Gate compass, move stick, crosshair (red when a
-    /// punch would land), potion/status/bag buttons, feedback flashes. Positions come from ScreenLayout and are
-    /// re-applied whenever the screen size or orientation changes.
+    /// System HUD (landscape): level/title, HP/stamina/XP, target bar, quest, timer, portal compass, crosshair (red when a
+    /// punch would land), feedback flashes, and the touch controls: look layer, floating move stick, ATTACK / BLOCK /
+    /// DODGE / POTION in the bottom-right thumb arc, STATUS / BAG top-right. Positions come from ScreenLayout and are
+    /// re-applied whenever the canvas size changes.
     /// </summary>
     public class HudView : MonoBehaviour
     {
@@ -20,7 +24,7 @@ namespace MonarkX.UI
         private Image _hpFill, _stFill, _xpFill;
         private Text _hpText, _stText, _xpText;
         private Text _questTitle, _questObjective, _timer;
-        private Text _centerFlash, _blockText, _skillHint, _crosshair;
+        private Text _centerFlash, _blockText, _crosshair;
         private Image _vignette;
         private Button _potionButton, _statusButton, _bagButton;
         private Coroutine _flashRoutine, _vignetteRoutine;
@@ -32,10 +36,16 @@ namespace MonarkX.UI
         private Text _lootText;
         private Coroutine _lootRoutine;
         private Vector2 _laidOutFor;
-        private bool _potionPulse;
+        private HudControl _pulse;
+        private CanvasGroup _actions;
 
         /// <summary>Bottom-left thumb stick that walks the player through the hall.</summary>
         public VirtualStick Stick { get; private set; }
+        /// <summary>Drag anywhere not covered by a control to look around.</summary>
+        public LookZone Look { get; private set; }
+        public ActionButton Attack { get; private set; }
+        public ActionButton Block { get; private set; }
+        public ActionButton Dodge { get; private set; }
 
         public event Action PotionPressed;
         public event Action StatusPressed;
@@ -49,9 +59,10 @@ namespace MonarkX.UI
             var hud = safe.gameObject.AddComponent<HudView>();
             hud._group = safe.gameObject.AddComponent<CanvasGroup>();
 
-            // Damage vignette (behind everything in the HUD)
+            // Damage vignette (behind everything in the HUD), then the look layer under every control
             hud._vignette = UIFactory.CreateImage(safe, "DamageVignette", new Color(0.8f, 0f, 0f, 0f));
             UIFactory.Stretch(hud._vignette.rectTransform, -200);
+            hud.Look = LookZone.Build(safe);
 
             // Top-left: status block
             var status = UIFactory.Panel(safe, "StatusBlock", new Color(0.02f, 0.05f, 0.1f, 0.6f), false);
@@ -92,10 +103,16 @@ namespace MonarkX.UI
             // Bottom
             hud._blockText = UIFactory.Label(safe, "Block", "BLOCKING", 40, TextAnchor.MiddleCenter, UIFactory.SystemBlue);
             hud._blockText.gameObject.SetActive(false);
-            hud._skillHint = UIFactory.Label(safe, "SkillHint", Hints, 26, TextAnchor.MiddleCenter, new Color(1, 1, 1, 0.65f));
 
-            // Bottom-left belongs to the move stick (thumb); STATUS / BAG sit under the status block.
+            // Bottom-left: the move stick. Bottom-right: the action buttons. Top-right: STATUS / BAG.
             hud.Stick = VirtualStick.Build(safe);
+            var actions = UIFactory.Rect("Actions", safe);
+            UIFactory.Stretch(actions);
+            hud._actions = actions.gameObject.AddComponent<CanvasGroup>();
+            hud.Attack = ActionButton.Build(actions, "AttackButton", "ATTACK", new Color(1f, 0.45f, 0.25f), 36);
+            hud.Block = ActionButton.Build(actions, "BlockButton", "BLOCK", UIFactory.SystemBlue, 30);
+            hud.Dodge = ActionButton.Build(actions, "DodgeButton", "DODGE", new Color(0.45f, 1f, 0.7f), 28);
+            hud.SetActionsVisible(false);
             hud._statusButton = UIFactory.CreateButton(safe, "StatusButton", "STATUS", () => hud.StatusPressed?.Invoke(), 28);
             hud._bagButton = UIFactory.CreateButton(safe, "BagButton", "", () => hud.BagPressed?.Invoke(), 28);
             var bagRt = (RectTransform)hud._bagButton.transform;
@@ -140,7 +157,7 @@ namespace MonarkX.UI
             hud._lootText.rectTransform.offsetMax = new Vector2(-10f, 0f);
             hud._lootToast.gameObject.SetActive(false);
             hud._bagButton.gameObject.SetActive(false);
-            hud._potionButton = UIFactory.CreateButton(safe, "PotionButton", "POTION x0", () => hud.PotionPressed?.Invoke(), 32);
+            hud._potionButton = UIFactory.CreateButton(actions, "PotionButton", "POTION\nx0", () => hud.PotionPressed?.Invoke(), 28);
             hud._potionButton.gameObject.SetActive(false);
 
             hud._bossBar = (RectTransform)BossHealthBar.Build(safe).transform;
@@ -150,11 +167,10 @@ namespace MonarkX.UI
             return hud;
         }
 
-        private const string Hints = "Tap: punch  ·  Hold: block  ·  Step aside: dodge";
         private static readonly Color CrosshairIdle = new Color(1f, 1f, 1f, 0.75f);
         private static readonly Color CrosshairHot = new Color(1f, 0.3f, 0.25f, 1f);
 
-        /// <summary>Everything from ScreenLayout, for the current canvas size (portrait or landscape).</summary>
+        /// <summary>Everything from ScreenLayout, for the current canvas size.</summary>
         private void ApplyLayout()
         {
             var c = ((RectTransform)transform).rect.size;
@@ -168,8 +184,11 @@ namespace MonarkX.UI
             ScreenLayout.Apply(_crosshair.rectTransform, ScreenLayout.Crosshair(c));
             ScreenLayout.Apply(_centerFlash.rectTransform, ScreenLayout.CenterFlash(c));
             ScreenLayout.Apply(_blockText.rectTransform, ScreenLayout.BlockLabel(c));
-            ScreenLayout.Apply(_skillHint.rectTransform, ScreenLayout.Hints(c));
             ScreenLayout.Apply((RectTransform)_potionButton.transform, ScreenLayout.Potion(c));
+            ScreenLayout.Apply((RectTransform)Stick.transform, ScreenLayout.StickZone(c));
+            ScreenLayout.Apply((RectTransform)Attack.transform, ScreenLayout.Attack(c));
+            ScreenLayout.Apply((RectTransform)Block.transform, ScreenLayout.Block(c));
+            ScreenLayout.Apply((RectTransform)Dodge.transform, ScreenLayout.Dodge(c));
             ScreenLayout.Apply(_lootToast, ScreenLayout.LootToast(c));
         }
 
@@ -177,7 +196,8 @@ namespace MonarkX.UI
         {
             var c = ((RectTransform)transform).rect.size;
             if ((c - _laidOutFor).sqrMagnitude > 1f) ApplyLayout();
-            if (_potionPulse) _potionButton.transform.localScale = Vector3.one * (1f + 0.12f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 4f)));
+            if (_pulse == HudControl.Potion)
+                _potionButton.transform.localScale = Vector3.one * (1f + 0.12f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 4f)));
             if (_bagAlert.gameObject.activeSelf) _bagAlert.localScale = Vector3.one * (1f + 0.15f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 4f)));
             var kb = Keyboard.current; // laptop: B opens the bag
             if (kb != null && kb.bKey.wasPressedThisFrame && _bagButton.gameObject.activeInHierarchy && _group.interactable) BagPressed?.Invoke();
@@ -211,11 +231,38 @@ namespace MonarkX.UI
             _lootRoutine = null;
         }
 
-        /// <summary>Tutorial: the potion button throbs until it is pressed.</summary>
-        public void PulsePotion(bool on)
+        /// <summary>Tutorial: this control throbs (None = stop).</summary>
+        public void Pulse(HudControl control)
         {
-            _potionPulse = on;
-            if (!on) _potionButton.transform.localScale = Vector3.one;
+            _pulse = control;
+            Attack.Pulsing = control == HudControl.Attack;
+            Block.Pulsing = control == HudControl.Block;
+            Dodge.Pulsing = control == HudControl.Dodge;
+            if (control != HudControl.Potion) _potionButton.transform.localScale = Vector3.one;
+        }
+
+        /// <summary>Canvas-space centre of a control (the tutorial card's arrow points there).</summary>
+        public Vector2 ControlCentre(HudControl control)
+        {
+            var c = ((RectTransform)transform).rect.size;
+            return control switch
+            {
+                HudControl.Stick => ScreenLayout.StickBase(c).center,
+                HudControl.Look => new Vector2(c.x * 0.7f, c.y * 0.55f),
+                HudControl.Attack => ScreenLayout.Attack(c).center,
+                HudControl.Block => ScreenLayout.Block(c).center,
+                HudControl.Dodge => ScreenLayout.Dodge(c).center,
+                HudControl.Potion => ScreenLayout.Potion(c).center,
+                _ => c * 0.5f
+            };
+        }
+
+        /// <summary>ATTACK / BLOCK / DODGE / POTION shown and pressable (combat allowed).</summary>
+        public void SetActionsVisible(bool visible)
+        {
+            _actions.alpha = visible ? 1f : 0f;
+            _actions.blocksRaycasts = visible;
+            _actions.interactable = visible;
         }
 
         private void OnEnable()
@@ -271,9 +318,8 @@ namespace MonarkX.UI
             UIFactory.SetButtonLabel(_statusButton, p.UnspentStatPoints > 0 ? $"STATUS (+{p.UnspentStatPoints})" : "STATUS");
             _potionButton.gameObject.SetActive(p.PotionsUnlocked);
             _bagButton.gameObject.SetActive(p.PotionsUnlocked || showBag);
-            UIFactory.SetButtonLabel(_potionButton, $"POTION x{potionCount}");
+            UIFactory.SetButtonLabel(_potionButton, $"POTION\nx{potionCount}");
             _potionButton.interactable = potionCount > 0;
-            _skillHint.text = Hints;
         }
 
         public void SetSessionTime(float seconds)

@@ -11,7 +11,7 @@ namespace MonarkX.UI
 {
     /// <summary>
     /// The "System" messages: queued, typewriter text, optional button, unscaled time. Always shown in one band
-    /// (ScreenLayout.Message: above the control hints and the stick, below the crosshair) so they never cover the HP,
+    /// (ScreenLayout.Message: centre-low, between the stick and the action buttons) so they never cover the HP,
     /// stamina, level, quest or boss bars or any button. The panel grows to fit its text (shrinking the font if needed)
     /// and lets touches through to the game unless it shows a button.
     /// </summary>
@@ -109,7 +109,7 @@ namespace MonarkX.UI
         private void Fit(string text)
         {
             _fitted = text;
-            var c = _canvas ? _canvas.rect.size : new Vector2(1080f, 1920f);
+            var c = _canvas ? _canvas.rect.size : new Vector2(1920f, 1080f);
             _laidOutFor = c;
             var band = ScreenLayout.Message(c);
             var rt = (RectTransform)transform;

@@ -8,13 +8,13 @@ using UnityEngine.SceneManagement;
 namespace MonarkX.EditorTools
 {
     /// <summary>
-    /// Whenever the Laptop Preview scene is open: Game view in a portrait phone shape, maximized on Play.
+    /// Whenever the game scene is open: Game view in a landscape phone shape (1920 × 1080), maximized on Play.
     /// Unity has no public API for this, so it uses reflection and only warns if an editor update breaks it.
     /// </summary>
     [InitializeOnLoad]
     public static class LaptopGameView
     {
-        private const int Width = 1080, Height = 1920;
+        private const int Width = 1920, Height = 1080;
         private const BindingFlags Any = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance |
                                          BindingFlags.Static | BindingFlags.FlattenHierarchy;
 
@@ -27,7 +27,7 @@ namespace MonarkX.EditorTools
 
         private static void ApplyIfPreview(Scene scene)
         {
-            if (EditorApplication.isPlayingOrWillChangePlaymode || scene.path != LaptopPreviewSetup.PreviewPath) return;
+            if (EditorApplication.isPlayingOrWillChangePlaymode || scene.path != PhoneBuild.Scene) return;
             try { Apply(); }
             catch (Exception e) { Debug.LogWarning($"[MonarkX] Could not set up the Game view: {e.Message}"); }
         }
@@ -37,14 +37,14 @@ namespace MonarkX.EditorTools
             var asm = typeof(EditorWindow).Assembly;
             var viewType = asm.GetType("UnityEditor.GameView", true);
             var view = EditorWindow.GetWindow(viewType);
-            viewType.GetProperty("selectedSizeIndex", Any).SetValue(view, PortraitSizeIndex(asm));
+            viewType.GetProperty("selectedSizeIndex", Any).SetValue(view, LandscapeSizeIndex(asm));
 
             var behavior = viewType.GetProperty("enterPlayModeBehavior", Any);
             behavior.SetValue(view, Enum.Parse(behavior.PropertyType, "PlayMaximized"));
             view.Repaint();
         }
 
-        private static int PortraitSizeIndex(Assembly asm)
+        private static int LandscapeSizeIndex(Assembly asm)
         {
             var sizesType = asm.GetType("UnityEditor.GameViewSizes", true);
             var sizes = typeof(ScriptableSingleton<>).MakeGenericType(sizesType).GetProperty("instance").GetValue(null);
@@ -63,7 +63,7 @@ namespace MonarkX.EditorTools
 
             var kind = Enum.Parse(asm.GetType("UnityEditor.GameViewSizeType", true), "FixedResolution");
             groupType.GetMethod("AddCustomSize", Any).Invoke(group,
-                new[] { Activator.CreateInstance(sizeType, kind, Width, Height, "MonarkX Phone") });
+                new[] { Activator.CreateInstance(sizeType, kind, Width, Height, "MonarkX Phone (landscape)") });
             return Count() - 1;
         }
     }

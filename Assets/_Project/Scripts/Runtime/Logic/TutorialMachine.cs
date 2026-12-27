@@ -36,10 +36,10 @@ namespace MonarkX.Logic
             switch (s)
             {
                 case TutorialStep.Move: return touch ? "Move with the stick" : "Move: stick or WASD";
-                case TutorialStep.Look: return touch ? "Turn to look around" : "Drag mouse to look";
-                case TutorialStep.Punch: return touch ? "Tap to punch!" : "Click to punch!";
-                case TutorialStep.Block: return touch ? "Hold to block!" : "Hold click to block!";
-                case TutorialStep.Dodge: return "Step aside!";
+                case TutorialStep.Look: return touch ? "Drag the screen to look" : "Drag or right-click to look";
+                case TutorialStep.Punch: return touch ? "Tap ATTACK!" : "Tap ATTACK or click!";
+                case TutorialStep.Block: return touch ? "Hold BLOCK!" : "Hold BLOCK or Space!";
+                case TutorialStep.Dodge: return touch ? "Tap DODGE at the red mark!" : "DODGE (Shift) at the red mark!";
                 case TutorialStep.Potion: return "Drink a potion!";
                 case TutorialStep.Goal: return "Beat monsters. Get their weapons!";
                 default: return "";

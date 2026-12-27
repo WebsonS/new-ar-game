@@ -21,7 +21,7 @@ namespace MonarkX.Data
         [Header("Punch")]
         [Tooltip("A punch only lands when the boss is within this flat distance of your body (m).")]
         public float punchReach = 1.4f;
-        [Tooltip("…and roughly in front of you (degrees from where the phone points).")]
+        [Tooltip("…and roughly in front of you (degrees from where the camera looks).")]
         public float punchFacingAngle = 40f;
 
         [Header("Stamina")]
@@ -38,9 +38,6 @@ namespace MonarkX.Data
         [Tooltip("Share of the damage still taken when the guard breaks (stamina ran out).")]
         public float guardBreakDamageFactor = 0.5f;
         public float guardBreakSeconds = 1.2f;
-
-        [Header("Input")]
-        public float holdToBlockSeconds = 0.25f;
 
         public ProgressionRules ToRules(XpCurve curve) => new ProgressionRules
         {

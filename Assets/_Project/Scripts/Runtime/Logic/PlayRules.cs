@@ -92,28 +92,4 @@ namespace MonarkX.Logic
         public static bool Aimed(float distance, float angleToClosest, float angleToCentre, float maxAngle) =>
             distance < 0.35f || Math.Min(angleToClosest, angleToCentre) <= maxAngle;
     }
-
-    /// <summary>Skill swipes must be deliberate, so taps, holds, looking around and the move stick never trigger them.</summary>
-    public static class SwipeGate
-    {
-        public static bool IsSkillSwipe(bool fromTouch, bool stickHeld, float startX, float screenWidth, float distancePx,
-            float dpi, float seconds) =>
-            fromTouch && !stickHeld && startX >= screenWidth * 0.5f && distancePx >= dpi * 0.6f && seconds <= 0.45f;
-    }
-
-    /// <summary>Lets a message through at most once per interval.</summary>
-    public class MessageThrottle
-    {
-        private readonly double _interval;
-        private double _next = double.NegativeInfinity;
-
-        public MessageThrottle(double intervalSeconds) => _interval = intervalSeconds;
-
-        public bool TryFire(double now)
-        {
-            if (now < _next) return false;
-            _next = now + _interval;
-            return true;
-        }
-    }
 }

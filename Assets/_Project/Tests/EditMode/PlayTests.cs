@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace MonarkX.Tests
 {
-    /// <summary>Boss territory, Souls movement, body scale, punch reach, swipe gating, the tutorial and the HUD layout.</summary>
+    /// <summary>Boss territory, Souls movement, body scale, punch reach, touch controls, the tutorial and the HUD layout.</summary>
     public class PlayTests
     {
         // ---------- boss territory ----------
@@ -91,28 +91,93 @@ namespace MonarkX.Tests
             Assert.IsTrue(PunchMath.Aimed(0.2f, 120f, 120f, 40f)); // touching it always lands
         }
 
-        // ---------- swipe gating ----------
+        // ---------- touch controls ----------
 
         [Test]
-        public void Swipe_OnlyDeliberateFlicksOnTheRight()
+        public void Dash_CoversItsDistanceInItsTime_EaseOut()
         {
-            const float w = 1080f, dpi = 400f;
-            Assert.IsTrue(SwipeGate.IsSkillSwipe(true, false, 800f, w, 300f, dpi, 0.2f));
-            Assert.IsFalse(SwipeGate.IsSkillSwipe(true, false, 300f, w, 300f, dpi, 0.2f)); // left half: the stick side
-            Assert.IsFalse(SwipeGate.IsSkillSwipe(true, true, 800f, w, 300f, dpi, 0.2f));  // thumb on the stick
-            Assert.IsFalse(SwipeGate.IsSkillSwipe(true, false, 800f, w, 150f, dpi, 0.2f)); // too short (< 0.6 inch)
-            Assert.IsFalse(SwipeGate.IsSkillSwipe(true, false, 800f, w, 300f, dpi, 0.8f)); // a slow drag is looking, not a skill
-            Assert.IsFalse(SwipeGate.IsSkillSwipe(false, false, 800f, w, 300f, dpi, 0.2f)); // the mouse never swipes
+            Assert.AreEqual(0f, DashRules.Covered(0f), 1e-5f);
+            Assert.AreEqual(DashRules.Distance, DashRules.Covered(DashRules.Duration), 1e-5f);
+            Assert.AreEqual(DashRules.Distance, DashRules.Covered(5f), 1e-5f);
+            Assert.Greater(DashRules.Covered(DashRules.Duration * 0.5f), DashRules.Distance * 0.5f); // fast start
+            float prev = 0f;
+            for (float t = 0.01f; t <= DashRules.Duration; t += 0.01f)
+            {
+                Assert.GreaterOrEqual(DashRules.Covered(t), prev);
+                prev = DashRules.Covered(t);
+            }
         }
 
         [Test]
-        public void LockedMessage_AtMostEvery30Seconds()
+        public void Dash_InvulnerableOnlyAtTheStart_ThenCooldown()
         {
-            var t = new MessageThrottle(30.0);
-            Assert.IsTrue(t.TryFire(0.0));
-            Assert.IsFalse(t.TryFire(10.0));
-            Assert.IsFalse(t.TryFire(29.9));
-            Assert.IsTrue(t.TryFire(30.0));
+            Assert.IsTrue(DashRules.Invulnerable(0f));
+            Assert.IsTrue(DashRules.Invulnerable(0.19f));
+            Assert.IsFalse(DashRules.Invulnerable(0.2f));
+            Assert.IsFalse(DashRules.Invulnerable(-0.01f));
+            Assert.IsFalse(DashRules.Invulnerable(1f));
+            Assert.IsFalse(DashRules.Ready(10.5f, 10f));
+            Assert.IsTrue(DashRules.Ready(10.6f, 10f));
+        }
+
+        [Test]
+        public void Dash_FollowsTheStick_BackwardWhenIdle()
+        {
+            DashRules.Direction(0f, 0f, out var x, out var y);
+            Assert.AreEqual(0f, x, 1e-5f);
+            Assert.AreEqual(-1f, y, 1e-5f);
+            DashRules.Direction(0.1f, 0.05f, out x, out y); // inside the idle zone
+            Assert.AreEqual(-1f, y, 1e-5f);
+            DashRules.Direction(0.5f, 0f, out x, out y); // half a push still dashes full length
+            Assert.AreEqual(1f, x, 1e-5f);
+            Assert.AreEqual(0f, y, 1e-5f);
+        }
+
+        [TestCase(0f, -1f)]  // backward
+        [TestCase(-1f, 0f)]  // to the left
+        [TestCase(1f, 0f)]   // to the right
+        public void Dash_ClearsA2m3SwipeDuringItsTelegraph(float sx, float sy)
+        {
+            // The player stands 1.2 m in front of a monster whose swipe covers a 2.3 m arc across its front.
+            var swipe = HitZone.Arc(2.3f, -110f, 110f);
+            float px = 0f, pz = 1.2f;
+            Assert.IsTrue(swipe.Contains(px, pz));
+            // Facing the monster: the player's forward is -z, right is -x.
+            DashRules.Direction(sx, sy, out var dx, out var dy);
+            float wx = -dx, wz = -dy;
+            float d = DashRules.Covered(DashRules.Duration);
+            Assert.IsFalse(swipe.Contains(px + wx * d, pz + wz * d), $"still inside after dashing ({sx}, {sy})");
+        }
+
+        [Test]
+        public void Look_DragTurns_PitchClamped_DpiScaled()
+        {
+            float yaw = 0f, pitch = 0f;
+            LookMath.Apply(ref yaw, ref pitch, 100f, 0f, 0.15f);
+            Assert.AreEqual(15f, yaw, 1e-4f);
+            LookMath.Apply(ref yaw, ref pitch, 0f, 200f, 0.15f); // drag up = look up (negative pitch)
+            Assert.AreEqual(-30f, pitch, 1e-4f);
+            LookMath.Apply(ref yaw, ref pitch, 0f, 10000f, 0.15f);
+            Assert.AreEqual(-LookMath.MaxPitch, pitch, 1e-4f);
+            LookMath.Apply(ref yaw, ref pitch, 0f, -10000f, 0.15f);
+            Assert.AreEqual(LookMath.MaxPitch, pitch, 1e-4f);
+            Assert.AreEqual(0.15f, LookMath.DegreesPerPixel(0.15f, 400f), 1e-5f);
+            Assert.AreEqual(0.075f, LookMath.DegreesPerPixel(0.15f, 800f), 1e-5f); // twice the pixels per cm, half per pixel
+            Assert.AreEqual(0.15f, LookMath.DegreesPerPixel(0.15f, 0f), 1e-5f);    // unknown dpi
+        }
+
+        [Test]
+        public void Stick_DeadZoneThenProportional_FullPushRuns()
+        {
+            float r = MonarkX.UI.VirtualStick.Radius, dz = MonarkX.UI.VirtualStick.DeadZone;
+            StickMath.Map(r * dz * 0.9f, 0f, r, dz, out var x, out var y);
+            Assert.AreEqual(0f, x, 1e-5f); // a resting thumb does not walk
+            StickMath.Map(r, 0f, r, dz, out x, out y);
+            Assert.AreEqual(1f, x, 1e-5f);
+            Assert.AreEqual(0f, MoveRules.Speed(0f), 1e-5f);
+            Assert.AreEqual(MoveRules.WalkSpeed * 0.5f, MoveRules.Speed(MoveRules.RunFrom * 0.5f), 1e-4f);
+            Assert.AreEqual(MoveRules.RunSpeed, MoveRules.Speed(1f), 1e-5f);
+            Assert.Greater(MoveRules.RunSpeed, MoveRules.WalkSpeed);
         }
 
         // ---------- tutorial ----------
@@ -154,31 +219,64 @@ namespace MonarkX.Tests
             }
         }
 
-        // ---------- HUD layout ----------
+        // ---------- HUD layout (landscape) ----------
+
+        /// <summary>Canvas sizes: 1920×1080, a 2400×1080 phone (and with a notch cut off), a 4:3 tablet.</summary>
+        public static readonly Vector2[] Canvases =
+        {
+            new Vector2(1920f, 1080f), new Vector2(2147f, 966f), new Vector2(2060f, 966f), new Vector2(1663f, 1247f)
+        };
+
+        public static Rect[] HudRects(Vector2 c) => new[]
+        {
+            ScreenLayout.StatusBlock(c), ScreenLayout.StatusButton(c), ScreenLayout.BagButton(c), ScreenLayout.Quest(c),
+            ScreenLayout.DebugPov(c), ScreenLayout.BossBar(c), ScreenLayout.Compass(c), ScreenLayout.LootToast(c),
+            ScreenLayout.Crosshair(c), ScreenLayout.CenterFlash(c), ScreenLayout.BlockLabel(c), ScreenLayout.StickBase(c),
+            ScreenLayout.Attack(c), ScreenLayout.Block(c), ScreenLayout.Dodge(c), ScreenLayout.Potion(c),
+        };
 
         [Test]
-        public void Layout_MessagesAndCardNeverCoverTheHud([Values(true, false)] bool portrait)
+        public void Layout_NothingOverlaps([ValueSource(nameof(Canvases))] Vector2 c)
         {
-            var c = portrait ? new Vector2(1080f, 1920f) : new Vector2(1920f, 1080f);
-            var hud = new[]
+            var hud = HudRects(c);
+            var screen = new Rect(0f, 0f, c.x, c.y);
+            for (int i = 0; i < hud.Length; i++)
             {
-                ScreenLayout.StatusBlock(c), ScreenLayout.StatusButton(c), ScreenLayout.BagButton(c), ScreenLayout.Quest(c),
-                ScreenLayout.Compass(c), ScreenLayout.BossBar(c), ScreenLayout.Crosshair(c), ScreenLayout.CenterFlash(c),
-                ScreenLayout.BlockLabel(c), ScreenLayout.Hints(c), ScreenLayout.Potion(c), ScreenLayout.StickBase(c),
-            };
+                Assert.IsTrue(Inside(screen, hud[i]), $"{hud[i]} off screen");
+                for (int j = i + 1; j < hud.Length; j++)
+                    Assert.IsFalse(hud[i].Overlaps(hud[j]), $"{hud[i]} overlaps {hud[j]}");
+            }
+            Assert.IsFalse(ScreenLayout.StickZone(c).Overlaps(ScreenLayout.Block(c)), "the stick zone reaches the buttons");
+            Assert.LessOrEqual(ScreenLayout.StickZone(c).xMax, c.x * 0.5f);
+        }
+
+        [Test]
+        public void Layout_MessagesAndCardNeverCoverTheHud([ValueSource(nameof(Canvases))] Vector2 c)
+        {
             var screen = new Rect(0f, 0f, c.x, c.y);
             var message = ScreenLayout.Message(c);
             var card = ScreenLayout.TutorialCard(c);
-            foreach (var r in hud)
+            var hiddenInTutorial = new[] { ScreenLayout.BossBar(c), ScreenLayout.Compass(c), ScreenLayout.LootToast(c) };
+            foreach (var r in HudRects(c))
             {
-                Assert.IsTrue(Inside(screen, r), $"{r} off screen");
                 Assert.IsFalse(message.Overlaps(r), $"message {message} covers {r}");
-                Assert.IsFalse(card.Overlaps(r), $"card {card} covers {r}");
+                if (System.Array.IndexOf(hiddenInTutorial, r) < 0)
+                    Assert.IsFalse(card.Overlaps(r), $"card {card} covers {r}");
             }
             Assert.IsTrue(Inside(screen, message));
             Assert.IsTrue(Inside(screen, card));
             Assert.IsFalse(message.Overlaps(card));
             Assert.GreaterOrEqual(message.height, 120f);
+        }
+
+        [Test]
+        public void Layout_ThumbTargetsAreBig()
+        {
+            // ≥ 44 pt (Apple HIG) is about 7 mm: ≥ 120 canvas units on a 1080-tall phone; ATTACK is the biggest
+            var c = new Vector2(2147f, 966f);
+            foreach (var r in new[] { ScreenLayout.Attack(c), ScreenLayout.Block(c), ScreenLayout.Dodge(c), ScreenLayout.Potion(c) })
+                Assert.GreaterOrEqual(Mathf.Min(r.width, r.height), 120f);
+            Assert.Greater(ScreenLayout.Attack(c).width, ScreenLayout.Block(c).width);
         }
 
         private static bool Inside(Rect outer, Rect r) =>

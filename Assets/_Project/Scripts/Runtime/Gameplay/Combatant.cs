@@ -343,7 +343,8 @@ namespace MonarkX.Gameplay
                 if (_done[w] || !_locked[w] || at < h.start) continue;
 
                 bool windowSeen = at <= h.end || PrevT < h.start; // a long frame may skip a whole window: still check once
-                if (windowSeen && InZone(h, w))
+                // the player's position is judged now, at hit time; a dodge's i-frames let the window pass through
+                if (windowSeen && InZone(h, w) && !Player.IsInvulnerable)
                 {
                     _done[w] = true;
                     HitPlayer(h);

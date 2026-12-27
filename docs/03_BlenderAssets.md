@@ -1,4 +1,4 @@
-# MONARK X AR — Blender Asset List and Pipeline
+# MONARK X — Blender Asset List and Pipeline
 
 Art direction: **semi-realistic dark anime**. Realistic proportions and PBR materials, stylised faces, and strong emissive accents. Monsters share one design language: **obsidian / crystalline dragon-like forms with jagged shard spikes, glowing eyes and glowing cracks**. The crack and eye colour always matches the Gate rank colour (E pale cyan → CATACLYSM ultraviolet). Hero: young man with messy black hair, a long dark textured trench coat, black shirt and trousers, moody fog.
 
@@ -32,7 +32,7 @@ Texel density: **10.24 px/cm** for hero and bosses (2k on about 2 m), **5.12 px/
 | 10 | Class weapons (5 × 3 tiers) | Class stage | Trim-sheet based |
 
 ## 3. Pipeline (game-art terminology)
-1. **Blockout / greybox** in Blender at real scale (1 unit = 1 m, Apply Scale). Check silhouette in AR at 1.2 m distance.
+1. **Blockout / greybox** in Blender at real scale (1 unit = 1 m, Apply Scale). Check silhouette in first person at 1.2 m distance.
 2. **High-poly sculpt** (Dyntopo / Multires, about 2–6M tris): primary forms → secondary shard planes → tertiary chips, micro-fractures and pores. Use Trim Smooth/Flatten brushes for hard crystal facets. Use Cloth brush / Marvelous-style folds for the trench coat.
 3. **Retopology** (Quad Remesher / RetopoFlow / manual with Shrinkwrap): clean edge loops at deformation zones (jaw, neck, shoulders, knees). Hard crystal shards stay as separate low-poly floating geometry (no deformation needed). Triangulate before export with a Triangulate modifier (beauty) so the bake and the engine agree.
 4. **UV unwrap**: mark seams on hard edges (**hard edge = UV seam** rule for clean normal maps). Constant **texel density** (Texel Density Checker add-on). Pack with UVPackmaster, 8–16 px padding at 2k. Mirror symmetric halves only when there is no unique detail; offset the mirrored UVs 1 tile.
@@ -46,7 +46,7 @@ Texel density: **10.24 px/cm** for hero and bosses (2k on about 2 m), **5.12 px/
 8. **Rigging**: hero with **Rigify** (human meta-rig) → generate → export the DEF bones only → Unity **Humanoid** avatar. Monsters use a custom quadruped/serpent rig → Unity **Generic**. Coat tails: chain bones with Unity spring-bone / Magica Cloth.
 9. **Weight painting**: normalise all, max **4 influences per vertex**, clean shoulder/hip with corrective weights. Crystal spikes are **rigid-bound (100% to one bone)** so they never bend.
 10. **Shape keys (blendshapes)** for faces: blink L/R, brow up/down/angry, A-I-U-E-O visemes, smile, snarl, jaw-open (monster). Export as blendshapes for the intro "eyes open" cutscene and boss roars.
-11. **Animation**: gameplay mobs **in-place** (code moves them; easier in AR where the floor is the room). Boss lunges and leaps use **root motion** (Apply Root Motion on). Bake actions with the NLA, one action per clip, and name them `Shardling_Attack_Windup` etc.
+11. **Animation**: gameplay mobs **in-place** (code moves them). Boss lunges and leaps use **root motion** (Apply Root Motion on). Bake actions with the NLA, one action per clip, and name them `Shardling_Attack_Windup` etc.
 12. **FBX export for Unity**: Scale 1.0, *Apply Scalings: FBX Units Scale*, Forward −Z, Up Y, *Apply Transform* ON, Armature: *Add Leaf Bones* OFF, *Only Deform Bones* ON, Bake Animation ON (step 1, simplify 0), Mesh: *Smoothing: Face*, Tangent Space ON (or recalculate in Unity with MikkTSpace). One FBX per character plus `@clip` FBXs for animations.
 13. **Unity import**: Model → Read/Write OFF, Mesh Compression Medium, Optimise Mesh ON; Rig → Humanoid / Generic; Materials → extract. Textures → ASTC 6×6, Normal as *Normal map*, ORM / Emission mask linear (sRGB OFF).
 14. **Shader Graph (URP)**:

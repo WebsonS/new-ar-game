@@ -261,7 +261,7 @@ namespace MonarkX.Gameplay
         }
 
         /// <summary>
-        /// True once the body (phone, or the debug avatar) has been in front of the Gate and then passes its plane
+        /// True once the body (camera, or the debug avatar) has been in front of the Gate and then passes its plane
         /// inside the rim. Call every frame.
         /// </summary>
         public bool CheckCrossing(Vector3 body)
