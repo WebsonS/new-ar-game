@@ -141,7 +141,7 @@ namespace MonarkX.Gameplay
             var plan = CavernPlan.Generate(Layout.BoundsMax.z);
             Layout.AddCavern(plan);
             Layout.FogDensity = CavernFog;
-            Layout.Ambient = (Layout.Ambient ?? new Color(0.12f, 0.13f, 0.17f)) * 1.6f; // no lights out there: rock shapes read by ambient
+            Layout.Ambient = (Layout.Ambient ?? new Color(0.12f, 0.13f, 0.17f)) * 2.6f; // no lights out there: rock shapes read by ambient
             _crystal = new Material(mats.monsterGlow);
             var glow = new Color(0.35f, 0.75f, 1f) * 2.4f;
             MaterialLibrary.SetColor(_crystal, glow);

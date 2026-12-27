@@ -62,7 +62,18 @@ namespace MonarkX.Logic
             {
                 var at = PointAlong(p.Path, 0.06f + 0.82f * (i + 0.5f) / lairCount, out var tangent);
                 var normal = new Vector3(tangent.z, 0f, -tangent.x) * (i % 2 == 0 ? 1f : -1f);
-                var lair = p.Clamp(at + normal * R(10f, 20f), 10f);
+                // where the path bends, pockets from two stretches can meet: take the first spot with room, else the roomiest
+                Vector3 lair = default;
+                float room = -1f;
+                for (int k = 0; k < 24 && room < 2f * PocketRadius; k++)
+                {
+                    var spot = p.Clamp(at + normal * (k % 2 == 0 ? 1f : -1f) * R(10f, 20f), 10f);
+                    float nearest = float.MaxValue;
+                    foreach (var other in p.Lairs) nearest = Mathf.Min(nearest, Flat(other - spot));
+                    if (nearest <= room) continue;
+                    room = nearest;
+                    lair = spot;
+                }
                 p.Lairs.Add(lair);
                 p.Spurs.Add((lair, at));
             }
