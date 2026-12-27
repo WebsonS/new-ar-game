@@ -1,6 +1,6 @@
 """First-person arms: both hands of hands.py with finger bones, posed and animated in camera space, exported for Unity.
 Usage: python hands_rig.py
-The model's origin is the camera. WeaponR and PotionL are bones with the axes of the weapons (tip +Z, cutting side +Y)."""
+Framed for a landscape screen (vertical field of view about 60 degrees). The model's origin is the camera. WeaponR and PotionL are bones with the axes of the weapons (tip +Z, cutting side +Y)."""
 import json, os, sys
 import numpy as np
 from scipy.interpolate import PchipInterpolator
@@ -61,11 +61,11 @@ HANDS = dict(fist=FIST, grip=GRIP, bottle=BOTTLE, rest=REST); vec = lambda h: np
 # ---------------------------------------------------------------- poses: (anchor, first axis, second axis, elbow direction, fingers)
 def fist(pos, fwd, back, elbow, h='fist'): y = -unit(cam(fwd)); z = cam(back); z = unit(z - y * (z @ y)); return cam(pos), np.stack([np.cross(y, z), y, z], 1), unit(cam(elbow)), vec(h), 0.
 def hold(pos, tip, edge, elbow, h='grip'): a = unit(cam(tip)); c = cam(edge); c = unit(c - a * (c @ a)); return cam(pos), np.stack([np.cross(c, a), c, a], 1) @ ROD.T, unit(cam(elbow)), vec(h), 1. if h == 'grip' else 2.
-GUARD = fist((.066, -.130, .42), (-.22, .42, .88), (.30, .90, -.30), (.42, -.62, -.66)); GUARD2 = fist((.062, -.118, .38), (-.22, .50, .84), (.30, .90, -.30), (.42, -.66, -.62)); LOW = fist((.085, -.175, .39), (-.20, .30, .93), (.35, .9, -.2), (.42, -.60, -.66), 'fist'); AWAY = fist((.112, -.225, .38), (-.20, .30, .93), (.35, .9, -.2), (.42, -.60, -.66))
+GUARD = fist((.128, -.135, .42), (-.22, .42, .88), (.30, .90, -.30), (.42, -.62, -.66)); GUARD2 = fist((.118, -.122, .39), (-.22, .50, .84), (.30, .90, -.30), (.42, -.66, -.62)); LOW = fist((.150, -.170, .40), (-.20, .30, .93), (.35, .9, -.2), (.42, -.60, -.66), 'fist'); AWAY = fist((.175, -.225, .38), (-.20, .30, .93), (.35, .9, -.2), (.42, -.60, -.66))
 HIT = fist((.004, -.048, .54), (-.24, .30, 1), (.24, .95, -.2), (.46, -.62, -.64)); SNAP = fist((.032, -.085, .49), (-.24, .36, .95), (.26, .93, -.25), (.45, -.62, -.65))
-COVER = fist((.052, -.030, .34), (-.26, .95, .10), (.42, -.12, .90), (.34, -.93, .02)); COVER2 = fist((.060, -.055, .36), (-.26, .95, .10), (.42, -.12, .90), (.34, -.93, .02))
-HOLD = hold((.070, -.185, .47), (-.16, 1, .36), (-.70, 0, 1), (.50, -.72, -.48))
-S1 = [hold((.052, -.085, .50), (.10, 1, .30), (-.35, -.2, 1), (.42, -.70, -.58)), hold((.010, -.060, .62), (-.30, .62, 1), (-.45, -.7, .75), (.42, -.62, -.66)), hold((-.040, -.150, .50), (-1, -.04, .38), (-.15, -.28, 1), (.58, -.60, -.55))]
+COVER = fist((.074, -.030, .34), (-.26, .95, .10), (.42, -.12, .90), (.34, -.93, .02)); COVER2 = fist((.082, -.055, .36), (-.26, .95, .10), (.42, -.12, .90), (.34, -.93, .02))
+HOLD = hold((.150, -.180, .47), (-.24, 1, .36), (-.70, 0, 1), (.50, -.72, -.48))
+S1 = [hold((.052, -.085, .50), (.10, 1, .30), (-.35, -.2, 1), (.42, -.70, -.58)), hold((.010, -.060, .62), (-.30, .85, 1), (-.45, -.5, .9), (.42, -.68, -.62)), hold((-.040, -.150, .50), (-1, -.04, .38), (-.15, -.28, 1), (.58, -.60, -.55))]
 S2 = [hold((.095, -.085, .50), (.55, .50, .80), (-.8, .1, .6), (.42, -.70, -.58)), hold((.018, -.070, .62), (-.25, .42, 1), (-1, -.05, .35), (.45, -.62, -.64)), hold((-.030, -.100, .50), (-1, .22, .35), (-.15, .05, 1), (.58, -.60, -.55))]
 WARD = hold((.088, -.075, .40), (-1, .30, .12), (.12, .35, 1), (.50, -.70, -.52)); WARD2 = hold((.092, -.092, .42), (-1, .30, .12), (.12, .35, 1), (.50, -.70, -.52))
 SHOW = hold((.040, -.110, .36), (-.10, 1, .10), (-.65, -.05, 1), (.50, -.80, -.35), 'bottle'); SIP = hold((.020, -.085, .245), (-.12, .42, -.90), (-.70, .75, .35), (.66, -.72, .22), 'bottle'); SIP2 = hold((.018, -.066, .235), (-.10, .05, -1), (-.70, .80, .15), (.66, -.72, .22), 'bottle')
