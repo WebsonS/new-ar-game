@@ -20,7 +20,7 @@ AX['thumb'] = unit(AX['thumb']); AX['thumb'] *= np.sign(-(np.cross(AX['thumb'], 
 BONES = [('Forearm', None, f8(0, .26, 0), f8(0, 0, 0)), ('Hand', 'Forearm', f8(0, 0, 0), f8(0, -.09, .004))]
 for n in JO: BONES += [(f'{n.title()}{k + 1}', 'Hand' if k == 0 else f'{n.title()}{k}', J[n][k], J[n][k + 1]) for k in range(3)]
 NM = [b[0] for b in BONES]; IX = {n: i for i, n in enumerate(NM)}
-ROD_A = unit((1, -.30, -.04)); ROD_C = unit(f8(-.1, -1, -.25) - ROD_A * (f8(-.1, -1, -.25) @ ROD_A)); ROD = np.stack([np.cross(ROD_C, ROD_A), ROD_C, ROD_A], 1)       # the weapon's axes in hand space
+ROD_A = unit((1, -.52, -.06)); ROD_C = unit(f8(-.1, -1, -.25) - ROD_A * (f8(-.1, -1, -.25) @ ROD_A)); ROD = np.stack([np.cross(ROD_C, ROD_A), ROD_C, ROD_A], 1)       # the weapon's axes in hand space
 
 
 def finger_fk(n, q):
@@ -32,18 +32,18 @@ def finger_fk(n, q):
 def off_rod(p, g): d = p - g; return np.linalg.norm(d - np.outer(d @ ROD_A, ROD_A), axis=1)
 def grasp(R):
     """Close the hand round a handle of radius R (metres). Returns the handle centre and all finger angles."""
-    g = f8(.000, -.084, -.0095 - R); out = {}; u = np.linspace(0, 1, 5)[:, None]
+    g = f8(.000, -.0775, -.0065 - R); out = {}; u = np.linspace(0, 1, 5)[:, None]
     for i, n in enumerate(FINGERS):
-        r = RAD[i]; pad = .0013
+        r = RAD[i]; pad = -.0010
         def cost(q):
-            _, P = finger_fk(n, (q[0], -SPLAY[i] * .7, q[1], q[2])); e = [off_rod(a + (b - a) * u, g) - R - r * k - o for a, b, k, o in ((P[0], P[1], .95, pad), (P[1], P[2], .85, 0), (P[2], P[3], .78, 0))]; e = np.concatenate([e[0][2:], e[1], e[2]]); return np.append(np.where(e < 0, e * 3, e) * 1000, [(q[2] - q[1] * .6) * .02])
-        q = least_squares(cost, (55, 60, 35), bounds=((5, 5, 0), (95, 112, 80))).x; out[n] = f8(q[0], -SPLAY[i] * .7, q[1], q[2])
+            _, P = finger_fk(n, (q[0], -SPLAY[i] * .7, q[1], q[2])); e = [off_rod(a + (b - a) * u, g) - R - r * k - o for a, b, k, o in ((P[0], P[1], .95, pad), (P[1], P[2], .85, -.0015), (P[2], P[3], .78, -.0025))]; e = np.concatenate([e[0][2:], e[1], e[2]]); return np.append(np.where(e < 0, e * 3, e) * 1000, [(q[2] - q[1] * .6) * .02])
+        q = least_squares(cost, (55, 60, 35), bounds=((5, 5, 20), (95, 112, 85))).x; out[n] = f8(q[0], -SPLAY[i] * .7, q[1], q[2])
     return g, wrap_thumb(out, R, g)
 
 
 def wrap_thumb(out, R=None, g=None, over=(.55, .45)):
     """Lay the thumb over the middle joints of index and middle finger."""
-    Pi, Pm = finger_fk('index', out['index'])[1], finger_fk('middle', out['middle'])[1]; u = np.linspace(0, 1, 5)[:, None]; mid = (Pi[1] + Pi[2]) / 2 if g is None else (Pi[2] + Pi[3]) / 2 + ROD_A * .004; c = np.mean([*Pi, *Pm], 0); w = unit(mid - (g + ROD_A * ((mid - g) @ ROD_A) if g is not None else c)); aim = mid * over[0] + (mid if g is not None else (Pm[1] + Pm[2]) / 2) * over[1] + w * (RAD[0] * .9 + .0088)
+    Pi, Pm = finger_fk('index', out['index'])[1], finger_fk('middle', out['middle'])[1]; u = np.linspace(0, 1, 5)[:, None]; mid = (Pi[1] + Pi[2]) / 2 if g is None else (Pi[2] + Pi[3]) / 2 - ROD_A * .003; c = np.mean([*Pi, *Pm], 0); w = unit(mid - (g + ROD_A * ((mid - g) @ ROD_A) if g is not None else c)); aim = mid * over[0] + (mid if g is not None else (Pm[1] + Pm[2]) / 2) * over[1] + w * (RAD[0] * .8 + (.0088 if g is None else .0070))
     def cost(q):
         P = finger_fk('thumb', q)[1]; T = np.vstack([a + (b - a) * u for a, b in zip(P[1:], P[2:])]); e = [(P[3] - aim) * 1000 * 1.2, q[:3] * .05, (q[3:] - f8(22, 28)) * .06]
         for F, r in ((Pi, RAD[0]), (Pm, RAD[1])): e.append(np.concatenate([np.minimum(seg(T, a, b) - r * .9 - .0092, 0) for a, b in zip(F, F[1:])]) * 1500)
@@ -55,19 +55,24 @@ def wrap_thumb(out, R=None, g=None, over=(.55, .45)):
 g_, GRIP = grasp(.0172); gb_, BOTTLE = grasp(.0255)
 FIST = {n: f8(66 + 2 * i, -SPLAY[i] * .95, 86, 52) for i, n in enumerate(FINGERS)}; wrap_thumb(FIST)
 REST = {n: f8(14 + 5 * i, -SPLAY[i] * .4, 20 + 5 * i, 10 + 3 * i) for i, n in enumerate(FINGERS)}; REST['thumb'] = f8(0, 0, 0, 4, 6)
-HANDS = dict(fist=FIST, grip=GRIP, bottle=BOTTLE, rest=REST); vec = lambda h: np.concatenate([HANDS[h][n] for n in JO]); CUT = np.cumsum([0, 4, 4, 4, 4, 5])
+LOOSE = {n: f8(38 + 7 * i, -SPLAY[i] * .8, 40 + 5 * i, 22 + 3 * i) for i, n in enumerate(FINGERS)}; LOOSE['thumb'] = f8(0, 14, 4, 14, 18)
+FLAT = {n: f8(-6 + 2 * i, -SPLAY[i] * .5, 2 + 3 * i, 2) for i, n in enumerate(FINGERS)}; FLAT['thumb'] = f8(0, -8, 0, 0, 4)
+HANDS = dict(loose=LOOSE, flat=FLAT, fist=FIST, grip=GRIP, bottle=BOTTLE, rest=REST); vec = lambda h: np.concatenate([HANDS[h][n] for n in JO]); CUT = np.cumsum([0, 4, 4, 4, 4, 5])
 
 
 # ---------------------------------------------------------------- poses: (anchor, first axis, second axis, elbow direction, fingers)
 def fist(pos, fwd, back, elbow, h='fist'): y = -unit(cam(fwd)); z = cam(back); z = unit(z - y * (z @ y)); return cam(pos), np.stack([np.cross(y, z), y, z], 1), unit(cam(elbow)), vec(h), 0.
-def hold(pos, tip, edge, elbow, h='grip'): a = unit(cam(tip)); c = cam(edge); c = unit(c - a * (c @ a)); return cam(pos), np.stack([np.cross(c, a), c, a], 1) @ ROD.T, unit(cam(elbow)), vec(h), 1. if h == 'grip' else 2.
-GUARD = fist((.128, -.135, .42), (-.22, .42, .88), (.30, .90, -.30), (.42, -.62, -.66)); GUARD2 = fist((.118, -.122, .39), (-.22, .50, .84), (.30, .90, -.30), (.42, -.66, -.62)); LOW = fist((.150, -.170, .40), (-.20, .30, .93), (.35, .9, -.2), (.42, -.60, -.66), 'fist'); AWAY = fist((.175, -.225, .38), (-.20, .30, .93), (.35, .9, -.2), (.42, -.60, -.66))
+def hold(pos, tip, edge, elbow, h='grip'):
+    """edge None: the wrist stays straight, so the cutting side follows from the forearm."""
+    a = unit(cam(tip)); c = cam(edge) if edge else -unit(cam(elbow)); c = unit(c - a * (c @ a)); return cam(pos), np.stack([np.cross(c, a), c, a], 1) @ ROD.T, unit(cam(elbow)), vec(h), 1. if h == 'grip' else 2.
+GUARD = fist((.128, -.135, .42), (-.22, .42, .88), (.30, .90, -.30), (.42, -.62, -.66)); GUARD2 = fist((.118, -.122, .39), (-.22, .50, .84), (.30, .90, -.30), (.42, -.66, -.62)); LOW = fist((.190, -.225, .43), (-.30, .20, .93), (.45, .88, -.2), (.42, -.55, -.72), 'loose'); LOWF = fist((.150, -.170, .40), (-.20, .30, .93), (.35, .9, -.2), (.42, -.60, -.66)); AWAY = fist((.215, -.245, .40), (-.30, .20, .93), (.45, .88, -.2), (.42, -.55, -.72), 'loose')
 HIT = fist((.004, -.048, .54), (-.24, .30, 1), (.24, .95, -.2), (.46, -.62, -.64)); SNAP = fist((.032, -.085, .49), (-.24, .36, .95), (.26, .93, -.25), (.45, -.62, -.65))
-COVER = fist((.074, -.030, .34), (-.26, .95, .10), (.42, -.12, .90), (.34, -.93, .02)); COVER2 = fist((.082, -.055, .36), (-.26, .95, .10), (.42, -.12, .90), (.34, -.93, .02))
-HOLD = hold((.150, -.180, .47), (-.24, 1, .36), (-.70, 0, 1), (.50, -.72, -.48))
+COVER = fist((.078, -.020, .35), (-.34, .92, .16), (.86, .22, -.46), (.36, -.92, -.16)); COVER2 = fist((.086, -.042, .33), (-.34, .92, .16), (.86, .22, -.46), (.36, -.92, -.16))
+TUCK = fist((.100, -.060, .35), (-.32, .90, .26), (.84, .28, -.46), (.38, -.90, -.22)); BRACE = fist((.118, -.020, .395), (-.12, 1, .10), (.10, .10, -1), (.40, -.90, -.18), 'flat')
+HOLD = hold((.150, -.165, .46), (-.26, 1, .50), None, (.50, -.40, -.77))
 S1 = [hold((.052, -.085, .50), (.10, 1, .30), (-.35, -.2, 1), (.42, -.70, -.58)), hold((.010, -.060, .62), (-.30, .85, 1), (-.45, -.5, .9), (.42, -.68, -.62)), hold((-.040, -.150, .50), (-1, -.04, .38), (-.15, -.28, 1), (.58, -.60, -.55))]
 S2 = [hold((.095, -.085, .50), (.55, .50, .80), (-.8, .1, .6), (.42, -.70, -.58)), hold((.018, -.070, .62), (-.25, .42, 1), (-1, -.05, .35), (.45, -.62, -.64)), hold((-.030, -.100, .50), (-1, .22, .35), (-.15, .05, 1), (.58, -.60, -.55))]
-WARD = hold((.088, -.075, .40), (-1, .30, .12), (.12, .35, 1), (.50, -.70, -.52)); WARD2 = hold((.092, -.092, .42), (-1, .30, .12), (.12, .35, 1), (.50, -.70, -.52))
+WARD = hold((.088, -.075, .40), (-1, .30, .12), (.35, 1, .30), (.42, -.80, -.42)); WARD2 = hold((.092, -.092, .42), (-1, .30, .12), (.35, 1, .30), (.42, -.80, -.42))
 SHOW = hold((.040, -.110, .36), (-.10, 1, .10), (-.65, -.05, 1), (.50, -.80, -.35), 'bottle'); SIP = hold((.020, -.085, .245), (-.12, .42, -.90), (-.70, .75, .35), (.66, -.72, .22), 'bottle'); SIP2 = hold((.018, -.066, .235), (-.10, .05, -1), (-.70, .80, .15), (.66, -.72, .22), 'bottle')
 REACH = hold((.115, -.300, .36), (-.10, 1, .10), (-.65, -.05, 1), (.45, -.85, -.30), 'bottle')
 SPACE = {0: g_, 1: g_, 2: gb_}
@@ -88,14 +93,14 @@ def path(keys, T, loop=False, breathe=1.):
 L_, R_ = 'L', 'R'
 CLIPS = dict(                                                                                   # frames at 30 per second: right-hand keys, left-hand keys, loop, frame of full reach
     Idle=(90, [(0, GUARD)], [(0, GUARD2)], True, None),
-    PunchR=(13, [(0, GUARD), (1, SNAP), (2.6, HIT), (4, HIT), (8, SNAP), (13, GUARD)], [(0, GUARD2), (3, COVER2), (5, COVER2), (13, GUARD2)], False, 3),
-    PunchL=(13, [(0, GUARD), (3, COVER2), (5, COVER2), (13, GUARD)], [(0, GUARD2), (1, SNAP), (2.6, HIT), (4, HIT), (8, SNAP), (13, GUARD2)], False, 3),
+    PunchR=(13, [(0, GUARD), (1, SNAP), (2.6, HIT), (4, HIT), (8, SNAP), (13, GUARD)], [(0, GUARD2), (3, TUCK), (5, TUCK), (13, GUARD2)], False, 3),
+    PunchL=(13, [(0, GUARD), (3, TUCK), (5, TUCK), (13, GUARD)], [(0, GUARD2), (1, SNAP), (2.6, HIT), (4, HIT), (8, SNAP), (13, GUARD2)], False, 3),
     Block=(60, [(0, COVER)], [(0, COVER2)], True, None),
-    Drink=(39, [(0, GUARD), (10, LOW), (28, LOW), (39, GUARD)], [(0, GUARD2), (5, REACH), (11, SHOW), (13, SHOW), (18, SIP), (26, SIP2), (33, REACH), (39, GUARD2)], False, 20),
+    Drink=(39, [(0, GUARD), (10, LOWF), (28, LOWF), (39, GUARD)], [(0, GUARD2), (5, REACH), (11, SHOW), (13, SHOW), (18, SIP), (26, SIP2), (33, REACH), (39, GUARD2)], False, 20),
     HoldIdle=(90, [(0, HOLD)], [(0, LOW)], True, None),
     Swing1=(16, [(0, HOLD), (1.3, S1[0]), (3, S1[1]), (6, S1[2]), (8, S1[2]), (16, HOLD)], [(0, LOW), (3, AWAY), (8, AWAY), (16, LOW)], False, 3),
     Swing2=(16, [(0, HOLD), (1.3, S2[0]), (3, S2[1]), (6, S2[2]), (8, S2[2]), (16, HOLD)], [(0, LOW), (3, AWAY), (8, AWAY), (16, LOW)], False, 3),
-    HoldBlock=(60, [(0, WARD)], [(0, COVER2)], True, None),
+    HoldBlock=(60, [(0, WARD)], [(0, BRACE)], True, None),
     HoldDrink=(39, [(0, HOLD)], [(0, LOW), (5, REACH), (11, SHOW), (13, SHOW), (18, SIP), (26, SIP2), (33, REACH), (39, LOW)], False, 20))
 
 
