@@ -22,10 +22,10 @@ namespace MonarkX.Logic
             public bool Solid;       // has a collider
         }
 
-        public const float Width = 250f, Length = 370f;  // ≈ 100 × the hall's floor area
+        public const float Width = 177f, Length = 262f;  // half of 250×370 (owner, 2026-12-27)
         public const float DoorWidth = 8f, DoorHeight = 6f;
         public const float PathHalfWidth = 5f, SpurHalfWidth = 3f, PocketRadius = 7f, GateClear = 26f, DoorClear = 14f;
-        public const int DefaultSeed = 1207, DefaultLairs = 20;
+        public const int DefaultSeed = 1207, DefaultLairs = 14;
 
         public Vector3 Min, Max;  // floor rectangle (y = 0)
         public Vector3 Door;      // middle of the doorway, on the hall's far wall line
