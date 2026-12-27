@@ -48,7 +48,26 @@ namespace MonarkX.Gameplay
             rig._yaw = cam.transform.eulerAngles.y;
             cam.transform.SetPositionAndRotation(new Vector3(cam.transform.position.x, EyeHeight, cam.transform.position.z),
                 Quaternion.Euler(rig._pitch, rig._yaw, 0f));
+            AddLantern(cam.transform);
             return rig;
+        }
+
+        /// <summary>A soft spot from just above the eyes, so whatever stands in front of the player (a boss at punching
+        /// distance filled the view as a dark mass) shows its shape. Skips the arms' layer; no shadows (mobile).</summary>
+        private static void AddLantern(Transform cam)
+        {
+            var go = new GameObject("Lantern");
+            go.transform.SetParent(cam, false);
+            go.transform.localPosition = new Vector3(0f, 0.35f, -0.3f);
+            var l = go.AddComponent<Light>();
+            l.type = LightType.Spot;
+            l.spotAngle = 75f;
+            l.range = 9f;
+            l.intensity = 2.2f;
+            l.color = new Color(1f, 0.93f, 0.82f);
+            l.shadows = LightShadows.None;
+            l.renderMode = LightRenderMode.ForcePixel;
+            l.cullingMask = ~(1 << FirstPersonHands.Layer);
         }
 
         public void SetSensitivity(float degreesPerPixel)
