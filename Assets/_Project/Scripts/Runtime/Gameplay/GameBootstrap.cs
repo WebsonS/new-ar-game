@@ -96,6 +96,7 @@ namespace MonarkX.Gameplay
             var locomotion = PlayerLocomotion.Create(gameObject, cam, move);
             player.Locomotion = locomotion;
             hud.Look.Dragged += rig.Look;
+            rig.Threat = hud.SetThreat;
             hud.Look.Clicked += () => { player.SetAttackHeld(true); player.SetAttackHeld(false); }; // laptop: click = attack
             hud.Attack.Pressed += () => player.SetAttackHeld(true);
             hud.Attack.Released += () => player.SetAttackHeld(false);

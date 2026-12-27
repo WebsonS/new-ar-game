@@ -16,6 +16,7 @@ namespace MonarkX.Data
         public Vector3 BoundsMin = new Vector3(-12f, 0f, -4f);
         public Vector3 BoundsMax = new Vector3(12f, 6f, 32f);
         public Vector3? Throne;          // the far-end throne, when the art team's file has one
+        public Vector3? Gate;            // set by AddCavern: the Gate stands at the cavern's far end
 
         // Optional, from the art team's file (0 / null = use the code defaults).
         public float PortalRingRadius;  // inner radius of a modelled portal ring; Portal.y is then the ring centre height
@@ -121,9 +122,18 @@ namespace MonarkX.Data
         /// Floor spot of the hall's Gate (and the boss's territory in its realm): the far end, in front of the throne dais,
         /// so the player walks past every lair first. The modelled ring near the start (Portal) stays empty.
         /// </summary>
-        public Vector3 FarEnd => Throne.HasValue
+        public Vector3 FarEnd => Gate ?? (Throne.HasValue
             ? new Vector3(Throne.Value.x, 0f, Throne.Value.z - 4.3f)
-            : new Vector3((BoundsMin.x + BoundsMax.x) * 0.5f, 0f, BoundsMax.z - 6f);
+            : new Vector3((BoundsMin.x + BoundsMax.x) * 0.5f, 0f, BoundsMax.z - 6f));
+
+        /// <summary>The big dungeon: the cavern's lairs join the hall's, the bounds grow to hold both, the Gate moves to its far end.</summary>
+        public void AddCavern(CavernPlan plan)
+        {
+            Lairs.AddRange(plan.Lairs);
+            BoundsMin = Vector3.Min(BoundsMin, plan.Min);
+            BoundsMax = Vector3.Max(BoundsMax, plan.Max);
+            Gate = plan.Gate;
+        }
 
         /// <summary>Moves lairs closer than <paramref name="radius"/> to <paramref name="spot"/> aside and toward the start, so no monster camps on the Gate.</summary>
         public void ClearLairsAround(Vector3 spot, float radius)

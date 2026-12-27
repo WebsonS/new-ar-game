@@ -133,7 +133,11 @@ namespace MonarkX.Gameplay
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetAll() => All.Clear();
 
-        protected virtual void OnEnable() => All.Add(this);
+        protected virtual void OnEnable()
+        {
+            All.Add(this);
+            _clip = null; // a re-enabled Animator starts over in its default state: let the next Play go through
+        }
         protected virtual void OnDisable() => All.Remove(this);
 
         /// <summary>Model (imported prefab normalised to height, or the procedural Shardmaw), crack light and floor marker.</summary>
@@ -312,6 +316,7 @@ namespace MonarkX.Gameplay
             Play(a.clip, true);
             if (Audio) Audio.Play(Sfx.Telegraph, 0.7f);
             EventBus.Publish(new BossTelegraphEvent { Attack = a.clip, MustBlock = a.AnyFullyBlockable, Position = transform.position });
+            EventBus.Publish(new AttackStartedEvent { Position = transform.position, ChestY = FloorY + Height * 0.6f });
         }
 
         /// <summary>Runs the current attack at time T. Returns true when its clip has finished.</summary>
@@ -383,6 +388,7 @@ namespace MonarkX.Gameplay
         {
             if (Audio && (h.zone.shape == HitShape.Box || h.zone.shape == HitShape.Radial)) Audio.Play(Sfx.Slam);
             Player.ReceiveBossHit(AttackPower * h.damageMultiplier, h.fullyBlockable);
+            EventBus.Publish(new AttackStartedEvent { Position = transform.position, ChestY = FloorY + Height * 0.6f, Landed = true });
         }
 
         private void Lunge(float step)

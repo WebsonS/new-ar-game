@@ -28,7 +28,7 @@ namespace MonarkX.UI
         private Image _vignette;
         private Button _potionButton, _statusButton, _bagButton;
         private Coroutine _flashRoutine, _vignetteRoutine;
-        private RectTransform _compass, _compassArrow, _status, _quest;
+        private RectTransform _compass, _compassArrow, _status, _quest, _threat;
         private RectTransform _bossBar;
         private Text _compassText;
         private RectTransform _lootToast, _lootIcon, _bagAlert;
@@ -143,6 +143,17 @@ namespace MonarkX.UI
             UIFactory.Place(hud._compassText.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(82f, 0f), new Vector2(165f, 70f));
             hud._compass.gameObject.AddComponent<CanvasGroup>().alpha = 0.5f; // subtle: the portal is optional
             hud._compass.gameObject.SetActive(false);
+
+            // Red arrow at the screen edge toward an attacker you cannot see (PlayerRig.Threat)
+            hud._threat = UIFactory.Rect("ThreatArrow", safe);
+            UIFactory.Place(hud._threat, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(90f, 90f));
+            var threatColor = new Color(1f, 0.15f, 0.1f, 0.9f);
+            var tShaft = UIFactory.CreateImage(hud._threat, "Shaft", threatColor);
+            UIFactory.Place(tShaft.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -10f), new Vector2(14f, 50f));
+            var tHead = UIFactory.CreateImage(hud._threat, "Head", threatColor);
+            UIFactory.Place(tHead.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 18f), new Vector2(38f, 38f));
+            tHead.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
+            hud._threat.gameObject.SetActive(false);
 
             // "+1 Hound's Fang": picture, words, fades by itself
             hud._lootToast = UIFactory.Panel(safe, "LootToast", new Color(0.02f, 0.05f, 0.1f, 0.85f), false).rectTransform;
@@ -307,6 +318,17 @@ namespace MonarkX.UI
             if (!visible) return;
             _compassArrow.localRotation = Quaternion.Euler(0f, 0f, -angleDeg);
             _compassText.text = $"{label}  {meters:0} m";
+        }
+
+        /// <summary>Red edge arrow toward an attacker: <paramref name="angleDeg"/> = signed yaw from the view (+ = right, ±180 = behind → bottom edge).</summary>
+        public void SetThreat(bool visible, float angleDeg)
+        {
+            if (_threat.gameObject.activeSelf != visible) _threat.gameObject.SetActive(visible);
+            if (!visible) return;
+            var size = ((RectTransform)transform).rect.size;
+            float a = angleDeg * Mathf.Deg2Rad;
+            _threat.anchoredPosition = new Vector2(Mathf.Sin(a) * size.x * 0.44f, Mathf.Cos(a) * size.y * 0.4f);
+            _threat.localRotation = Quaternion.Euler(0f, 0f, -angleDeg);
         }
 
         public void Refresh(PlayerProgression p, int potionCount, bool showBag)

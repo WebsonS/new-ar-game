@@ -17,12 +17,17 @@ namespace MonarkX.Gameplay
         private const float Skin = 0.02f;
         private static readonly RaycastHit[] Hits = new RaycastHit[24];
 
-        private Material _stone, _glow;
+        private const float CavernFog = 0.032f; // exp² fog: gone by ~60 m, so the 90 m far clip and cell pop-in never show
+        private Material _stone, _glow, _crystal;
+        private bool _openFarWall;
+        private readonly List<Mesh> _cutMeshes = new List<Mesh>();
         private readonly System.Collections.Generic.List<Material> _tinted = new System.Collections.Generic.List<Material>();
         private Color? _tint;
 
         public HallLayout Layout { get; private set; }
         public Transform MonsterRoot { get; private set; }
+        /// <summary>The cavern beyond the far wall (the player's hall only).</summary>
+        public Cavern Cavern { get; private set; }
         public readonly AggroToken Aggro = new AggroToken();
         public float FloorY => transform.position.y;
 
@@ -34,7 +39,9 @@ namespace MonarkX.Gameplay
         }
 
         /// <param name="realmTint">Set for a boss realm: the same hall model, its cracks, lights and fog in the Gate's colour.</param>
-        public static DungeonHall Create(Vector3 floorPos, Vector3 facing, ArtLibrary art, MaterialLibrary mats, Color? realmTint = null)
+        /// <param name="cavern">The player's hall: its far wall opens onto the big cavern (CavernPlan), where the Gate stands.</param>
+        public static DungeonHall Create(Vector3 floorPos, Vector3 facing, ArtLibrary art, MaterialLibrary mats, Color? realmTint = null,
+            bool cavern = false)
         {
             facing.y = 0f;
             if (facing.sqrMagnitude < 0.0001f) facing = Vector3.forward;
@@ -45,18 +52,26 @@ namespace MonarkX.Gameplay
             hall._tint = realmTint;
             hall.Layout = art && art.dungeonHallLayout ? HallLayout.Parse(art.dungeonHallLayout.text) : new HallLayout();
             hall.Layout.ClearLairsAround(hall.Layout.FarEnd, 4f); // the Gate (and the boss's territory) sits at the far end
+            hall._openFarWall = cavern;
 
+            Material floor = null, rock = null;
             if (art && art.dungeonHallPrefab)
             {
                 var inst = Instantiate(art.dungeonHallPrefab, go.transform, false);
                 SetupColliders(inst);
-                hall.HideOldPortalRing(inst);
+                hall.CutModel(inst);
+                foreach (var r in inst.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    if (!floor && r.name.Contains("FloorA")) floor = r.sharedMaterial;
+                    if (!rock && r.name.Contains("WallsSide")) rock = r.sharedMaterial;
+                }
             }
             else hall.BuildProcedural(mats);
 
             hall.MonsterRoot = new GameObject("Monsters").transform;
             hall.MonsterRoot.SetParent(go.transform, false);
-            hall.AddLights();
+            hall.AddLights(); // before the cavern's lairs join the layout: the procedural hall lights each of its lairs
+            if (cavern) hall.BuildCavern(floor, rock, mats);
             if (realmTint.HasValue) hall.Retint(realmTint.Value);
             DungeonAtmosphere.Push();
             hall.ApplyAtmosphere();
@@ -65,19 +80,35 @@ namespace MonarkX.Gameplay
 
         /// <summary>
         /// The hall model still has the stone ring, its dais and seal, the two obelisks and their crystals at the old portal
-        /// spot 4.5 m from the start. The real Gate opens at the far end, so all of it goes: the export joins every prop into
-        /// one mesh per group, so cut every non-floor/wall/ceiling triangle within 3.6 m of that spot, and drop its colliders.
+        /// spot 4.5 m from the start. The real Gate opens elsewhere, so all of it goes: the export joins every prop into one
+        /// mesh per group, so cut every non-floor/wall/ceiling triangle within 3.6 m of that spot, and drop its colliders.
+        /// With the cavern, the far wall also gets a doorway (DoorWidth × DoorHeight) and the throne and its dais in front of
+        /// it go too (the Cavern adds jambs, a lintel, a floor patch and the remaining wall colliders).
         /// </summary>
-        private void HideOldPortalRing(GameObject inst)
+        private void CutModel(GameObject inst)
         {
             var spot = new Vector2(Layout.Portal.x, Layout.Portal.z);
             const float radius = 3.6f, top = 5.5f;
+            float wallZ = Layout.BoundsMax.z, halfDoor = CavernPlan.DoorWidth * 0.5f;
             foreach (var t in inst.GetComponentsInChildren<Transform>(true))
-                if (t.name.StartsWith("COL_Obelisk_") || t.name.StartsWith("COL_PortalRing_")) t.gameObject.SetActive(false);
+                if (t.name.StartsWith("COL_Obelisk_") || t.name.StartsWith("COL_PortalRing_") ||
+                    (_openFarWall && (t.name == "COL_Wall_Far" || t.name.StartsWith("COL_Throne"))))
+                    t.gameObject.SetActive(false);
+
+            bool InZone(Vector3 p, string n)
+            {
+                if (n.Contains("Ceiling")) return false;
+                bool shell = n.Contains("Floor") || n.Contains("Wall");
+                if (!shell && p.y < top && (new Vector2(p.x, p.z) - spot).sqrMagnitude < radius * radius) return true;
+                if (!_openFarWall) return false;
+                if (n.Contains("Wall")) return Mathf.Abs(p.x) < halfDoor && p.y < CavernPlan.DoorHeight && p.z > wallZ - 1.5f && p.z < wallZ + 2.5f;
+                return Mathf.Abs(p.x) < 4.25f && p.z > 27.2f && p.y < 7f; // throne + dais (floor included: the Cavern lays a patch)
+            }
+
             foreach (var mf in inst.GetComponentsInChildren<MeshFilter>(true))
             {
                 string n = mf.name;
-                if (n.Contains("Floor") || n.Contains("Wall") || n.Contains("Ceiling") || n.StartsWith("COL_")) continue;
+                if (n.StartsWith("COL_")) continue;
                 var src = mf.sharedMesh;
                 if (!src || !src.isReadable) continue;
                 var verts = src.vertices;
@@ -85,8 +116,7 @@ namespace MonarkX.Gameplay
                 bool any = false;
                 for (int v = 0; v < verts.Length; v++)
                 {
-                    var p = transform.InverseTransformPoint(mf.transform.TransformPoint(verts[v]));
-                    inZone[v] = p.y < top && (new Vector2(p.x, p.z) - spot).sqrMagnitude < radius * radius;
+                    inZone[v] = InZone(transform.InverseTransformPoint(mf.transform.TransformPoint(verts[v])), n);
                     any |= inZone[v];
                 }
                 if (!any) continue;
@@ -101,7 +131,23 @@ namespace MonarkX.Gameplay
                     mesh.SetTriangles(keep, sub);
                 }
                 mf.sharedMesh = mesh;
+                _cutMeshes.Add(mesh);
             }
+        }
+
+        /// <summary>The big dungeon: the cavern's lairs and bounds join the layout, the Gate moves to its far end.</summary>
+        private void BuildCavern(Material floor, Material rock, MaterialLibrary mats)
+        {
+            var plan = CavernPlan.Generate(Layout.BoundsMax.z);
+            Layout.AddCavern(plan);
+            Layout.FogDensity = CavernFog;
+            Layout.Ambient = (Layout.Ambient ?? new Color(0.12f, 0.13f, 0.17f)) * 1.6f; // no lights out there: rock shapes read by ambient
+            _crystal = new Material(mats.monsterGlow);
+            var glow = new Color(0.35f, 0.75f, 1f) * 2.4f;
+            MaterialLibrary.SetColor(_crystal, glow);
+            MaterialLibrary.SetEmission(_crystal, glow);
+            if (!_stone) _stone = MaterialLibrary.CreateLit("MX_CavernStone", new Color(0.1f, 0.1f, 0.12f), 0f, 0.35f, Color.black);
+            Cavern = Cavern.Build(transform, plan, floor ? floor : _stone, rock ? rock : _stone, _crystal);
         }
 
         /// <summary>COL_* meshes become MeshColliders with their renderers removed (also done by the importer).</summary>
@@ -263,7 +309,13 @@ namespace MonarkX.Gameplay
             DungeonShell.Block(t, _stone, new Vector3(min.x - wall * 0.5f, h * 0.5f, c.z), new Vector3(wall, h, size.z + 2f * wall), solid: true);
             DungeonShell.Block(t, _stone, new Vector3(max.x + wall * 0.5f, h * 0.5f, c.z), new Vector3(wall, h, size.z + 2f * wall), solid: true);
             DungeonShell.Block(t, _stone, new Vector3(c.x, h * 0.5f, min.z - wall * 0.5f), new Vector3(size.x, h, wall), solid: true);
-            DungeonShell.Block(t, _stone, new Vector3(c.x, h * 0.5f, max.z + wall * 0.5f), new Vector3(size.x, h, wall), solid: true);
+            if (_openFarWall) // a doorway onto the cavern; the Cavern's own colliders close the wall either side of it
+                foreach (var side in new[] { -1f, 1f })
+                {
+                    float w = (size.x - CavernPlan.DoorWidth) * 0.5f;
+                    DungeonShell.Block(t, _stone, new Vector3(c.x + side * (CavernPlan.DoorWidth * 0.5f + w * 0.5f), h * 0.5f, max.z + wall * 0.5f), new Vector3(w, h, wall));
+                }
+            else DungeonShell.Block(t, _stone, new Vector3(c.x, h * 0.5f, max.z + wall * 0.5f), new Vector3(size.x, h, wall), solid: true);
 
             var rng = new System.Random(77);
             float R(float a, float b) => a + (float)rng.NextDouble() * (b - a);
@@ -330,6 +382,9 @@ namespace MonarkX.Gameplay
                 if (m) Destroy(m);
             if (_stone) Destroy(_stone);
             if (_glow) Destroy(_glow);
+            if (_crystal) Destroy(_crystal);
+            foreach (var m in _cutMeshes)
+                if (m) Destroy(m);
             DungeonAtmosphere.Pop();
         }
     }

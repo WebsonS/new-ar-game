@@ -31,6 +31,9 @@ namespace MonarkX.Core
     /// <summary>A boss starts winding up an attack. MustBlock = it cannot be stepped out of.</summary>
     public struct BossTelegraphEvent { public string Attack; public bool MustBlock; public Vector3 Position; }
 
+    /// <summary>A monster or boss starts an attack at the player, or lands one (Landed). The view swings to it (FaceRules).</summary>
+    public struct AttackStartedEvent { public Vector3 Position; public float ChestY; public bool Landed; }
+
     public struct BossVitalsEvent { public string Name; public int Hp; public int MaxHp; public bool Visible; }
 
     public struct BossStaggeredEvent { }

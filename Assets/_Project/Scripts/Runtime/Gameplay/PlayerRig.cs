@@ -1,3 +1,4 @@
+using MonarkX.Core;
 using MonarkX.Logic;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -8,6 +9,8 @@ namespace MonarkX.Gameplay
     /// The player's first-person camera on every platform: eyes 1.65 m above the floor, yaw/pitch owned here.
     /// Touch: the right-side drag zone calls Look. Laptop: right mouse drag looks, WASD feeds the move vector
     /// (PlayerLocomotion walks and collides). FOV adapts to the aspect so a landscape phone sees about 95° across.
+    /// Never oblivious to an attacker: when one starts (or lands) an attack more than 30° off the view, the view swings to it
+    /// over 0.25 s, unless the player is dragging the look control right then; an attacker off screen gets a red edge arrow.
     /// </summary>
     public class PlayerRig : MonoBehaviour
     {
@@ -23,8 +26,17 @@ namespace MonarkX.Gameplay
         private float _yaw;
         private float _pitch = 5f;
         private float _aspect;
+        private float _lastLook = -10f;
+        private float _turnT = FaceRules.TurnSeconds, _turnFromYaw, _turnYaw, _turnFromPitch, _turnToPitch;
+        private Vector3 _threat;
+        private float _threatUntil, _arrowFrom;
+        private const float ThreatSeconds = 2f;
+        private const float HalfView = 45f; // ~95° across in landscape: beyond this the attacker is off screen
 
         public float Yaw => _yaw;
+
+        /// <summary>Every frame: (show, signed yaw to the latest attacker, + = right). The HUD draws a red edge arrow.</summary>
+        public System.Action<bool, float> Threat;
 
         public static PlayerRig Create(Camera cam)
         {
@@ -46,8 +58,35 @@ namespace MonarkX.Gameplay
         }
 
         /// <summary>A finger dragged by (dx, dy) screen pixels on the look zone.</summary>
-        public void Look(Vector2 deltaPx) =>
+        public void Look(Vector2 deltaPx)
+        {
+            _lastLook = Time.unscaledTime;
+            _turnT = FaceRules.TurnSeconds; // the thumb wins over an automatic swing
             LookMath.Apply(ref _yaw, ref _pitch, deltaPx.x, deltaPx.y, LookMath.DegreesPerPixel(lookSensitivity, Screen.dpi));
+        }
+
+        private bool Dragging => Time.unscaledTime - _lastLook < FaceRules.DragGrace ||
+                                 (Mouse.current != null && Mouse.current.rightButton.isPressed);
+
+        private void OnEnable() => EventBus.Subscribe<AttackStartedEvent>(OnAttacked);
+        private void OnDisable() => EventBus.Unsubscribe<AttackStartedEvent>(OnAttacked);
+
+        private void OnAttacked(AttackStartedEvent e)
+        {
+            _threat = e.Position;
+            _threatUntil = Time.time + ThreatSeconds;
+            var eye = transform.position;
+            float dx = e.Position.x - eye.x, dz = e.Position.z - eye.z;
+            float delta = FaceRules.YawDelta(_yaw, dx, dz);
+            bool dragging = Dragging;
+            _arrowFrom = dragging ? FaceRules.TurnFrom : HalfView; // held back by the thumb: the arrow shows it instead
+            if (!FaceRules.ShouldTurn(delta, dragging)) return;
+            _turnFromYaw = _yaw;
+            _turnYaw = delta;
+            _turnFromPitch = _pitch;
+            _turnToPitch = Mathf.Lerp(_pitch, FaceRules.PitchTo(eye.y, e.ChestY, Mathf.Sqrt(dx * dx + dz * dz)), FaceRules.PitchShare);
+            _turnT = 0f;
+        }
 
         /// <summary>WASD as a stick vector (x right, y forward), zero without a keyboard.</summary>
         public static Vector2 KeyboardMove
@@ -72,8 +111,23 @@ namespace MonarkX.Gameplay
             {
                 var d = mouse.delta.ReadValue();
                 LookMath.Apply(ref _yaw, ref _pitch, d.x, d.y, mouseSensitivity);
+                if (d.sqrMagnitude > 0f) _turnT = FaceRules.TurnSeconds;
+            }
+            if (_turnT < FaceRules.TurnSeconds)
+            {
+                _turnT += Time.deltaTime;
+                float k = FaceRules.Progress(_turnT);
+                _yaw = (_turnFromYaw + _turnYaw * k) % 360f;
+                _pitch = Mathf.Lerp(_turnFromPitch, _turnToPitch, k);
             }
             transform.rotation = Quaternion.Euler(_pitch, _yaw, 0f);
+
+            if (Threat != null)
+            {
+                var p = transform.position;
+                float toThreat = FaceRules.YawDelta(_yaw, _threat.x - p.x, _threat.z - p.z);
+                Threat(Time.time < _threatUntil && Mathf.Abs(toThreat) > _arrowFrom, toThreat);
+            }
 
             if (_cam && !Mathf.Approximately(_cam.aspect, _aspect))
             {

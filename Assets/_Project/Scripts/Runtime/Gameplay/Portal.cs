@@ -21,6 +21,7 @@ namespace MonarkX.Gameplay
         private Light _light;
         private Color _color;
         private float _radius;
+        private float _k; // size relative to the standard 2.6 m Gate: jags, particles, light and label grow with it
         private bool _open;
         private bool _seenInFront;
         private float _approach;
@@ -35,6 +36,7 @@ namespace MonarkX.Gameplay
             p._color = hdrColor;
             p._radius = height * 0.5f;
             float r = p._radius;
+            float k = p._k = height / 2.6f;
 
             p._visual = new GameObject("Visual").transform;
             p._visual.SetParent(root.transform, false);
@@ -44,8 +46,8 @@ namespace MonarkX.Gameplay
             p._rim = new Material(mats.portalRim);
             MaterialLibrary.SetColor(p._rim, hdrColor);
             MaterialLibrary.SetEmission(p._rim, hdrColor * 1.5f);
-            AddMesh(p._visual, "Rim", ProceduralMeshes.Ring(r * 0.9f, r, 72, 0.14f), p._rim);
-            AddMesh(p._visual, "RimOuter", ProceduralMeshes.Ring(r * 1.0f, r * 1.04f, 48, 0.22f, 11), p._rim);
+            AddMesh(p._visual, "Rim", ProceduralMeshes.Ring(r * 0.9f, r, 72, 0.14f * k), p._rim);
+            AddMesh(p._visual, "RimOuter", ProceduralMeshes.Ring(r * 1.0f, r * 1.04f, 48, 0.22f * k, 11), p._rim);
 
             p._coreMat = new Material(mats.portalCore);
             MaterialLibrary.SetEmission(p._coreMat, hdrColor * 0.15f);
@@ -63,9 +65,9 @@ namespace MonarkX.Gameplay
             p._swirlB.localPosition = new Vector3(0f, 0f, -0.03f);
             for (int i = 0; i < 4; i++)
             {
-                float k = 0.25f + i * 0.17f;
+                float f = 0.25f + i * 0.17f;
                 AddMesh(i % 2 == 0 ? p._swirlA : p._swirlB, "Swirl" + i,
-                    ProceduralMeshes.Ring(r * k, r * (k + 0.035f), 40, 0.12f, 3 + i), p._inner);
+                    ProceduralMeshes.Ring(r * f, r * (f + 0.035f), 40, 0.12f * k, 3 + i), p._inner);
             }
 
             p._shardOrbit = new GameObject("Shards").transform;
@@ -84,7 +86,7 @@ namespace MonarkX.Gameplay
             }
 
             // Floor glow under the Gate.
-            var floorRing = AddMesh(root.transform, "FloorGlow", ProceduralMeshes.Ring(r * 0.5f, r * 0.62f, 48, 0.05f, 9), p._inner);
+            var floorRing = AddMesh(root.transform, "FloorGlow", ProceduralMeshes.Ring(r * 0.5f, r * 0.62f, 48, 0.05f * k, 9), p._inner);
             floorRing.transform.localPosition = new Vector3(0f, 0.01f, 0f);
             floorRing.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
             floorRing.transform.localScale = new Vector3(1f, 0.45f, 1f);
@@ -93,11 +95,11 @@ namespace MonarkX.Gameplay
 
             var lightGo = new GameObject("GateLight");
             lightGo.transform.SetParent(root.transform, false);
-            lightGo.transform.localPosition = new Vector3(0f, r, 0.6f);
+            lightGo.transform.localPosition = new Vector3(0f, r, 0.6f * k);
             p._light = lightGo.AddComponent<Light>();
             p._light.type = LightType.Point;
             p._light.color = Normalised(hdrColor);
-            p._light.range = 5f;
+            p._light.range = 5f * k; // the 50× Gate lights the cavern around it
             p._light.intensity = 0f;
             p._light.shadows = LightShadows.None;
             return p;
@@ -117,14 +119,14 @@ namespace MonarkX.Gameplay
             main.duration = 2f;
             main.startLifetime = 1.4f;
             main.startSpeed = 0f;
-            main.startSize = new ParticleSystem.MinMaxCurve(0.025f, 0.07f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.025f * _k, 0.07f * _k);
             main.startColor = Normalised(_color);
             main.simulationSpace = ParticleSystemSimulationSpace.Local;
-            main.maxParticles = 240;
+            main.maxParticles = Mathf.RoundToInt(240 * Mathf.Min(_k, 2.5f));
             main.scalingMode = ParticleSystemScalingMode.Hierarchy;
 
             var emission = _motes.emission;
-            emission.rateOverTime = 90f;
+            emission.rateOverTime = 90f * Mathf.Min(_k, 2.5f);
 
             var shape = _motes.shape;
             shape.shapeType = ParticleSystemShapeType.Circle; // circle in the local XY plane = the Gate's face
@@ -194,7 +196,7 @@ namespace MonarkX.Gameplay
             go.transform.SetParent(transform, false);
             go.transform.localPosition = new Vector3(0f, _radius * 2f + 0.3f, 0f);
             go.transform.localRotation = Quaternion.Euler(0f, 180f, 0f); // the Gate's +Z faces the player; text must face them too
-            go.transform.localScale = Vector3.one * 0.0025f;
+            go.transform.localScale = Vector3.one * (0.0025f * _k);
             go.GetComponent<Canvas>().renderMode = RenderMode.WorldSpace;
             ((RectTransform)go.transform).sizeDelta = new Vector2(600, 160);
             var t = UIFactory.Label(go.transform, "Text", text, 56, TextAnchor.MiddleCenter, Normalised(color));
@@ -269,7 +271,7 @@ namespace MonarkX.Gameplay
             if (!_open) return false;
             var local = transform.InverseTransformPoint(body); // +Z points out of the Gate toward where the player stood
             bool withinRim = Mathf.Abs(local.x) < _radius * 0.85f;
-            _approach = Mathf.Clamp01(1f - local.z / 2f) * (withinRim ? 1f : 0.4f);
+            _approach = Mathf.Clamp01(1f - local.z / (2f * _k)) * (withinRim ? 1f : 0.4f);
             if (local.z > 0.3f) _seenInFront = true;
             return _seenInFront && withinRim && local.z < 0.05f && local.z > -1.5f;
         }

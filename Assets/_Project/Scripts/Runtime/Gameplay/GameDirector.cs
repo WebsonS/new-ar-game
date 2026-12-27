@@ -44,9 +44,11 @@ namespace MonarkX.Gameplay
     /// </summary>
     public partial class GameDirector : MonoBehaviour
     {
-        private const float PortalHeight = 2.6f;
-        private const float ReturnDistance = 2.2f;   // stand this far in front of the Gate when coming back
-        private const float HallFarClip = 45f;
+        private const float PortalHeight = 2.6f;      // the realm's exit portal
+        private const float GateHeight = 18.4f;       // the hall's Gate: √50 × 2.6 m, 50× the old portal's face
+        private const float ReturnDistance = 2.2f;   // stand this far in front of the Gate's rim when coming back
+        private const float HallFarClip = 90f;        // the cavern; fog hides everything past ~60 m
+        private const float GateFoundDistance = 25f;  // the compass points at the Gate only once the player has seen it
 
         private GameServices _s;
         private float _floorY;
@@ -217,12 +219,13 @@ namespace MonarkX.Gameplay
             var camT = _s.Camera.transform;
             var fwd = Vector3.ProjectOnPlane(camT.forward, Vector3.up);
             if (fwd.sqrMagnitude < 0.001f) fwd = Vector3.ProjectOnPlane(camT.up, Vector3.up);
-            _hall = DungeonHall.Create(new Vector3(camT.position.x, _floorY, camT.position.z), fwd, _s.Content.art, _s.Content.materials);
+            _hall = DungeonHall.Create(new Vector3(camT.position.x, _floorY, camT.position.z), fwd, _s.Content.art, _s.Content.materials, cavern: true);
+            if (_hall.Cavern) _hall.Cavern.Viewer = camT;
             var startOffset = _hall.transform.TransformVector(_hall.Layout.PlayerStart);
             _hall.transform.position -= new Vector3(startOffset.x, 0f, startOffset.z);
 
             _s.Camera.clearFlags = CameraClearFlags.SolidColor;
-            _s.Camera.backgroundColor = Color.black;
+            _s.Camera.backgroundColor = RenderSettings.fogColor; // the cavern has no roof: the dark above meets the fog
             _s.Camera.farClipPlane = HallFarClip;
             _s.Locomotion.SetHall(_hall);
             OpenHallPortal(true);
@@ -239,7 +242,7 @@ namespace MonarkX.Gameplay
             toStart.y = 0f;
             if (toStart.sqrMagnitude < 0.01f) toStart = -_hall.transform.forward;
             _portal = Portal.Create(new Pose(pos, Quaternion.LookRotation(toStart.normalized, Vector3.up)),
-                _portalGate.portalColor, _s.Content.materials, PortalHeight);
+                _portalGate.portalColor, _s.Content.materials, GateHeight);
             _portal.transform.SetParent(_hall.transform, true);
             _portal.SetLabel($"{_portalGate.displayName}\n<size=40>{_s.Content.BossFor(_portalGate).displayName}</size>", _portalGate.portalColor);
             if (instant) _portal.OpenInstant();
@@ -261,6 +264,7 @@ namespace MonarkX.Gameplay
         private void SpawnAt(int i, bool randomSpot = false)
         {
             _lairEmptySince[i] = -1f;
+            if (_lairMonsters[i]) Destroy(_lairMonsters[i].gameObject); // a corpse left asleep far away
             var defs = _s.Content.Monsters;
             var def = defs != null && defs.Length > 0 ? defs[i % defs.Length] : null;
             if (!def) return;
@@ -268,6 +272,16 @@ namespace MonarkX.Gameplay
             // tier grows with portals cleared AND with how often this lair's monster was killed: XP and drops grow with it
             _lairMonsters[i] = MonsterController.Spawn(def, _portalsCleared + _lairKills[i], _hall, _hall.ToWorld(home), i + 1,
                 _s.Content.art, _s.Content.materials, _s.Player, _s.Camera, _s.Audio);
+            Wake(_lairMonsters[i], PlayerTarget.Position(_s.Camera));
+        }
+
+        /// <summary>Monsters far from the player sleep (inactive: no AI, no animation, nothing drawn) until they come near.</summary>
+        private static void Wake(MonsterController m, Vector3 player)
+        {
+            if (!m) return;
+            bool on = m.gameObject.activeSelf;
+            bool want = CullRules.MonsterActive(Flat(m.transform.position - player).magnitude, on);
+            if (want != on) m.gameObject.SetActive(want);
         }
 
         /// <summary>The hall can be farmed: an empty lair fills again ~45 s later, once the player is far from it.</summary>
@@ -277,6 +291,7 @@ namespace MonarkX.Gameplay
             for (int i = 0; i < _lairMonsters.Length; i++)
             {
                 var m = _lairMonsters[i];
+                Wake(m, player);
                 if (m && m.IsAlive) continue;
                 if (_lairEmptySince[i] < 0f)
                 {
@@ -301,8 +316,9 @@ namespace MonarkX.Gameplay
         }
 
         /// <summary>
-        /// A random floor spot (hall space) for a respawn: inside the hall, reachable from the lair, and well away from the
-        /// player, the start and the portal so nothing pops in beside you or jumps you as you come out of a boss fight.
+        /// A random floor spot (hall space) for a respawn: within 15 m of its lair, inside the dungeon, reachable from the lair,
+        /// and well away from the player, the start and the Gate, so nothing pops in beside you or jumps you as you come out
+        /// of a boss fight.
         /// </summary>
         private Vector3 RandomSpawnSpot(Vector3 lair)
         {
@@ -310,12 +326,11 @@ namespace MonarkX.Gameplay
             var player = _hall.transform.InverseTransformPoint(PlayerTarget.Position(_s.Camera));
             for (int tries = 0; tries < 24; tries++)
             {
-                var p = new Vector3(Mathf.Lerp(l.BoundsMin.x + 2f, l.BoundsMax.x - 2f, (float)_rng.NextDouble()), 0f,
-                                    Mathf.Lerp(l.BoundsMin.z + 2f, l.BoundsMax.z - 2f, (float)_rng.NextDouble()));
+                var p = l.Clamp(lair + Quaternion.Euler(0f, (float)_rng.NextDouble() * 360f, 0f) * Vector3.forward * (15f * (float)_rng.NextDouble()), 2f);
                 if (Flat(p - player).magnitude < MonsterRules.RespawnMinDistance) continue;
-                if (Flat(p - l.FarEnd).magnitude < 8f || Flat(p - l.PlayerStart).magnitude < 6f) continue;
+                if (Flat(p - l.FarEnd).magnitude < 25f || Flat(p - l.PlayerStart).magnitude < 6f) continue;
                 var reached = _hall.transform.InverseTransformPoint(_hall.Slide(_hall.ToWorld(lair), _hall.ToWorld(p), 0.8f));
-                if (Flat(reached - p).magnitude > 0.3f) continue; // behind a pillar or wall
+                if (Flat(reached - p).magnitude > 0.3f) continue; // behind a pillar, a rock or a wall
                 return p;
             }
             return lair;
@@ -370,7 +385,7 @@ namespace MonarkX.Gameplay
         private void UpdateCompass()
         {
             if (_portal && !_portalFound)
-                _portalFound = Flat(_portal.transform.position - PlayerTarget.Position(_s.Camera)).magnitude < 10f;
+                _portalFound = Flat(_portal.transform.position - PlayerTarget.Position(_s.Camera)).magnitude < GateFoundDistance;
             PointCompass(_portal && _portalFound ? _portal.transform : null, "PORTAL");
         }
 
@@ -518,7 +533,7 @@ namespace MonarkX.Gameplay
                 }
                 else RefillEmptyLairs();
                 MonsterController.CalmUntil = Time.time + 8f; // nobody jumps you as you step out of the portal
-                _s.Locomotion.Teleport(_portal.transform.position + _portal.transform.forward * ReturnDistance);
+                _s.Locomotion.Teleport(_portal.transform.position + _portal.transform.forward * (_portal.Radius * 0.5f + ReturnDistance));
                 _s.Player.RecalculateStats(true);
             });
             if (cleared)
