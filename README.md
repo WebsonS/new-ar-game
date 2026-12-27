@@ -17,7 +17,7 @@ One loop: **wake up inside a sealed dungeon hall → first run: a short tutorial
 1. **One wake-up** (about 9 s): fade from black, heartbeat and breathing, red light through closed eyelids, two heavy half-blinks, double vision, then sharp. You are **already inside the dungeon hall**.
 2. **Dungeon hall** (about 24 × 36 m, `Art/DungeonHall/DungeonHall.fbx` or a procedural stand-in), whose far wall opens onto a **250 × 370 m cavern** of rock fields, pockets and 20 monster lairs. The System speaks (two short lines).
 3. **Tutorial (first run only)**, in the start area, one thing at a time with a big card (animated icon, ≤ 6 words, a gold arrow pointing at the real button, big green ✓): move to a glowing spot → look around → ATTACK a training crystal 3× → hold BLOCK against a slow shard → DODGE out of a red circle → drink a potion → "Beat monsters. Get their weapons!". Nothing can hurt you; a SKIP button appears if a step takes over 25 s. It never tells you to go to the portal.
-4. **Controls** (§3 below). Walls and pillars block you; you slide along them. A compass at the top points to the portal.
+4. **Controls** (§3 below). Walls and pillars block you; you slide along them. A **minimap** (top-left, turns with you) always shows the Gate and a gold route to it; tap it (or M) for the full dungeon map with fog of war (GDD §3.7).
 5. **Roaming monsters** (Vesk, Skrag, Whelp once imported, else Shardlings) at their lairs, 14–24 m in: they idle, sniff and wander, and ignore you until you come close or hit one. Only one fights you at a time; it gives up beyond 10 m. Souls movement: straight at you, stop at striking range, telegraph, strike, recover, sometimes step back. No circling. Kills drop their weapon and shards, give XP and a codex entry. Empty lairs refill after a while.
 6. **Weapons**: the bag holds every weapon you collect; tap one to hold it (it is visible in your right hand). 5 of the same weapon and star merge into one of the next star.
 7. **The Gate** (18.4 m tall) stands at the far end of the cavern; explore to find it. Walk into it: whiteout. When a monster attacks from the side or behind, the view swings to it (a red edge arrow if you are dragging the view).
@@ -63,9 +63,10 @@ The game is landscape only (it turns with the phone, left or right). The canvas 
 | **DODGE** (above BLOCK) | Left Shift | Dash 2.2 m in 0.25 s along the stick (backward if the stick is idle); 20 stamina, 0.2 s invulnerable, 0.6 s cooldown |
 | **POTION** (above ATTACK), shows the count | F | Drink a potion |
 | **BAG** / **STATUS** (top right) | B | Bag (tap a tile to hold it, MERGE when you have 5) / stats |
+| Minimap (top left, under the HP block) | M (Esc closes) | Full dungeon map: drag to pan, pinch / wheel to zoom; pauses unless you are in a fight |
 
 Buttons shrink and brighten while pressed; a dark wedge shows their cooldown. They hide while combat is off (intro, menus).
-HUD: status block top-left, boss / target bar top-centre with the compass under it, BAG and STATUS top-right with the quest under them, System messages in a band low in the centre (between the stick and the buttons), the tutorial card top-centre.
+HUD: status block top-left with the minimap under it, boss / target bar top-centre with loot cards under it, BAG and STATUS top-right with the quest under them, System messages in a band low in the centre (between the stick and the buttons), the tutorial card top-centre.
 
 ## 4. Test in the Editor
 Open `Scenes/VerticalSlice.unity` and press Play. The Game view gets a **1920×1080 "MonarkX Phone (landscape)"** size; also try 2400×1080 (20:9). After the wake-up you stand in the dungeon hall. First run: do the tutorial card's steps. Then train: beat monsters, collect their weapons, merge them; walk into the portal at the far end when you feel ready.

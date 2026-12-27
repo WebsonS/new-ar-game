@@ -48,7 +48,6 @@ namespace MonarkX.Gameplay
         private const float GateHeight = 18.4f;       // the hall's Gate: √50 × 2.6 m, 50× the old portal's face
         private const float ReturnDistance = 2.2f;   // stand this far in front of the Gate's rim when coming back
         private const float HallFarClip = 90f;        // the cavern; fog hides everything past ~60 m
-        private const float GateFoundDistance = 25f;  // the compass points at the Gate only once the player has seen it
 
         private GameServices _s;
         private float _floorY;
@@ -76,6 +75,8 @@ namespace MonarkX.Gameplay
         private float _fightStart;
         private bool _tutBlock, _tutStagger, _tutAggro, _tutDodge;
         private int _tooFarHints;
+        private FogGrid _fog;   // explored map cells of the hall (MapView)
+        private string _mapFog; // as loaded, until the hall's map exists
 
         public GameStateMachine Fsm { get; } = new GameStateMachine();
 
@@ -97,6 +98,7 @@ namespace MonarkX.Gameplay
             _s.Bag.MergePressed += MergeWeapon;
             _s.Bag.BookPressed += () => { _bookRequested = true; _s.Bag.Close(); };
             _s.Inventory.Changed += (_, __) => RefreshHud();
+            _s.Hud.Map.Viewer = _s.Camera;
 
             var data = _s.Save.Load();
             if (data != null)
@@ -107,6 +109,7 @@ namespace MonarkX.Gameplay
                 _highestRankCleared = data.highestRankCleared;
                 _portalsCleared = Mathf.Max(0, data.portalsCleared);
                 if (data.codex != null) _codex.UnionWith(data.codex);
+                _mapFog = data.mapFog;
                 _s.Player.RecalculateStats(true);
                 Equip(data.equippedWeapon);
             }
@@ -183,7 +186,7 @@ namespace MonarkX.Gameplay
                 SaveNow();
             }
             SpawnMonsters(); // after the tutorial, so nothing interrupts it
-            // no portal hint at all (webson): the player finds it by exploring, and trains first
+            if (trained) _s.System.Enqueue("Gold line = the way to the Gate. Tap the map to open it.", 4f);
 
             while (true)
             {
@@ -229,6 +232,7 @@ namespace MonarkX.Gameplay
             _s.Camera.farClipPlane = HallFarClip;
             _s.Locomotion.SetHall(_hall);
             OpenHallPortal(true);
+            BindHallMap();
         }
 
         private void OpenHallPortal(bool instant)
@@ -356,7 +360,7 @@ namespace MonarkX.Gameplay
                     SetExploring(true);
                     continue;
                 }
-                UpdateCompass();
+                UpdateMap(_portal ? _portal.transform : null, "GATE", UIIcons.Gold);
                 TickRespawns();
                 if (_portal && _portal.CheckCrossing(PlayerTarget.Position(_s.Camera))) break;
                 yield return null;
@@ -377,31 +381,35 @@ namespace MonarkX.Gameplay
             _s.Locomotion.StickEnabled = on;
             _s.Hud.Stick.SetVisible(on);
             _s.Player.SetCombatEnabled(on);
-            if (!on) _s.Hud.SetCompass(false);
+            _s.Hud.Map.SetShown(on);
         }
 
-        private bool _portalFound; // no arrow to the portal until the player has found it by exploring (webson: don't steer them there)
+        private void BindHallMap() =>
+            _fog = _s.Hud.Map.Bind(_hall.transform, _hall.Layout, _hall.Cavern ? _hall.Cavern.Plan : null, _fog != null ? _fog.Save() : _mapFog ?? "");
 
-        private void UpdateCompass()
+        /// <summary>
+        /// Minimap goal (always shown: the player should know where to go) and its red dots: monsters that are attacking
+        /// or within MapMath.EnemyMetres, and the boss. A fight on = the full map opens without pausing.
+        /// </summary>
+        private void UpdateMap(Transform goal, string label, Color color)
         {
-            if (_portal && !_portalFound)
-                _portalFound = Flat(_portal.transform.position - PlayerTarget.Position(_s.Camera)).magnitude < GateFoundDistance;
-            PointCompass(_portal && _portalFound ? _portal.transform : null, "PORTAL");
-        }
-
-        private void PointCompass(Transform target, string label)
-        {
-            if (!target)
+            var map = _s.Hud.Map;
+            map.SetGoal(goal, label, color);
+            map.Enemies.Clear();
+            var me = PlayerTarget.Position(_s.Camera);
+            bool fight = false;
+            foreach (var m in _lairMonsters)
             {
-                _s.Hud.SetCompass(false);
-                return;
+                if (!m || !m.gameObject.activeInHierarchy || !m.IsAlive) continue;
+                if (m.IsAggressive || Flat(m.transform.position - me).magnitude < MapMath.EnemyMetres) map.Enemies.Add(m.transform.position);
+                fight |= m.IsAggressive;
             }
-            var camT = _s.Camera.transform;
-            var to = target.position - camT.position;
-            to.y = 0f;
-            var fwd = Vector3.ProjectOnPlane(camT.forward, Vector3.up);
-            if (fwd.sqrMagnitude < 0.001f) fwd = Vector3.ProjectOnPlane(camT.up, Vector3.up);
-            _s.Hud.SetCompass(true, Vector3.SignedAngle(fwd, to, Vector3.up), to.magnitude, label);
+            if (_boss && _boss.IsAlive)
+            {
+                if (goal != _boss.transform) map.Enemies.Add(_boss.transform.position);
+                fight |= _boss.Engaged;
+            }
+            map.InFight = fight;
         }
 
         private IEnumerator FallInHall()
@@ -515,6 +523,7 @@ namespace MonarkX.Gameplay
             _realm = DungeonHall.Create(_hall.transform.position, _hall.transform.forward, _s.Content.art, _s.Content.materials, gate.portalColor);
             _s.Locomotion.SetHall(_realm);
             _s.Locomotion.Teleport(_realm.ToWorld(_realm.Layout.PlayerStart));
+            _s.Hud.Map.Bind(_realm.transform, _realm.Layout, null, null); // the realm: no fog, a straight line to the boss / exit
         }
 
         private IEnumerator ReturnToHall(bool cleared)
@@ -526,6 +535,7 @@ namespace MonarkX.Gameplay
                 _exit = null;
                 _hall.gameObject.SetActive(true);
                 _s.Locomotion.SetHall(_hall);
+                BindHallMap();
                 if (cleared)
                 {
                     OpenHallPortal(false);
@@ -564,6 +574,7 @@ namespace MonarkX.Gameplay
             _s.Locomotion.StickEnabled = true;
             _s.Hud.Stick.SetVisible(true);
             _s.Player.SetCombatEnabled(true);
+            _s.Hud.Map.SetShown(true);
             _fightStart = Time.time;
 
             bool engaged = false;
@@ -579,11 +590,10 @@ namespace MonarkX.Gameplay
                         _s.System.Enqueue("It went back home. It is healing!", 2.5f);
                     }
                 }
-                if (engaged) _s.Hud.SetCompass(false);
-                else PointCompass(_boss.transform, "BOSS");
+                UpdateMap(_boss.transform, "BOSS", new Color(1f, 0.3f, 0.25f));
                 yield return null;
             }
-            _s.Hud.SetCompass(false);
+            _s.Hud.Map.SetShown(false);
             _s.Player.SetCombatEnabled(false);
             _s.Locomotion.StickEnabled = false;
             _s.Hud.Stick.SetVisible(false);
@@ -666,12 +676,13 @@ namespace MonarkX.Gameplay
             _s.System.Enqueue("Walk into the portal to go back.", 3f);
             _s.Locomotion.StickEnabled = true;
             _s.Hud.Stick.SetVisible(true);
+            _s.Hud.Map.SetShown(true);
             while (!_exit.CheckCrossing(PlayerTarget.Position(_s.Camera)))
             {
-                PointCompass(_exit.transform, "EXIT");
+                UpdateMap(_exit.transform, "EXIT", UIIcons.Gold);
                 yield return null;
             }
-            _s.Hud.SetCompass(false);
+            _s.Hud.Map.SetShown(false);
             _s.Locomotion.StickEnabled = false;
             _s.Hud.Stick.SetVisible(false);
             _s.System.ClearQueue();
@@ -881,6 +892,7 @@ namespace MonarkX.Gameplay
             if (_s?.Save == null || !_saveLoaded) return;
             var data = SaveData.FromRuntime(_s.Progression, _s.Inventory, _introSeen, _highestRankCleared, _portalsCleared, _codex, _equipped);
             data.tutorialDone = _tutorialDone;
+            data.mapFog = _fog != null ? _fog.Save() : _mapFog;
             _s.Save.Save(data);
         }
     }

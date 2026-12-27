@@ -5,8 +5,8 @@ namespace MonarkX.Logic
     /// <summary>
     /// Where every HUD element sits, in canvas units with the origin at the bottom-left. The game is landscape only
     /// (CanvasScaler 1920×1080, match 0.5): a 1920×1080 screen is a 1920×1080 canvas, a 2400×1080 phone about 2147×966.
-    /// Top-left: level, HP, stamina, XP. Top-centre: target bar, compass, loot. Top-right: STATUS + BAG, quest under them.
-    /// Bottom-left: the floating move stick. Bottom-right: ATTACK / BLOCK / DODGE / POTION in a thumb arc.
+    /// Top-left: level, HP, stamina, XP, the minimap under them. Top-centre: target bar, loot. Top-right: STATUS + BAG,
+    /// quest under them. Bottom-left: the floating move stick (its zone stops under the minimap). Bottom-right: ATTACK / BLOCK / DODGE / POTION in a thumb arc.
     /// One place, so the System messages and the tutorial card provably never cover the bars or controls (see PlayTests).
     /// </summary>
     public static class ScreenLayout
@@ -29,13 +29,18 @@ namespace MonarkX.Logic
             return new Rect(c.x * 0.5f - w * 0.5f, c.y - M - 70f, w, 70f);
         }
 
-        public static Rect Compass(Vector2 c) => new Rect(c.x * 0.5f - 125f, BossBar(c).yMin - 10f - 78f, 250f, 78f);
+        /// <summary>The round minimap (MapView), under the status block.</summary>
+        public static Rect Minimap(Vector2 c)
+        {
+            const float d = 260f;
+            return new Rect(M, StatusBlock(c).yMin - 12f - d, d, d);
+        }
 
-        /// <summary>"+1 Hound's Fang": under the compass.</summary>
+        /// <summary>"+1 Hound's Fang": under the target bar.</summary>
         public static Rect LootToast(Vector2 c)
         {
             float w = TopCentreWidth(c, 700f);
-            return new Rect(c.x * 0.5f - w * 0.5f, Compass(c).yMin - 10f - 110f, w, 110f);
+            return new Rect(c.x * 0.5f - w * 0.5f, BossBar(c).yMin - 10f - 110f, w, 110f);
         }
 
         // ---------- centre ----------
@@ -44,8 +49,8 @@ namespace MonarkX.Logic
         public static Rect BlockLabel(Vector2 c) => new Rect(c.x * 0.5f - 250f, c.y * 0.5f - 120f, 500f, 60f);
 
         // ---------- bottom-left: move stick ----------
-        /// <summary>Where a thumb may land to place the floating stick: the lower-left 45 % of the screen.</summary>
-        public static Rect StickZone(Vector2 c) => new Rect(0f, 0f, c.x * 0.45f, c.y * 0.55f);
+        /// <summary>Where a thumb may land to place the floating stick: the lower-left 45 % of the screen, up to the minimap.</summary>
+        public static Rect StickZone(Vector2 c) => new Rect(0f, 0f, c.x * 0.45f, Mathf.Min(c.y * 0.55f, Minimap(c).yMin - 10f));
         /// <summary>The stick's base at rest (it jumps under the thumb anywhere in StickZone).</summary>
         public static Rect StickBase(Vector2 c) => new Rect(70f, 60f, 220f, 220f);
 
@@ -65,8 +70,8 @@ namespace MonarkX.Logic
         }
 
         /// <summary>
-        /// The tutorial card, top-centre. It shares that spot with the target bar, compass and loot toast, which never
-        /// show during the tutorial (no monsters or portal arrow yet, the training crystals have no bar).
+        /// The tutorial card, top-centre. It shares that spot with the target bar and loot toast, which never
+        /// show during the tutorial (no monsters yet, the training crystals have no bar).
         /// </summary>
         public static Rect TutorialCard(Vector2 c)
         {

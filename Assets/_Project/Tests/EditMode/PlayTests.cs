@@ -230,7 +230,7 @@ namespace MonarkX.Tests
         public static Rect[] HudRects(Vector2 c) => new[]
         {
             ScreenLayout.StatusBlock(c), ScreenLayout.StatusButton(c), ScreenLayout.BagButton(c), ScreenLayout.Quest(c),
-            ScreenLayout.DebugPov(c), ScreenLayout.BossBar(c), ScreenLayout.Compass(c), ScreenLayout.LootToast(c),
+            ScreenLayout.DebugPov(c), ScreenLayout.BossBar(c), ScreenLayout.Minimap(c), ScreenLayout.LootToast(c),
             ScreenLayout.Crosshair(c), ScreenLayout.CenterFlash(c), ScreenLayout.BlockLabel(c), ScreenLayout.StickBase(c),
             ScreenLayout.Attack(c), ScreenLayout.Block(c), ScreenLayout.Dodge(c), ScreenLayout.Potion(c),
         };
@@ -247,6 +247,8 @@ namespace MonarkX.Tests
                     Assert.IsFalse(hud[i].Overlaps(hud[j]), $"{hud[i]} overlaps {hud[j]}");
             }
             Assert.IsFalse(ScreenLayout.StickZone(c).Overlaps(ScreenLayout.Block(c)), "the stick zone reaches the buttons");
+            Assert.IsFalse(ScreenLayout.StickZone(c).Overlaps(ScreenLayout.Minimap(c)), "the stick zone reaches the minimap");
+            Assert.IsTrue(ScreenLayout.StickZone(c).Contains(ScreenLayout.StickBase(c).max), "the stick's rest spot is outside its zone");
             Assert.LessOrEqual(ScreenLayout.StickZone(c).xMax, c.x * 0.5f);
         }
 
@@ -256,7 +258,7 @@ namespace MonarkX.Tests
             var screen = new Rect(0f, 0f, c.x, c.y);
             var message = ScreenLayout.Message(c);
             var card = ScreenLayout.TutorialCard(c);
-            var hiddenInTutorial = new[] { ScreenLayout.BossBar(c), ScreenLayout.Compass(c), ScreenLayout.LootToast(c) };
+            var hiddenInTutorial = new[] { ScreenLayout.BossBar(c), ScreenLayout.LootToast(c) };
             foreach (var r in HudRects(c))
             {
                 Assert.IsFalse(message.Overlaps(r), $"message {message} covers {r}");

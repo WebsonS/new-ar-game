@@ -31,6 +31,7 @@ namespace MonarkX.Core
         public List<string> codex = new List<string>();     // monster ids whose codex entry is unlocked
         public List<ItemStackData> inventory = new List<ItemStackData>(); // weapons too: "weapon:<id>:<tier>" (MergeRules)
         public string equippedWeapon;                       // a weapon key, empty = bare fists (older saves)
+        public string mapFog;                               // explored map cells (FogGrid.Save), empty = none yet
         public long savedAtUnix;
 
         public static SaveData FromRuntime(PlayerProgression p, Inventory inv, bool introSeen, int highestRankCleared,

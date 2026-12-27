@@ -12,7 +12,7 @@ namespace MonarkX.UI
     public enum HudControl { None, Stick, Look, Attack, Block, Dodge, Potion }
 
     /// <summary>
-    /// System HUD (landscape): level/title, HP/stamina/XP, target bar, quest, timer, portal compass, crosshair (red when a
+    /// System HUD (landscape): level/title, HP/stamina/XP, minimap (MapView), target bar, quest, timer, crosshair (red when a
     /// punch would land), feedback flashes, and the touch controls: look layer, floating move stick, ATTACK / BLOCK /
     /// DODGE / POTION in the bottom-right thumb arc, STATUS / BAG top-right. Positions come from ScreenLayout and are
     /// re-applied whenever the canvas size changes.
@@ -28,9 +28,8 @@ namespace MonarkX.UI
         private Image _vignette;
         private Button _potionButton, _statusButton, _bagButton;
         private Coroutine _flashRoutine, _vignetteRoutine;
-        private RectTransform _compass, _compassArrow, _status, _quest, _threat;
+        private RectTransform _status, _quest, _threat;
         private RectTransform _bossBar;
-        private Text _compassText;
         private RectTransform _lootToast, _lootIcon, _bagAlert;
         private CanvasGroup _lootGroup;
         private Text _lootText;
@@ -46,6 +45,8 @@ namespace MonarkX.UI
         public ActionButton Attack { get; private set; }
         public ActionButton Block { get; private set; }
         public ActionButton Dodge { get; private set; }
+        /// <summary>Minimap under the status block; tap (laptop: M) for the full dungeon map.</summary>
+        public MapView Map { get; private set; }
 
         public event Action PotionPressed;
         public event Action StatusPressed;
@@ -77,6 +78,7 @@ namespace MonarkX.UI
             hud._xpFill = UIFactory.Bar(status.transform, "XP", UIFactory.SystemBlue, out hud._xpText);
             UIFactory.Place((RectTransform)hud._xpFill.transform.parent, new Vector2(0, 1), new Vector2(0, 1), new Vector2(18, -158), new Vector2(430, 30));
             hud._xpText.fontSize = 22;
+            hud.Map = MapView.Build(safe);
 
             // Top-right: quest + session timer
             var quest = UIFactory.Panel(safe, "Quest", new Color(0.02f, 0.05f, 0.1f, 0.6f), false);
@@ -130,20 +132,6 @@ namespace MonarkX.UI
             bang.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -45f);
             hud._bagAlert.gameObject.SetActive(false);
 
-            // Top centre: arrow + distance to the nearest Gate.
-            hud._compass = UIFactory.Panel(safe, "Compass", new Color(0.02f, 0.05f, 0.1f, 0.55f), false).rectTransform;
-            hud._compassArrow = UIFactory.Rect("Arrow", hud._compass);
-            UIFactory.Place(hud._compassArrow, new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(42f, 0f), new Vector2(60f, 60f));
-            var shaft = UIFactory.CreateImage(hud._compassArrow, "Shaft", UIFactory.SystemBlue);
-            UIFactory.Place(shaft.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -6f), new Vector2(8f, 38f));
-            var head = UIFactory.CreateImage(hud._compassArrow, "Head", UIFactory.SystemBlue);
-            UIFactory.Place(head.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 12f), new Vector2(22f, 22f));
-            head.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
-            hud._compassText = UIFactory.Label(hud._compass, "Distance", "", 22, TextAnchor.MiddleLeft, Color.white);
-            UIFactory.Place(hud._compassText.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(82f, 0f), new Vector2(165f, 70f));
-            hud._compass.gameObject.AddComponent<CanvasGroup>().alpha = 0.5f; // subtle: the portal is optional
-            hud._compass.gameObject.SetActive(false);
-
             // Red arrow at the screen edge toward an attacker you cannot see (PlayerRig.Threat)
             hud._threat = UIFactory.Rect("ThreatArrow", safe);
             UIFactory.Place(hud._threat, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(90f, 90f));
@@ -190,7 +178,7 @@ namespace MonarkX.UI
             ScreenLayout.Apply((RectTransform)_statusButton.transform, ScreenLayout.StatusButton(c));
             ScreenLayout.Apply((RectTransform)_bagButton.transform, ScreenLayout.BagButton(c));
             ScreenLayout.Apply(_quest, ScreenLayout.Quest(c));
-            ScreenLayout.Apply(_compass, ScreenLayout.Compass(c));
+            ScreenLayout.Apply((RectTransform)Map.transform, ScreenLayout.Minimap(c));
             ScreenLayout.Apply(_bossBar, ScreenLayout.BossBar(c));
             ScreenLayout.Apply(_crosshair.rectTransform, ScreenLayout.Crosshair(c));
             ScreenLayout.Apply(_centerFlash.rectTransform, ScreenLayout.CenterFlash(c));
@@ -212,6 +200,7 @@ namespace MonarkX.UI
             if (_bagAlert.gameObject.activeSelf) _bagAlert.localScale = Vector3.one * (1f + 0.15f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 4f)));
             var kb = Keyboard.current; // laptop: B opens the bag
             if (kb != null && kb.bKey.wasPressedThisFrame && _bagButton.gameObject.activeInHierarchy && _group.interactable) BagPressed?.Invoke();
+            if (kb != null && _group.interactable && (kb.mKey.wasPressedThisFrame || (kb.escapeKey.wasPressedThisFrame && Map.IsOpen))) Map.Toggle(); // laptop: M = map
         }
 
         /// <summary>A gold "!" on the BAG button: some weapon can be merged.</summary>
@@ -310,15 +299,6 @@ namespace MonarkX.UI
         }
 
         public void SetCombatHints(bool combat) => _crosshair.gameObject.SetActive(combat);
-
-        /// <summary>Arrow to a Gate: <paramref name="angleDeg"/> = signed yaw from where the camera faces (+ = right).</summary>
-        public void SetCompass(bool visible, float angleDeg = 0f, float meters = 0f, string label = "PORTAL")
-        {
-            if (_compass.gameObject.activeSelf != visible) _compass.gameObject.SetActive(visible);
-            if (!visible) return;
-            _compassArrow.localRotation = Quaternion.Euler(0f, 0f, -angleDeg);
-            _compassText.text = $"{label}  {meters:0} m";
-        }
 
         /// <summary>Red edge arrow toward an attacker: <paramref name="angleDeg"/> = signed yaw from the view (+ = right, ±180 = behind → bottom edge).</summary>
         public void SetThreat(bool visible, float angleDeg)

@@ -42,7 +42,7 @@ A first-person mobile action RPG, played in landscape with touch controls (move 
 | 1 | **Intro — the one wake-up** | The view fades in from black **inside the dungeon hall**, which is built while the screen is black. Heartbeat and breathing, one dream line, red light through closed lids, two heavy half-blinks, double vision, focus. There is no second faint. | none | about 9 s |
 | 2 | **The System speaks** | "…You are awake." → "Player detected. You have been chosen." Returning players: "Welcome back". Every System message appears in one band low in the centre, between the stick and the action buttons, and never covers a bar or button (§4.2). | none | auto |
 | 2b | **Tutorial** (first run only) | §4.1: move, look, punch, block, dodge, potion, then "Beat monsters. Get their weapons!". | as the card says | all 7 steps done |
-| 3 | **Explore** (the dungeon) | The start hall (about 24 × 36 m) opens through its far wall onto a **cavern about 250 × 370 m** (§3.5, ≈100× the hall). The Gate, **18.4 m tall** (50× the old portal's face), stands at the cavern's far end; the player explores to find it and fights the monsters on the way only if they want. Lairs: 3 in the hall, 20 in the cavern. HUD: move stick, HP / stamina, compass arrow + distance to the portal, target bar while a monster fights you. | stick, look, buttons | walk into the portal |
+| 3 | **Explore** (the dungeon) | The start hall (about 24 × 36 m) opens through its far wall onto a **cavern about 250 × 370 m** (§3.5, ≈100× the hall). The Gate, **18.4 m tall** (50× the old portal's face), stands at the cavern's far end; the player explores to find it and fights the monsters on the way only if they want. Lairs: 3 in the hall, 20 in the cavern. HUD: move stick, HP / stamina, minimap with the Gate and a gold route to it (§3.7), target bar while a monster fights you. | stick, look, buttons | walk into the portal |
 | 4 | **Portal** | Crossing the portal's plane inside its rim → bright whiteout + rush of air. The hall is hidden and the **boss realm** is built: a second instance of the hall model, its cracks, lights and fog recoloured in the Gate's colour, no monsters, no portal. The player stands at its start. | walk | crossing |
 | 5 | **Boss fight** | The boss (§3.2) lives in its **territory** (5 m circle) at the far end, 26 m away, idling, patrolling and roaring. It fights when the player comes within **8 m** or hits it (intro roar first). If the player retreats more than **14 m** from the territory it walks home and regains 3% HP/s. Stick / WASD work as in the hall (hall colliders). | stick, look, buttons | boss dies or HP 0 |
 | 6 | **Rewards / LevelUp / Results** | XP, first-kill unlocks, level-up stat allocation, "GATE CLEARED", then an **exit portal** opens where the boss fell (at least 3 m from the player). | | walk into it |
@@ -134,7 +134,7 @@ A model's `README_timings.json` (`{"clips":{"Clip":{"length":s,"hits":[[a,b]],"z
 **Never oblivious.** When a monster or boss starts an attack (or lands one) more than 30° off the view, the camera swings to it over 0.25 s and pitches halfway toward its chest (`FaceRules`), unless the player is dragging the look control at that moment; then a red arrow at the screen edge points at it instead. The same arrow shows for 2 s whenever the attacker is off screen.
 
 ### 3.6 Training: monster weapons, the bag and merging
-Like training in the wild before a gym: the hall is where the player gets stronger, the portal is entered when they choose. The System says it once after the tutorial ("Train here. Enter the portal when ready."); the quest reads **TRAIN — Beat monsters, get weapons** with the portal as optional; the compass arrow stays but is faint.
+Like training in the wild before a gym: the hall is where the player gets stronger, the portal is entered when they choose. The System says it once after the tutorial ("Train here. Enter the portal when ready."); the quest reads **TRAIN — Beat monsters, get weapons** with the portal as optional; the map always shows the Gate and the way to it (§3.7).
 
 | Rule | Value |
 |---|---|
@@ -144,6 +144,20 @@ Like training in the wild before a gym: the hall is where the player gets strong
 | Merge | **5** of the same weapon and star → 1 of the next star (`MergeRules.MergeCount`), 1 to 5 stars (`MaxTier` 4). Bonus = base × (1 + 0.6 × tier): Hound's Fang 4 → 6.4 → 8.8 → 11.2 → 13.6. A gold "!" on BAG when a merge is ready; the merged weapon goes into the hand if it is the strongest. |
 | In hand | Held in the right first-person fist (imported model, else a glowing blade from primitives, brighter per star); every punch swings it; punch power + bonus, reach + 0.3 m. |
 | Farming | An empty lair fills again after **45 s**, only while the player is more than **12 m** from it (`MonsterRules.ShouldRespawn`), at the current tier and under the one-at-a-time aggro rule. |
+
+### 3.7 The dungeon map (works like a GTA radar, looks like the System)
+The player should always know where the Gate is and how to get there; fighting on the way is their choice. `MapView` + `MapMath` / `FogGrid`. Replaces the old compass arrow (and its "found within 25 m" gating).
+
+| Part | Rule |
+|---|---|
+| Look | Dark glass, thin cyan edge lines round rock and walls, the cavern path a lighter corridor, glowing crystal dots; **gold** = the Gate and the route. Terrain painted once per hall into a texture (2 px/m) from the `CavernPlan` (floor, path, spurs, pockets, solid rocks, crystals, the hall's far wall with its doorway); no camera, no per-frame texture writes. |
+| Minimap | Round, 260 px, top-left under the status block (`ScreenLayout.Minimap`; the stick zone stops 10 px under it). **Heading-up**: the player arrow is fixed in the centre, the map turns with the view; shows 60 m round the player, eases out to 85 m while running. "N" on the rim = deeper into the dungeon. Distance under the arrow: "GATE 230 m". |
+| Blips | Gate: gold ring, always shown; beyond the rim it sits on the rim with a pointer toward it. Red dots: monsters attacking you or within 25 m (`MapMath.EnemyMetres`). Lairs are not shown. |
+| Route | GPS line in gold from the player onto the nearest point of the cavern path, along it to the Gate (`MapMath.Route`); from the hall it runs through the doorway. Rebuilt only after 2 m of movement. |
+| Full map | Tap the minimap (laptop **M**; M / Esc / CLOSE / tap outside closes). Whole hall + cavern fitted to the screen, north-up, player arrow, Gate, route, legend; drag to pan, pinch or mouse wheel to zoom (1–5×). Pauses the game like GTA, **unless a monster is attacking or the boss is engaged**. |
+| Fog of war | 4 m cells; everything within 20 m of where the player walked is revealed for good (saved in `SaveData.mapFog`). Unexplored ground is dark on the full map, but the Gate and its route always show. The minimap has no fog (a radar sees round you). |
+| Boss realm | Its own map (the realm's floor, no fog): the boss is the red goal while it lives, then the gold EXIT portal; a straight line to it. |
+| First run | After the tutorial the System says once: "Gold line = the way to the Gate. Tap the map to open it." |
 
 ## 4. Controls
 Landscape only (left and right). There is no AR: the phone's movement does nothing. All controls are on-screen; the laptop keys mirror them.
@@ -156,6 +170,7 @@ Landscape only (left and right). There is no AR: the phone's movement does nothi
 | **DODGE** (above BLOCK, 150 px) | Left Shift | Dash 2.2 m in 0.25 s along the stick, backward when idle | 20 stamina, 0.2 s invulnerable, 0.6 s cooldown; drops block |
 | **POTION** (above ATTACK, shows the count) | F | Drink potion | 40% max HP, 3 s cooldown |
 | **BAG** / **STATUS** (top right) | B | Weapons and merge / stats | |
+| Minimap (top left) | M | Full dungeon map (§3.7) | Esc closes it too |
 
 Buttons shrink and brighten while held and show a dark cooldown wedge. Skills (swipes) are gone from the slice; later skills get their own buttons.
 
@@ -174,12 +189,12 @@ For a six-year-old: one thing at a time, learned by doing it, in the hall's star
 
 ### 4.2 Screen layout
 All HUD positions come from `ScreenLayout` (CanvasScaler 1920×1080, match 0.5, inside the safe area) and are re-applied when the screen size changes. Landscape only.
-- **Top-left:** level, HP, stamina, XP (470×200).
-- **Top-centre:** boss / target bar (up to 860 wide), compass under it, loot cards under that. The tutorial card uses the same space (those are hidden during the tutorial).
+- **Top-left:** level, HP, stamina, XP (470×200); the round minimap (260) 12 px under it: (24, 584) at 1920×1080, (24, 470) on a 2400×1080 phone (canvas 2147×966).
+- **Top-centre:** boss / target bar (up to 860 wide), loot cards under it. The tutorial card uses the same space (those are hidden during the tutorial).
 - **Top-right:** BAG (150×118) with STATUS to its left, the quest (430×150) under them, the debug POV button under the quest.
 - **Centre:** crosshair; damage flashes above it; "BLOCKING" under it.
 - **Centre-low:** System messages, one band between the stick and the buttons (up to 900 wide), grow to fit (font shrinks first) and let touches through.
-- **Bottom-left:** move stick (zone = lower-left 45 % × 55 %; rest position 70, 60).
+- **Bottom-left:** move stick (zone = lower-left 45 % × 55 %, but never above 10 px under the minimap; rest position 70, 60).
 - **Bottom-right:** ATTACK 240 (right 290, bottom 50), BLOCK 160 to its left, DODGE 150 above BLOCK, POTION 150×130 above ATTACK.
 EditMode tests check that nothing overlaps at 1920×1080, 2400×1080 (20:9), a notched 20:9 and a 4:3 tablet, that messages and the tutorial card cover no HUD element, and that thumb targets are at least 120 px.
 

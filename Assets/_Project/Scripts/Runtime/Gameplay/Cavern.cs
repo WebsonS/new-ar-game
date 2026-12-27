@@ -14,6 +14,8 @@ namespace MonarkX.Gameplay
     {
         /// <summary>Whose distance switches cells (the camera).</summary>
         public Transform Viewer;
+        /// <summary>The plan it was built from (the map paints it).</summary>
+        public CavernPlan Plan { get; private set; }
 
         private GameObject[] _cells;
         private Vector3[] _centres; // hall space
@@ -25,6 +27,7 @@ namespace MonarkX.Gameplay
             var go = new GameObject("Cavern");
             go.transform.SetParent(hall, false);
             var c = go.AddComponent<Cavern>();
+            c.Plan = plan;
             var solid = new GameObject("Colliders").transform;
             solid.SetParent(go.transform, false);
 

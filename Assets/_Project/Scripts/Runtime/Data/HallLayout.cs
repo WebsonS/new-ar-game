@@ -17,6 +17,7 @@ namespace MonarkX.Data
         public Vector3 BoundsMax = new Vector3(12f, 6f, 32f);
         public Vector3? Throne;          // the far-end throne, when the art team's file has one
         public Vector3? Gate;            // set by AddCavern: the Gate stands at the cavern's far end
+        public Vector3 HallMin, HallMax; // set by AddCavern: the hall's own bounds, before the cavern joined them (the map)
 
         // Optional, from the art team's file (0 / null = use the code defaults).
         public float PortalRingRadius;  // inner radius of a modelled portal ring; Portal.y is then the ring centre height
@@ -130,6 +131,8 @@ namespace MonarkX.Data
         public void AddCavern(CavernPlan plan)
         {
             Lairs.AddRange(plan.Lairs);
+            HallMin = BoundsMin;
+            HallMax = BoundsMax;
             BoundsMin = Vector3.Min(BoundsMin, plan.Min);
             BoundsMax = Vector3.Max(BoundsMax, plan.Max);
             Gate = plan.Gate;

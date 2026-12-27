@@ -30,7 +30,7 @@ namespace MonarkX.Gameplay
             To(GameState.Explore);
             _s.Hud.SetVisible(true);
             _s.Hud.SetCombatHints(true);
-            _s.Hud.SetCompass(false);
+            _s.Hud.Map.SetShown(false);
             _s.Locomotion.StickEnabled = true;
             _s.Hud.Stick.SetVisible(true);
             _s.Player.SetCombatEnabled(true);
