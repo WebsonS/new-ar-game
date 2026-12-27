@@ -1,6 +1,6 @@
-# MONARK X AR — Technical Plan
+# MONARK X — Technical Plan
 
-> Engine: Unity 6 LTS (6000.0.x), URP, AR Foundation 6.0 (ARCore / ARKit), Input System, uGUI. Untested on device.
+> Engine: Unity 6 LTS (6000.0.x), URP, Input System, uGUI. First-person, landscape, touch controls; no AR. Untested on device.
 
 ## 1. Folder structure
 ```
@@ -8,33 +8,33 @@ Assets/_Project/
   Scripts/
     Runtime/                 MonarkX.Runtime.asmdef
       Core/                  EventBus, GameEvents, GameStateMachine, PauseService, SaveData, SaveService
-      Logic/                 Pure C#: StatBlock, StatCoefficients, DerivedStats, CombatMath, XpMath, PlayerProgression, Inventory
-      Data/                  ScriptableObjects: PlayerConfig, XpCurve, MonsterDefinition, GateRankDefinition, ItemDefinition, MaterialLibrary, GameContent
-      AR/                    ARPlacement, EditorFallbackRig, SessionSafety
-      Gameplay/              GameBootstrap, GameDirector, PlayerCombat, GestureInput, MonsterController, MonsterFactory, Portal, WaveSpawner, ProceduralMeshes
-      UI/                    UIFactory, SafeAreaFitter, HudView, SystemWindow, IntroSequence, IntroBlur, PromptPanel (safety / inventory / results), StatAllocationPanel
+      Logic/                 Pure C#: stats, CombatMath, XpMath, PlayerProgression, Inventory, MergeRules, BossCombat, ControlRules (dash, look, move), ScreenLayout, TutorialMachine
+      Data/                  ScriptableObjects: PlayerConfig, XpCurve, MonsterDefinition, BossDefinition, GateRankDefinition, ItemDefinition, WeaponDefinition, ArtLibrary, MaterialLibrary, GameContent
+      Gameplay/              GameBootstrap, GameDirector (+ .Tutorial), PlayerRig (camera + look), PlayerLocomotion (stick + dash), PlayerCombat, Combatant, BossController, MonsterController, DungeonHall, Portal, FirstPersonHands, LootPickup, procedural meshes
+      UI/                    UIFactory, SafeAreaFitter, HudView, TouchControls (ActionButton, LookZone), VirtualStick, TutorialCard, BagPanel, SystemWindow, IntroSequence, IntroBlur, PromptPanel, StatAllocationPanel, ScreenFx
       Audio/                 AudioHub, ProceduralAudio
-    Editor/                  MonarkX.Editor.asmdef — VerticalSliceSceneBuilder (menu items)
-  Tests/EditMode/            MonarkX.Tests.EditMode.asmdef — NUnit tests for pure logic
-  Data/                      Generated SO assets (GameContent, PlayerConfig, E-rank, monsters, potion)
+    Editor/                  MonarkX.Editor.asmdef — scene builder, art importer, PhoneBuild (APK), LaptopGameView, save tools
+  Tests/EditMode/            MonarkX.Tests.EditMode.asmdef — NUnit tests for pure logic and layout
+  Art/                       DungeonHall, monsters, hands, weapons (FBX + PNG); Blender scripts live in Art/Blender at the repo root
+  Data/                      Generated SO assets
   Materials/                 Generated URP materials (so the shaders are included in builds)
-  Prefabs/                   Generated AR plane prefab
+  Rendering/                 URP asset and renderer
   Scenes/                    VerticalSlice.unity (generated)
-Later: Art/{Characters,Monsters,Props,VFX}, Audio/, Addressables/ClassContent (hidden until the trial)
 ```
 
 ## 2. Architecture
 ```
 GameBootstrap (scene entry)
- ├─ resolves AR refs (ARSession, XROrigin, ARRaycastManager, ARPlaneManager) or builds the Editor fallback rig
+ ├─ uses the scene camera (or creates one), makes it the PlayerRig at eye height 1.65 m
  ├─ creates services: SaveService, PlayerProgression, Inventory, AudioHub
- ├─ builds UI at runtime (UIFactory): HUD, SystemWindow, Intro, panels
+ ├─ builds UI at runtime (UIFactory): HUD with touch controls, SystemWindow, Intro, panels
+ ├─ wires input: stick + WASD → PlayerLocomotion; LookZone drag / RMB → PlayerRig.Look; ATTACK / BLOCK / DODGE / POTION → PlayerCombat
  └─ GameDirector (coroutine flow, owns GameStateMachine)
-       Intro → PlaneScan → Safety → PortalOpen → Combat ⇄ LevelUp → Results → (PortalOpen | reload)
+       None → Intro → Explore (hall, portal) → Combat (boss realm) ⇄ LevelUp → Results → Explore
 ```
 | Layer | Rule |
 |---|---|
-| Logic (pure C#) | No UnityEngine types except `[Serializable]`. Fully unit-tested. Formulas live here only. |
+| Logic (pure C#) | No UnityEngine types except `[Serializable]` and math structs. Fully unit-tested. Formulas live here only. |
 | Data (SO) | Designers tune numbers. Runtime falls back to `GameContent.CreateRuntimeDefaults()` if nothing is assigned. |
 | Gameplay (MonoBehaviours) | Read Data, call Logic, publish events. No UI references except through events or the Director. |
 | UI | Subscribes to `EventBus`. Never mutates game state directly. Buttons call Director or service methods. |
@@ -42,7 +42,7 @@ GameBootstrap (scene entry)
 
 **State machine:** `GameStateMachine` (pure) with an explicit transition table. Invalid transitions return false and are logged. `StateChangedEvent` is published on every change.
 
-**Pausing:** `PauseService` is reference-counted by reason (levelup, status, inventory, tracking) and sets `Time.timeScale`. All UI animation uses unscaled time.
+**Pausing:** `PauseService` is reference-counted by reason (levelup, status, inventory) and sets `Time.timeScale`. All UI animation uses unscaled time.
 
 ## 3. Save system
 - File: `Application.persistentDataPath/monarkx_save.json` (`JsonUtility`, pretty print).
@@ -65,12 +65,14 @@ GameBootstrap (scene entry)
 
 Editor: **MonarkX → Create Vertical Slice Scene** generates all assets under `Assets/_Project/Data`.
 
-## 5. AR session flow and safety
-1. `ARSession.CheckAvailability()`. Then `Install()` if it reports NeedsInstall. If Unsupported: on device show an error; in the Editor use the fallback rig (or XR Simulation if enabled).
-2. PlaneScan: `ARPlaneManager.requestedDetectionMode = Horizontal`. Pick the lowest `HorizontalUp` plane with area ≥ 0.5 m² (the floor). A centre `ARRaycastManager.Raycast(…, TrackableType.PlaneWithinPolygon)` drives a reticle.
-3. Safety modal, then the portal pose: camera forward flattened × 2 m, Y = floor, facing the player. An `ARAnchor` is added to the gate root (needs `ARAnchorManager`).
-4. Planes are hidden and the plane manager is disabled after placement (saves CPU and GPU).
-5. `SessionSafety`: 10-minute break reminder; leaving more than 1.5 m from start → warning; `ARSession.stateChanged` when not tracking → pause and "Tracking lost" message.
+## 5. Input and camera
+- **Landscape** left and right with autorotation (`PhoneBuild`). CanvasScaler 1920×1080, match 0.5, inside `SafeAreaFitter`; `ScreenLayout` gives every HUD rect (pure functions, bottom-left origin) and is re-applied when the screen size changes.
+- **uGUI + EventSystem with `InputSystemUIInputModule`**: every control is a uGUI element, so multitouch comes per pointer id. `LookZone` is a transparent full-screen image behind everything; a touch that starts on a button is consumed by that button and never reaches it.
+- **Move**: `VirtualStick` (floating, zone = lower-left 45 % × 55 %, radius 110) plus WASD, clamped to 1. `MoveRules`: dead zone, proportional to 2.2 m/s, run 4 m/s from 90 %. `PlayerLocomotion` moves the camera along its flattened forward and sweeps against the hall colliders.
+- **Look**: `LookMath.DegreesPerPixel(0.15, dpi)` = 0.15 × 400 / dpi, yaw wraps, pitch clamped ±70°. Sensitivity in PlayerPrefs `monarkx_look_sensitivity`.
+- **Dodge**: `DashRules` 2.2 m over 0.25 s ease-out, invulnerable 0.2 s (`PlayerCombat.IsInvulnerable`, checked by `Combatant` at hit time together with the hit zone), 0.6 s cooldown, 20 stamina.
+- **Camera**: perspective, FOV = max(60°, vertical FOV for 95° horizontal at the current aspect), near 0.05, far 45, solid black clear.
+- **Laptop**: WASD, right-mouse drag look, left click attack, Space block, Left Shift dodge, F potion, B bag.
 
 ## 6. Performance targets (mid-range: Pixel 6a / Galaxy A54 / iPhone 11)
 | Metric | Target |
@@ -85,7 +87,7 @@ Editor: **MonarkX → Create Vertical Slice Scene** generates all assets under `
 | Session | ≤ 8 min per Gate. Thermal: `Application.targetFrameRate` drops to 30 if `ThermalStatus` gets high (Adaptive Performance, later) |
 
 ## 7. Build plan — Android (from Windows)
-Unity Hub → Unity 6000.0 LTS with **Android Build Support (OpenJDK, SDK & NDK)**. Player: IL2CPP, ARM64 only, min API 24 (ARCore requirement), Graphics API Vulkan + OpenGLES3 (if AR shows black on Vulkan, put GLES3 first). ARCore "Required". Build to a USB-debugging device with **Build And Run**. The README has the steps.
+Unity Hub → Unity 6000.0 LTS with **Android Build Support (OpenJDK, SDK & NDK)**. Menu **MonarkX → Build Android APK** applies the phone settings (**Apply Android Phone Settings**: IL2CPP, ARM64, min API 24, landscape left/right) and writes `Builds/MonarkX.apk`; install with `adb install -r`. The package id stays `com.monarkx.ar` so existing saves survive. The README has the steps.
 
 ## 8. Build plan — iOS from Windows
 Unity can **generate** the Xcode project on Windows (iOS Build Support module) but cannot compile or sign it. Options:
@@ -97,17 +99,16 @@ Unity can **generate** the Xcode project on Windows (iOS Build Support module) b
 | C. Cloud Mac (MacinCloud / AWS EC2 Mac / Scaleway) | Remote desktop. Copy the generated Xcode project, open it in Xcode, set Team, Archive → TestFlight | Hourly rental |
 | D. A borrowed or second-hand Mac | Same as C, locally | One-off |
 
-Requirements: Apple Developer Program ($99/yr); Bundle ID `com.<you>.monarkx`; `NSCameraUsageDescription` ("MONARK X uses the camera to place Gates in your room."); min iOS 15; ARKit "Required"; Architecture ARM64; signing as *Automatic* with your Team ID. Test through TestFlight on the iPhone.
+Requirements: Apple Developer Program ($99/yr); Bundle ID `com.<you>.monarkx`; min iOS 15; landscape left and right; Architecture ARM64; no camera permission; signing as *Automatic* with your Team ID. Test through TestFlight on the iPhone.
 
 ## 9. Testing strategy
-- EditMode NUnit: formulas, XP, progression unlocks, state machine, save round-trip (`Tests/EditMode`).
-- PlayMode (next stage): spawn flow with the fallback rig.
-- Editor: the fallback rig (no AR) or **XR Simulation** (Project Settings → XR Plug-in Management → Standalone/Editor → XR Simulation).
-- Device: the README checklist, run per stage on one Android and one iPhone.
+- EditMode NUnit (`Tests/EditMode`): formulas, XP, progression, state machine, save round-trip, boss and monster rules, merge, dash / look / stick dead zone, HUD layout at 1920×1080, 20:9 and 4:3 (no overlaps, big thumb targets).
+- Editor: Play in `VerticalSlice.unity` with the "MonarkX Phone (landscape)" Game view size and the laptop keys.
+- Device: the README checklist on one Android phone (and an iPhone when available).
 
 ## 10. Next stages
 1. Feedback pass on the slice (feel, timing, telegraph readability).
 2. Real models (Shardling, hero arms) replace the placeholders. Shader Graph crack, dissolve and portal.
 3. E-rank boss "Obsidian Maw", Gate board, D-rank.
-4. Weapons (gauntlets), first skills via swipe.
+4. More weapons, first skills on their own buttons, a settings screen (look sensitivity, left-handed layout).
 5. Class Trial (Addressables-gated).

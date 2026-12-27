@@ -1,5 +1,4 @@
-using System;
-using System.Collections.Generic;
+using MonarkX.Audio;
 using MonarkX.Core;
 using MonarkX.Data;
 using MonarkX.Logic;
@@ -8,281 +7,340 @@ using UnityEngine;
 namespace MonarkX.Gameplay
 {
     /// <summary>
-    /// Simple melee AI: emerge → approach to attackRange of the camera → telegraph (wind-up) → strike → recover.
-    /// Dodge rule: the player's camera position is recorded when the wind-up starts; if it has moved more than
-    /// PlayerCombat.DodgeDistance (horizontal) by the strike, or the player is out of reach, the attack misses.
+    /// A roaming hall monster. Passive: idles, sniffs and wanders within 4 m of its lair, ignoring the player.
+    /// It turns aggressive only when the player comes within its aggro radius or punches it, and only if it can take
+    /// the hall's aggro token (one aggressive monster at a time). Aggressive: alert roar, then Souls rules: it closes in
+    /// straight at you (run, then walk), holds at striking range facing you, telegraphs and strikes, recovers, sometimes
+    /// steps back, repeats. It never circles you, and it turns slowly enough that you can get behind it.
+    /// Dragged more than 10 m from its lair, or the player more than 10 m away: it gives up, walks home and heals.
+    /// Scaled up so its head or chest is at the player's eye level (BodyScale); its reach scales with it.
     /// </summary>
-    public class MonsterController : MonoBehaviour
+    public class MonsterController : Combatant
     {
-        private enum Phase { Emerging, Approach, Windup, Strike, Recover, Dying }
+        private enum State { Idle, Sniff, Wander, Alert, Stalk, Attack, Recover, Stagger, Return, Dead }
 
-        public static readonly List<MonsterController> Active = new List<MonsterController>();
+        private const float MaxTurnSpeed = 120f; // degrees per second: slow enough to circle behind it
 
         private MonsterDefinition _def;
-        private GateRankDefinition _rank;
-        private PlayerCombat _player;
-        private Camera _cam;
-        private float _floorY;
-        private Transform _model;
-        private Material _glow;
-        private Color _glowColor;
-        private Transform _bar;
-        private Transform _barFill;
-        private Material[] _ownedMaterials;
-
-        private Phase _phase;
-        private float _timer;
-        private float _phaseDuration;
-        private Vector3 _windupCamPos;
-        private int _hp;
-        private int _maxHp;
-        private int _attack;
-        private float _hitFlash;
-        private Vector3 _emergeFrom;
-        private Vector3 _emergeTo;
-
-        public event Action<MonsterController> Died;
+        private DungeonHall _hall;
+        private Vector3 _lair;
+        private int _id;
+        private State _state;
+        private float _stateSeconds;
+        private Vector3 _wanderTarget;
+        private bool _punched, _backStep;
+        private int _pressure;
+        /// <summary>Until this Time.time, hall monsters ignore the player unless punched (set on return from a portal).</summary>
+        public static float CalmUntil; // punches since its last attack: 3 and it strikes back at once
+        private float _held; // seconds spent holding at striking range: a brief pause before every strike
+        private float _bodyRadius, _moveSpeed, _wanderSpeed, _strikeMin, _strikeMax;
+        private string _wanderClip, _chaseClip, _alertClip, _hitClip;
 
         public MonsterDefinition Definition => _def;
-        public bool IsAlive => _phase != Phase.Dying && _hp > 0;
-        public int Defense => _def.defense;
-        public Vector3 AimPoint => transform.position + Vector3.up * 0.45f * _def.scale;
+        public bool IsAggressive => _hall && _hall.Aggro.IsHeldBy(_id) && IsAlive;
+        public override bool IsAlive => _state != State.Dead;
+        public override bool IsStaggered => _state == State.Stagger;
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() => Active.Clear();
+        protected override bool Armored => _state == State.Alert ||
+                                           (_state == State.Attack && Attacks[AttackIndex].HyperArmorAt(T));
+        protected override bool ShowsBar => _hall && _hall.Aggro.IsHeldBy(_id);
 
-        public void Init(MonsterDefinition def, GateRankDefinition rank, PlayerCombat player, Camera cam, float floorY,
-            Transform model, Material glow, Transform bar, Transform barFill)
+        public static MonsterController Spawn(MonsterDefinition def, int portalsCleared, DungeonHall hall, Vector3 lairWorld,
+            int id, ArtLibrary art, MaterialLibrary mats, PlayerCombat player, Camera cam, AudioHub audio)
         {
-            _def = def;
-            _rank = rank;
-            _player = player;
-            _cam = cam;
-            _floorY = floorY;
-            _model = model;
-            _glow = glow;
-            _glowColor = rank.portalColor;
-            _bar = bar;
-            _barFill = barFill;
-            _maxHp = Mathf.Max(1, Mathf.RoundToInt(def.maxHp * rank.hpMultiplier));
-            _hp = _maxHp;
-            _attack = Mathf.Max(1, Mathf.RoundToInt(def.attack * rank.attackMultiplier));
+            var root = new GameObject("Monster_" + def.displayName);
+            root.transform.SetParent(hall.MonsterRoot, false);
+            root.transform.SetPositionAndRotation(lairWorld, Quaternion.Euler(0f, id * 137f, 0f));
+            var m = root.AddComponent<MonsterController>();
+            m._def = def;
+            m._hall = hall;
+            m._lair = lairWorld;
+            m._id = id;
 
-            var owned = new List<Material> { glow };
-            foreach (var r in bar.GetComponentsInChildren<Renderer>()) owned.Add(r.sharedMaterial);
-            _ownedMaterials = owned.ToArray();
+            float tier = MonsterRules.TierMultiplier(portalsCleared);
+            m.DisplayName = portalsCleared > 0 ? $"{def.displayName}  ·  Tier {MonsterRules.TierLabel(portalsCleared)}" : def.displayName;
+            m.MaxHp = m.Hp = Mathf.Max(1, Mathf.RoundToInt(def.maxHp * tier));
+            m.AttackPower = def.attack * tier;
+            m.Defense = def.defense;
+            m.TurnSpeed = Mathf.Min(def.turnSpeed, MaxTurnSpeed);
+            m.XpReward = XpMath.MonsterXp(def.xpReward, tier);
+            m.Poise = new PoiseMeter(def.poise * tier, def.poiseRegenPerSecond, def.poiseRegenDelay);
 
-            _emergeFrom = transform.position;
-            _emergeTo = transform.position + transform.forward * 0.35f;
-            _model.localScale = Vector3.zero;
-            Enter(Phase.Emerging, 0.7f);
-            Active.Add(this);
-            UpdateBar();
+            // Own model + timings once imported; until then the Shardmaw model stands in with its own clip names.
+            var own = art ? art.FindMonster(def.modelName) : null;
+            var attacks = own != null && own.timings ? AttackTimings.Apply(def.attacks, own.timings.text) : def.attacks;
+            // the importer measured these reaches from the pivot; the timings file has them from the muzzle or claw (the Whelp's
+            // ember cough reached 1.4 m instead of 5 and could never hit anyone)
+            if (def.attacks != null)
+                foreach (var row in attacks)
+                {
+                    var measured = System.Array.Find(def.attacks, x => x != null && x.clip == row.clip);
+                    if (measured?.hits == null || row.hits == null) continue;
+                    for (int i = 0; i < row.hits.Length && i < measured.hits.Length; i++)
+                        row.hits[i].zone.range = Mathf.Max(row.hits[i].zone.range, measured.hits[i].zone.range);
+                }
+            float height = BodyScale.MonsterHeight(def.height);
+            float k = height / Mathf.Max(0.1f, def.height);
+            m.Attacks = BodyScale.Scale(attacks, k);
+            m._moveSpeed = def.moveSpeed * k; // longer legs: the walk cycle covers more ground, so feet don't slide
+            m._wanderSpeed = def.wanderSpeed * k;
+            m._strikeMin = def.preferredMin * k;
+            m._strikeMax = def.preferredMax * k;
+            m._bodyRadius = def.bodyRadius * k;
+            bool standIn = own == null;
+            m._wanderClip = standIn ? BossClips.Stalk : def.wanderClip;
+            m._chaseClip = standIn ? BossClips.Stalk : def.chaseClip;
+            m._alertClip = standIn ? BossClips.Roar : def.alertClip;
+            m._hitClip = standIn ? "" : def.hitClip;
+            m.BuildBody(own != null ? own.prefab : art ? art.shardmawPrefab : null, mats, player, cam, audio, def.crackColor, height);
+            m.EnterIdle();
+            return m;
         }
 
-        private void Enter(Phase phase, float duration)
+        private void Enter(State s, float seconds = 0f)
         {
-            _phase = phase;
-            _timer = 0f;
-            _phaseDuration = duration;
+            _state = s;
+            _stateSeconds = seconds;
+            T = PrevT = 0f;
         }
+
+        private float Roll(float a, float b) => a + (float)Rng.NextDouble() * (b - a);
 
         private void Update()
         {
-            if (_phase == Phase.Dying)
+            float dt = Time.deltaTime;
+            if (_state == State.Dead)
             {
-                TickDying();
+                TickDeath(dt, _def.deathSeconds);
+                if (DeathFinished) Destroy(gameObject);
                 return;
             }
+            HitFlash = Mathf.Max(0f, HitFlash - dt * 4f);
+            if (_state != State.Stagger) Poise.Tick(dt);
+            PrevT = T;
+            T += dt;
 
-            float dt = Time.deltaTime;
-            _timer += dt;
-            _hitFlash = Mathf.Max(0f, _hitFlash - dt * 4f);
-            BillboardBar();
-
-            switch (_phase)
+            float toPlayer = ToPlayer().magnitude;
+            switch (_state)
             {
-                case Phase.Emerging:
-                {
-                    float k = Mathf.Clamp01(_timer / _phaseDuration);
-                    _model.localScale = Vector3.one * (_def.scale * Mathf.SmoothStep(0f, 1f, k));
-                    transform.position = Vector3.Lerp(_emergeFrom, _emergeTo, k);
-                    if (k >= 1f) Enter(Phase.Approach, 0f);
-                    SetGlow(1f);
+                case State.Idle:
+                    Play(_def.idleClip);
+                    Glow(0.8f);
+                    if (TryAggro(toPlayer)) break;
+                    if (T >= _stateSeconds) NextPassiveAction();
                     break;
-                }
-                case Phase.Approach:
-                {
-                    if (_player == null || _player.IsDead) { SetGlow(1f); break; }
-                    var target = FlatCameraPos();
-                    var to = target - transform.position;
-                    float dist = to.magnitude;
-                    Face(to, dt);
-                    if (dist > _def.attackRange)
+                case State.Sniff:
+                    Play(_def.idleClip);
+                    Glow(0.8f + 0.3f * Mathf.Sin(T * 2f));
+                    Model.localRotation = Quaternion.Euler(10f * Mathf.Max(0f, Mathf.Sin(T * 6f)), 0f, 0f); // nose dips to the floor
+                    if (TryAggro(toPlayer)) break;
+                    if (T >= _stateSeconds) EnterIdle();
+                    break;
+                case State.Wander:
+                    Glow(0.8f);
+                    if (TryAggro(toPlayer)) break;
+                    if (!Walk(_wanderTarget, _wanderSpeed, dt, _wanderClip, _def.idleClip) || T >= _stateSeconds) EnterIdle();
+                    break;
+                case State.Alert:
+                    Face(ToPlayer(), dt);
+                    Glow(2f);
+                    if (T >= _def.alertSeconds) StartStalk();
+                    break;
+                case State.Stalk:
+                    TickStalk(dt, toPlayer);
+                    break;
+                case State.Attack:
+                    if (TickAttack(dt)) StartRecover();
+                    break;
+                case State.Recover:
+                    Glow(0.9f);
+                    Play(_backStep ? Or(_def.backStepClip, _wanderClip) : Or(_def.combatIdleClip, _def.idleClip));
+                    if (_backStep && T < 0.6f) StepBack(_moveSpeed * 0.6f, dt);
+                    if (T >= _stateSeconds) StartStalk();
+                    break;
+                case State.Stagger:
+                    Glow(0.35f);
+                    if (T >= _def.staggerSeconds)
                     {
-                        float step = Mathf.Min(_def.moveSpeed * dt, dist - _def.attackRange);
-                        transform.position += to.normalized * step;
-                        _model.localPosition = new Vector3(0f, Mathf.Abs(Mathf.Sin(Time.time * 9f)) * 0.03f, 0f);
+                        Poise.Refill();
+                        StartStalk();
                     }
-                    else if (_timer > 0.4f)
+                    break;
+                case State.Return:
+                    Glow(0.6f);
+                    if (_punched && TryAggro(toPlayer)) break;
+                    _punched = false;
+                    if (!Walk(_lair, _moveSpeed * 0.7f, dt, _wanderClip, _def.idleClip, 0.4f))
                     {
-                        float windup = _def.windupSeconds + (_player ? _player.TelegraphBonus : 0f);
-                        _windupCamPos = _cam.transform.position;
-                        Enter(Phase.Windup, windup);
-                        EventBus.Publish(new MonsterTelegraphEvent { Position = transform.position });
+                        Hp = MaxHp;
+                        Poise.Refill();
+                        EnterIdle();
                     }
-                    SetGlow(1f);
                     break;
-                }
-                case Phase.Windup:
-                {
-                    float k = Mathf.Clamp01(_timer / _phaseDuration);
-                    Face(FlatCameraPos() - transform.position, dt * 0.5f);
-                    // pull back + swell + glow ramps up and pulses faster (readable telegraph)
-                    _model.localPosition = new Vector3(0f, 0f, -0.15f * k);
-                    _model.localScale = Vector3.one * (_def.scale * (1f + 0.12f * k));
-                    float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * Mathf.Lerp(6f, 18f, k));
-                    SetGlow(1f + 3f * k * pulse, Color.Lerp(_glowColor, new Color(4f, 1.2f, 1.2f), k));
-                    if (k >= 1f) Enter(Phase.Strike, 0.18f);
-                    break;
-                }
-                case Phase.Strike:
-                {
-                    float k = Mathf.Clamp01(_timer / _phaseDuration);
-                    _model.localPosition = new Vector3(0f, 0f, Mathf.Lerp(-0.15f, 0.35f, k));
-                    if (k >= 1f)
-                    {
-                        ResolveStrike();
-                        Enter(Phase.Recover, _def.recoverSeconds);
-                    }
-                    SetGlow(4f, new Color(4f, 1.2f, 1.2f));
-                    break;
-                }
-                case Phase.Recover:
-                {
-                    float k = Mathf.Clamp01(_timer / _phaseDuration);
-                    _model.localPosition = Vector3.Lerp(new Vector3(0f, 0f, 0.35f), Vector3.zero, Mathf.SmoothStep(0f, 1f, k * 2f));
-                    _model.localScale = Vector3.one * _def.scale;
-                    SetGlow(0.6f);
-                    if (k >= 1f) Enter(Phase.Approach, 0f);
-                    break;
-                }
             }
         }
 
-        private void ResolveStrike()
+        // ---------------- passive ----------------
+
+        private void EnterIdle()
         {
-            if (_player == null || _player.IsDead) return;
-            var camNow = _cam.transform.position;
-            var moved = camNow - _windupCamPos;
-            moved.y = 0f;
-            var toCam = camNow - transform.position;
-            toCam.y = 0f;
-            bool dodged = moved.magnitude >= _player.DodgeDistance || toCam.magnitude > _def.attackRange + 0.7f;
-            if (dodged) _player.NotifyDodged();
-            else _player.ReceiveAttack(_attack);
+            Model.localRotation = Quaternion.identity;
+            HideDecal();
+            Enter(State.Idle, Roll(1.5f, 4f));
         }
 
-        public void TakeHit(int damage, bool crit)
+        private void NextPassiveAction()
         {
-            if (!IsAlive) return;
-            _hp = Mathf.Max(0, _hp - damage);
-            _hitFlash = 1f;
-            var away = transform.position - FlatCameraPos();
-            away.y = 0f;
-            if (away.sqrMagnitude > 0.0001f) transform.position += away.normalized * 0.06f;
-            UpdateBar();
-            EventBus.Publish(new MonsterHitEvent { Damage = damage, Crit = crit, Position = AimPoint });
-
-            // A critical hit during the wind-up staggers the monster and cancels its attack.
-            if (crit && _phase == Phase.Windup)
+            if (Rng.NextDouble() < 0.3)
             {
-                Enter(Phase.Recover, _def.recoverSeconds);
-                EventBus.Publish(new CenterFlashEvent("STAGGER!", new Color(1f, 0.85f, 0.3f)));
+                Enter(State.Sniff, Roll(1.5f, 3f));
+                return;
+            }
+            var p = _lair + Quaternion.Euler(0f, Roll(0f, 360f), 0f) * Vector3.forward * Roll(1f, MonsterRules.WanderRadius);
+            _wanderTarget = _hall.Slide(_lair, p, _bodyRadius);
+            Enter(State.Wander, 8f);
+        }
+
+        private bool TryAggro(float toPlayer)
+        {
+            bool punched = _punched;
+            _punched = false;
+            if (Player == null || Player.IsDead) return false;
+            bool available = _hall.Aggro.IsFree || _hall.Aggro.IsHeldBy(_id);
+            // it notices you only if you're in front of it (or very close), and not just after you step out of a portal
+            var to = ToPlayer();
+            bool inFront = Vector3.Angle(Flat(transform.forward), Flat(to)) < 60f;
+            bool calm = Time.time < CalmUntil;
+            if (!MonsterRules.ShouldAggro(toPlayer, punched, available, Mathf.Min(_def.aggroRadius, MonsterRules.SightRadius), inFront, calm)
+                || !_hall.Aggro.TryAcquire(_id)) return false;
+            Model.localRotation = Quaternion.identity;
+            Enter(State.Alert);
+            Play(_alertClip, true);
+            if (Audio) Audio.Play(Sfx.Roar, 0.45f);
+            PublishVitals(true);
+            EventBus.Publish(new MonsterAggroEvent { Name = DisplayName, Aggressive = true });
+            return true;
+        }
+
+        // ---------------- aggressive ----------------
+
+        private void StartStalk()
+        {
+            Enter(State.Stalk, Roll(_def.stalkMin, _def.stalkMax));
+            AttackIndex = -1;
+            HideDecal();
+        }
+
+        /// <summary>Souls approach: straight at the player, hold at striking range facing them, strike when ready. Never sideways.</summary>
+        private void TickStalk(float dt, float dist)
+        {
+            float fromLair = Flat(transform.position - _lair).magnitude;
+            if (Player == null || Player.IsDead || MonsterRules.ShouldLeash(fromLair, dist))
+            {
+                StartReturn();
+                return;
+            }
+            Glow(1f);
+            var move = SoulsRules.Decide(dist, _strikeMin, _strikeMax);
+            _held = move == SoulsMove.Hold ? _held + dt : 0f;
+            var target = transform.position + ToPlayer();
+            switch (move)
+            {
+                case SoulsMove.Run:
+                    Walk(target, _moveSpeed, dt, _chaseClip, _def.idleClip, 0f);
+                    break;
+                case SoulsMove.Walk:
+                    Walk(target, Mathf.Max(_wanderSpeed, _moveSpeed * 0.5f), dt, _wanderClip, _def.idleClip, 0f);
+                    break;
+                case SoulsMove.BackStep:
+                    Face(ToPlayer(), dt);
+                    StepBack(_moveSpeed * 0.5f, dt);
+                    Play(Or(_def.backStepClip, _wanderClip));
+                    break;
+                default:
+                    Face(ToPlayer(), dt);
+                    Play(Or(_def.combatIdleClip, _def.idleClip));
+                    break;
             }
 
-            if (_hp <= 0) Die();
-        }
-
-        private void Die()
-        {
-            Enter(Phase.Dying, 0.6f);
-            Active.Remove(this);
-            if (_bar) _bar.gameObject.SetActive(false);
-            var col = GetComponent<Collider>();
-            if (col) col.enabled = false;
-            EventBus.Publish(new MonsterKilledEvent
+            bool answer = _pressure >= 3 && move != SoulsMove.Run;
+            if (!answer && (T < _stateSeconds || move == SoulsMove.Run || (move == SoulsMove.Hold && _held < 0.15f))) return;
+            int pick = BossAi.PickAttack(Attacks, dist, false, LastAttack, Rng.NextDouble(), allowRepeat: T > _stateSeconds + 2.5f);
+            if (pick < 0)
             {
-                MonsterId = _def.id,
-                DisplayName = _def.displayName,
-                Xp = XpMath.MonsterXp(_def.xpReward, _rank.xpMultiplier)
-            });
-            Died?.Invoke(this);
+                if (_held <= 2f) return;
+                StartRecover(); // nothing fits from here: reposition with a step back
+                _backStep = true;
+                return;
+            }
+            _pressure = 0;
+            Enter(State.Attack);
+            StartAttack(pick);
         }
 
-        /// <summary>Placeholder death: flare + spin + shrink. (Shader Graph dissolve replaces this later.)</summary>
-        private void TickDying()
+        /// <summary>After a strike: a short recovery (the player's window), sometimes a step back.</summary>
+        private void StartRecover()
         {
-            _timer += Time.deltaTime;
-            float k = Mathf.Clamp01(_timer / _phaseDuration);
-            _model.localScale = Vector3.one * (_def.scale * (1f - k * k));
-            _model.Rotate(0f, 540f * Time.deltaTime, 0f, Space.Self);
-            SetGlow(Mathf.Lerp(6f, 0f, k), Color.white);
-            if (k >= 1f) Destroy(gameObject);
+            Enter(State.Recover, Roll(0.5f, 0.9f));
+            _backStep = Rng.NextDouble() < 0.25;
+            HideDecal();
         }
 
-        /// <summary>Removes the monster instantly (gate reset / player death).</summary>
-        public void Despawn()
+        private void StartReturn()
         {
-            Active.Remove(this);
-            Destroy(gameObject);
+            PublishVitals(false);
+            _hall.Aggro.Release(_id);
+            EventBus.Publish(new MonsterAggroEvent { Name = DisplayName, Aggressive = false });
+            Enter(State.Return);
+            HideDecal();
         }
 
-        private Vector3 FlatCameraPos()
+        protected override void StartStagger()
         {
-            var p = _cam.transform.position;
-            p.y = _floorY;
-            return p;
+            Enter(State.Stagger);
+            HideDecal();
+            Play(_def.staggerClip, true);
+            if (Audio) Audio.Play(Sfx.Stagger);
+            EventBus.Publish(new BossStaggeredEvent());
+            EventBus.Publish(new CenterFlashEvent("STAGGERED", new Color(1f, 0.85f, 0.3f)));
         }
 
-        private void Face(Vector3 dir, float dt)
+        protected override void OnPunched()
         {
-            dir.y = 0f;
-            if (dir.sqrMagnitude < 0.0001f) return;
-            var target = Quaternion.LookRotation(dir.normalized, Vector3.up);
-            transform.rotation = Quaternion.Slerp(transform.rotation, target, Mathf.Clamp01(dt * 6f));
+            _punched = true;
+            _pressure++;
+            if (_state == State.Idle || _state == State.Sniff || _state == State.Wander || _state == State.Return)
+                TryAggro(ToPlayer().magnitude); // a punch wakes it at once (if no other monster is fighting)
+            else if (_state == State.Stalk && _pressure < 3) Play(_hitClip, true); // a flinch, but it doesn't stun-lock
         }
 
-        private void SetGlow(float intensity, Color? overrideColor = null)
+        protected override void Die()
         {
-            if (!_glow) return;
-            var c = overrideColor ?? _glowColor;
-            float flash = 1f + _hitFlash * 3f;
-            MaterialLibrary.SetEmission(_glow, c * intensity * flash);
+            bool wasAggressive = _hall.Aggro.IsHeldBy(_id);
+            PublishVitals(false);
+            _hall.Aggro.Release(_id);
+            Enter(State.Dead);
+            Model.localRotation = Quaternion.identity;
+            HideDecal();
+            Play(_def.deathClip, true);
+            SetVisualSpeed(1f);
+            if (Audio) Audio.Play(Sfx.Roar, 0.35f);
+            if (wasAggressive) EventBus.Publish(new MonsterAggroEvent { Name = DisplayName, Aggressive = false });
+            EventBus.Publish(new MonsterKilledEvent { MonsterId = _def.id, Name = _def.displayName, Xp = XpReward, Position = transform.position });
         }
 
-        private void BillboardBar()
-        {
-            if (!_bar || !_cam) return;
-            _bar.rotation = Quaternion.LookRotation(_bar.position - _cam.transform.position, Vector3.up);
-        }
+        private static string Or(string a, string b) => string.IsNullOrEmpty(a) ? b : a;
+        protected override Vector3 Constrain(Vector3 from, Vector3 to) => _hall.Slide(from, to, _bodyRadius);
 
-        private void UpdateBar()
+        protected override void OnDisable()
         {
-            if (!_barFill) return;
-            float pct = _maxHp > 0 ? _hp / (float)_maxHp : 0f;
-            const float width = 0.48f;
-            var s = _barFill.localScale;
-            _barFill.localScale = new Vector3(width * pct, s.y, s.z);
-            _barFill.localPosition = new Vector3(-(1f - pct) * width * 0.5f, 0f, -0.002f);
-        }
-
-        private void OnDestroy()
-        {
-            Active.Remove(this);
-            if (_ownedMaterials == null) return;
-            foreach (var m in _ownedMaterials)
-                if (m) Destroy(m);
+            base.OnDisable();
+            if (_hall && _state != State.Dead && _hall.Aggro.IsHeldBy(_id)) // hall hidden or reset mid-fight
+            {
+                _hall.Aggro.Release(_id);
+                PublishVitals(false);
+                Enter(State.Return);
+            }
         }
     }
 }

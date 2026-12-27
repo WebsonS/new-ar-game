@@ -1,0 +1,27 @@
+{
+ "id": "hask", "displayName": "Hask, the Gravebound Warden", "rank": "D", "crackColor": "#3DFF8A", "height": 2.7,
+ "stats": {"maxHp": 900, "attack": 21, "defense": 8, "poise": 60, "speed": "slow", "weakTo": "Hits on the open ribs"},
+ "personality": "Patient and dutiful. He salutes before he fights and never strikes a kneeling player.",
+ "memories": [
+  {"atHpPercent": 75, "text": "He was the last guard of a plague cemetery."},
+  {"atHpPercent": 50, "text": "When the portal opened beneath it, he held the gate alone for eleven nights."},
+  {"atHpPercent": 25, "text": "Nobody ever came to tell him he could stop."}
+ ],
+ "intro": "Salute", "phase2At": 0.5, "phase2Clip": "Roar", "poiseBreakClip": "Kneel",
+ "attacks": [
+  {"clip": "GateSlam", "name": "Gate Slam", "counter": "Wait out the pause at the top, then step sideways."},
+  {"clip": "ThresholdSweep", "name": "Threshold Sweep", "counter": "Step back."},
+  {"clip": "DragAndRise", "name": "Drag and Rise", "counter": "Step sideways when the blade scrapes."},
+  {"clip": "ShoulderBar", "name": "Shoulder Bar", "counter": "Block. He uses it when you drink a potion close to him."},
+  {"clip": "TwoTolls", "name": "Two Tolls", "counter": "Do not hit back until you know if a second swing is coming.", "alternate": "OneToll"}
+ ],
+ "loot": {
+  "weapon": {"id": "lychgate", "name": "Lychgate", "type": "greatsword", "unlock": "First kill", "description": "A slab cleaver forged from a cemetery gate. The hinges are still on it."},
+  "armourSet": {
+   "id": "wardens_vigil", "name": "Warden's Vigil", "unlock": "Break that part of Hask: 3 heavy hits or counters on it",
+   "pieces": ["Antler Helm", "Rib Plate", "Gauntlets", "Burial Cloak"],
+   "fullSetBonus": "Once per fight, survive a killing blow at 1 HP."
+  },
+  "potion": {"id": "grave_dew", "name": "Grave Dew", "unlock": "Kill Hask without drinking a potion", "effect": "Heals 25% of max HP over 10 s and keeps healing while you block."}
+ }
+}

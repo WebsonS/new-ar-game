@@ -1,140 +1,133 @@
-# MONARK X AR — Vertical Slice
+# MONARK X — Vertical Slice
 
-A mobile AR action RPG (Android + iPhone). Unity 6 LTS, URP, AR Foundation 6.
-You start as a nobody with bare fists, a Gate tears open in your room, and the System starts giving orders.
+A first-person mobile action RPG (Android + iPhone), played in **landscape** with touch controls: a floating move stick on the left, drag to look on the right, and ATTACK / BLOCK / DODGE / POTION buttons. Unity 6 LTS, URP. There is **no AR**: no camera feed, no floor scan, no real-room movement.
+You start as a nobody with bare fists, wake up inside a sealed dungeon, and the System starts giving orders.
 
 > **Status: untested.** This code was written without Unity, so nothing here has been compiled, run in the Editor or run on a phone. Expect small fixes on the first import. Report console errors and they will be fixed.
 
 ## Docs
 | File | Contents |
 |---|---|
-| `docs/01_GDD.md` | Story, scene flow, all 10 Gate ranks, monsters and bosses, stat formulas, damage, XP table, classes, Class Trial |
-| `docs/02_TechPlan.md` | Architecture, folders, save system, ScriptableObjects, AR flow and safety, performance, **iOS from Windows** |
+| `docs/01_GDD.md` | Story, scene flow, controls, all 10 Gate ranks, monsters and bosses, stat formulas, damage, XP table, classes, Class Trial |
+| `docs/02_TechPlan.md` | Architecture, folders, save system, ScriptableObjects, input and camera, performance, **iOS from Windows** |
 | `docs/03_BlenderAssets.md` | Poly and texture budgets, Blender → Unity pipeline (sculpt, retopo, bake, PBR, LOD, Rigify, FBX), animation and sound lists |
 
 ## What the slice contains
-1. **Wake-up intro**: black screen, procedural breathing, dream lines, eyelids blink open (two black bars), blur (URP Gaussian DoF volume plus a dark haze fallback), camera feed revealed.
-2. **System window**: floating panel with typewriter text and a message queue. Tap to skip.
-3. **Plane scan** (floor = lowest horizontal plane ≥ 0.5 m²) → **Safety screen** (2×2 m, surroundings, breaks).
-4. **Portal**: a crack tears open 2 m ahead on the floor (pale-cyan E-rank Gate, anchored with `ARAnchor`). Danger warning, then the Survival Quest with **[ACCEPT]**.
-5. **E-rank fight with fists** against 3 monsters, one at a time: Shardling → Glasshorn Skitter → Cinderjaw Whelp (placeholder obsidian bodies with emissive cyan spikes and eyes).
-   - **Tap** = punch (screen-centre sphere-cast, 2 m reach, 25° aim assist, cooldown from AGI)
-   - **Hold** = block (damage × (1 − BlockReduction))
-   - **Swipe** = skill → System says *Locked*
-   - **Step** = dodge. Monsters telegraph by pulling back and glowing brighter and faster. Your phone's position is recorded when the wind-up starts. Moving ≥ DodgeDistance (0.525 m at start) before the strike makes it miss.
-   - A critical hit during a wind-up staggers the monster.
-6. **Progression**: +40 XP per kill. **Kill #2 unlocks Inventory, Recovery Potion ×1 (POTION button appears) and Skill Points (+1).** Kill #3 → **Level 2** → time freezes → **Status window: allocate 3 stat points** with a live preview of every derived value.
-7. **Results**: Gate Cleared (title *Gate Survivor*) or Fallen → Enter Again / Reset Progress.
-8. **Comfort and safety**: 10-minute break reminder, "stay in your clear area" warning beyond 1.5 m, auto-pause when AR tracking is lost.
-9. **Save**: JSON (versioned, atomic, `.bak` fallback) in `Application.persistentDataPath`.
-10. **EditMode tests**: stat formulas, damage, XP table, progression unlocks, state machine, save round-trip.
-
-Rules implemented (from the GDD): **3 stat points per level**. **Potions + skill points unlock on the 2nd kill** (+1 potion, +1 skill point, then +1 skill point per level).
+One loop: **wake up inside a sealed dungeon hall → first run: a short tutorial → roam the hall, fight its monsters and collect their weapons → walk into the portal at the far end when you feel ready → the boss realm (the boss lives at its far end) → boss → exit portal → back in the hall in front of a new portal, monsters one tier harder.**
+1. **One wake-up** (about 9 s): fade from black, heartbeat and breathing, red light through closed eyelids, two heavy half-blinks, double vision, then sharp. You are **already inside the dungeon hall**.
+2. **Dungeon hall** (about 24 × 36 m, `Art/DungeonHall/DungeonHall.fbx` or a procedural stand-in), whose far wall opens onto a **177 × 262 m cavern** of rock fields, pockets and 14 monster lairs. The System speaks (two short lines).
+3. **Tutorial (first run only)**, in the start area, one thing at a time with a big card (animated icon, ≤ 6 words, a gold arrow pointing at the real button, big green ✓): move to a glowing spot → look around → ATTACK a training crystal 3× → hold BLOCK against a slow shard → DODGE out of a red circle → drink a potion → "Beat monsters. Get their weapons!". Nothing can hurt you; a SKIP button appears if a step takes over 25 s. It never tells you to go to the portal.
+4. **Controls** (§3 below). Walls and pillars block you; you slide along them. A **minimap** (top-left, turns with you) always shows the Gate and a gold route to it; tap it (or M) for the full dungeon map with fog of war (GDD §3.7).
+5. **Roaming monsters** (Vesk, Skrag, Whelp once imported, else Shardlings) at their lairs, 14–24 m in: they idle, sniff and wander, and ignore you until you come close or hit one. Only one fights you at a time; it gives up beyond 10 m. Souls movement: straight at you, stop at striking range, telegraph, strike, recover, sometimes step back. No circling. Kills drop their weapon and shards, give XP and a codex entry. Empty lairs refill after a while.
+6. **Weapons**: the bag holds every weapon you collect; tap one to hold it (it is visible in your right hand). 5 of the same weapon and star merge into one of the next star.
+7. **The Gate** (18.4 m tall) stands at the far end of the cavern; explore to find it. Walk into it: whiteout. When a monster attacks from the side or behind, the view swings to it (a red edge arrow if you are dragging the view).
+8. **Boss realm**: the hall model again, recoloured in the Gate's colour. The **boss (3–3.5 m tall) lives in its territory at the far end**. It fights when you come within 8 m or hit it; run more than 14 m away and it walks home and slowly heals.
+9. **Rewards**: XP, level-up stat allocation, Results, then an **exit portal**: walk into it to return.
+10. **Back in the hall** in front of the portal. After a clear the next portal opens and every hall monster respawns ×1.35 HP and damage per clear ("Tier II"…).
+11. **Comfort**: no flashing above 3 Hz, 10-minute break reminder.
+12. **Save**: JSON (versioned, atomic, `.bak` fallback), including bag, held weapon, cleared Gates and codex. **EditMode tests**: formulas, progression, boss attack selection, poise, stamina, hit zones, aggro, leash, tier scaling, stick dead zone, look, dodge, loot, merge, timings / layout JSON, Souls movement, punch reach, the tutorial steps, the landscape HUD layout (no overlaps at 1920×1080, 20:9 and tablet).
 
 ## Project layout
 ```
-Assets/_Project/Scripts/Runtime   MonarkX.Runtime.asmdef   (Core, Logic, Data, AR, Gameplay, UI, Audio)
-Assets/_Project/Scripts/Editor    MonarkX.Editor.asmdef    (MonarkX menu: scene builder, delete save)
+Assets/_Project/Scripts/Runtime   MonarkX.Runtime.asmdef   (Core, Logic, Data, Gameplay, UI, Audio)
+Assets/_Project/Scripts/Editor    MonarkX.Editor.asmdef    (MonarkX menu: scene builder, art import, phone build, delete save)
 Assets/_Project/Tests/EditMode    MonarkX.Tests.EditMode.asmdef
-Packages/manifest.json            AR Foundation / ARCore / ARKit 6.0.3, URP 17.0.3, Input System 1.11.2, uGUI 2.0.0
+Packages/manifest.json            URP 17.0.3, Input System 1.11.2, uGUI 2.0.0, Test Framework 1.4.5
 ```
-No prefabs, fonts or art are needed. The UI is built at runtime with uGUI and the built-in `LegacyRuntime.ttf` font. Monsters and the portal are primitives and procedural meshes. Sounds are synthesized until you assign clips in `GameContent`.
+No prefabs or fonts are needed. The UI is built at runtime with uGUI and the built-in `LegacyRuntime.ttf` font. Sounds are synthesized until you assign clips in `GameContent`.
+Art is optional: `Art/Shardmaw/Shardmaw.fbx`, `Art/DungeonHall/DungeonHall.fbx` (+ `DungeonHall_layout.json`) and any monster `Art/<Name>/<Name>.fbx` (+ `README_timings.json`), all under `Assets/_Project`, with their PNG texture sets, are used once you run **MonarkX → Import Boss and Arena Art**. Without them the game uses a procedural Shardmaw and a procedural hall.
 
 ## 1. Install (Windows)
 1. Install **Unity Hub**. Install **Unity 6 LTS (6000.0.x)** with these modules:
    - **Android Build Support** (including **OpenJDK** and **Android SDK & NDK Tools**)
    - **iOS Build Support** (generates the Xcode project; the build itself needs a Mac or cloud, see §6)
-   - Windows Build Support (IL2CPP) is optional
 2. Clone this repo.
 
 ## 2. Open the project
-1. Unity Hub → **Add → Add project from disk** → select the repo folder → open with 6000.0.x.
-   Unity creates `ProjectSettings/` and resolves `Packages/manifest.json`. **Unity may change package versions** to the ones verified for your exact editor patch. That is expected. If a version cannot be resolved, open *Window → Package Manager* and install the newest **6.0.x** of AR Foundation, Google ARCore XR Plugin and Apple ARKit XR Plugin.
-2. If asked "enable the new Input System backend?", click **Yes** (the editor restarts). Or set *Project Settings → Player → Other Settings → Active Input Handling* = **Input System Package (New)** (or *Both*).
-3. **Set up URP** (skip if your project already uses a URP asset):
-   1. *Project window → Create → Rendering → URP Asset (with Universal Renderer)*. This creates `New Universal Render Pipeline Asset` and `..._Renderer`.
-   2. *Project Settings → Graphics → Default Render Pipeline* = that asset. Also set *Project Settings → Quality* → each level's *Render Pipeline Asset* = that asset (or leave it empty so the Graphics default is used).
-   3. Select the **Renderer** asset → **Add Renderer Feature → AR Background Renderer Feature**. **Without this the camera feed is black.**
-   4. Optional for glow: on the URP asset, enable **HDR** (Quality section).
-   *Alternative:* create a new project from the Unity Hub **"AR Mobile"** template (URP and AR are already configured), then copy `Assets/_Project` and the `com.unity.test-framework` line from this manifest into it.
-4. **XR Plug-in Management** (*Project Settings → XR Plug-in Management*):
-   - **Android tab**: tick **Google ARCore**.
-   - **iOS tab**: tick **Apple ARKit**.
-   - **Windows / Editor tab**: tick **XR Simulation** if you want simulated AR in the Editor (optional, see §3).
-   - Under *XR Plug-in Management → Google ARCore*: Requirement = **Required**. Under *Apple ARKit*: Requirement = **Required**.
-5. Menu **MonarkX → Create Vertical Slice Scene**. This generates:
-   - `Assets/_Project/Data/*` (GameContent, PlayerConfig, XpCurve, GateRank_E, 3 MonsterDefinitions, Recovery Potion, MaterialLibrary)
+1. Unity Hub → **Add → Add project from disk** → select the repo folder → open with 6000.0.x. Unity may change package versions to the ones verified for your editor patch; that is expected.
+2. If asked "enable the new Input System backend?", click **Yes** (the editor restarts).
+3. Menu **MonarkX → Create Vertical Slice Scene**. It sets up URP if the project has no pipeline asset, and generates:
+   - `Assets/_Project/Data/*` (GameContent, PlayerConfig, XpCurve, Gate ranks, bosses, Recovery Potion, MaterialLibrary)
    - `Assets/_Project/Materials/*.mat` (URP materials, so the shaders are included in builds)
-   - `Assets/_Project/Prefabs/ARPlane_MonarkX.prefab`
-   - `Assets/_Project/Scenes/VerticalSlice.unity` with AR Session, XR Origin (Mobile AR) (camera + ARCameraManager + ARCameraBackground + TrackedPoseDriver), ARRaycastManager, ARPlaneManager, ARAnchorManager, EventSystem and **MonarkX Bootstrap**. The scene is added to Build Settings as index 0.
-   If you created the URP asset *after* running this menu, delete `Assets/_Project/Materials` and `Assets/_Project/Data`, then run it again so the materials use URP shaders.
+   - `Assets/_Project/Scenes/VerticalSlice.unity`: a light, a plain camera at eye height (1.65 m), the EventSystem and **MonarkX Bootstrap**. It is Build Settings index 0. (If the scene has no camera, the bootstrap creates one.)
+4. Menu **MonarkX → Import Boss and Arena Art** (run it again whenever the FBX or PNGs change). It sets up the Shardmaw rig and clips, builds URP materials from the PNG sets, imports `DungeonHall.fbx` (`COL_*` meshes become colliders) and every other `Art/<Name>/<Name>.fbx` as a monster, and links everything into `GameContent`. A dialog lists anything missing; missing art falls back to the procedural versions.
 
-## 3. Test in the Editor
-**Option A — No-AR fallback (fastest):** select **MonarkX Bootstrap** → tick **Force No AR** → Play.
-A grey floor appears at y = 0 with the camera at 1.5 m.
-| Input | Action |
-|---|---|
-| Left mouse click | Tap (punch) |
-| Left mouse hold | Block |
-| Left mouse drag | Swipe |
-| WASD | Step (dodge) |
-| Right mouse drag | Look |
-| Space | Block |
-| Q | Swipe |
-| F | Potion |
+## 3. Controls
+The game is landscape only (it turns with the phone, left or right). The canvas is 1920×1080 (match 0.5) inside the safe area.
+| Touch (phone) | Laptop (Editor) | Action |
+|---|---|---|
+| Floating stick: touch anywhere in the lower-left 45 % of the screen; the base appears under the thumb (radius 110) | W A S D | Move: dead zone, then proportional; full push runs (4 m/s) |
+| Drag anywhere on the right side (several fingers at once are fine; a touch that starts on a button never turns the camera) | Right (or left) mouse drag | Look: 0.15°/px scaled by screen dpi, pitch ±70° |
+| **ATTACK** (big, bottom-right corner); hold to keep attacking | Left click (without dragging) | Attack with the held weapon or fists |
+| **BLOCK** (left of ATTACK); hold | Hold Space | Block |
+| **DODGE** (above BLOCK) | Left Shift | Dash 2.2 m in 0.25 s along the stick (backward if the stick is idle); 20 stamina, 0.2 s invulnerable, 0.6 s cooldown |
+| **POTION** (above ATTACK), shows the count | F | Drink a potion |
+| **BAG** / **STATUS** (top right) | B | Bag (tap a tile to hold it, MERGE when you have 5) / stats |
+| Minimap (top left, under the HP block) | M (Esc closes) | Full dungeon map: drag to pan, pinch / wheel to zoom; pauses unless you are in a fight |
 
-**Option B — XR Simulation:** untick Force No AR. Enable *XR Plug-in Management → Windows, Mac, Linux → XR Simulation*. Pick an environment in *Window → XR → AR Foundation → XR Environment*. Play, then use the simulation camera controls (RMB + WASD) to scan the floor.
+Buttons shrink and brighten while pressed; a dark wedge shows their cooldown. They hide while combat is off (intro, menus).
+HUD: status block top-left with the minimap under it, boss / target bar top-centre with loot cards under it, BAG and STATUS top-right with the quest under them, System messages in a band low in the centre (between the stick and the buttons), the tutorial card top-centre.
+
+## 4. Test in the Editor
+Open `Scenes/VerticalSlice.unity` and press Play. The Game view gets a **1920×1080 "MonarkX Phone (landscape)"** size; also try 2400×1080 (20:9). After the wake-up you stand in the dungeon hall. First run: do the tutorial card's steps. Then train: beat monsters, collect their weapons, merge them; walk into the portal at the far end when you feel ready.
+
+Fight tips: stay about 2 m away, watch the cracks brighten and the red floor marker, press Shift (DODGE) just before the hit, then step in and attack 2–3 times during its recovery. Hold Space (BLOCK) for the blue (burst) marker. Tick **Reset Save On Start** on the bootstrap to see the first-run lines and the tutorial again.
+
+Weapon check: kill a monster → a coloured gem floats to you, "+1 Hound's Fang" (or similar) card, the weapon appears in your right hand and swings with each attack. Press **B**: tiles with stars and counts; tap FISTS and back. Walk more than 12 m away and wait about 45 s: the lair has a monster again. Kill the same monster 5 times: a gold "!" on BAG, MERGE → one 2-star weapon in hand. Quit and Play again: bag and held weapon are kept.
 
 **Tests:** *Window → General → Test Runner → EditMode → Run All*.
-**Reset progress:** *MonarkX → Delete Save File*, or tick **Reset Save On Start** on the bootstrap.
+**Reset progress:** *MonarkX → Delete Save File*, or tick **Reset Save On Start**.
 
-## 4. Build and test on an Android phone
-1. Phone: *Settings → About phone → tap Build number 7×* → *Developer options → USB debugging ON*. Install **Google Play Services for AR** from the Play Store (ARCore-supported device list: developers.google.com/ar/devices).
-2. *File → Build Profiles* (Build Settings) → **Android** → **Switch Platform**.
-3. *Player Settings → Android*:
-   - Other Settings: **Scripting Backend = IL2CPP**, **Target Architectures = ARM64 only** (untick ARMv7), **Minimum API Level = 24** or higher (Android 7.0), Target API = Automatic (highest).
-   - **Graphics APIs**: untick *Auto Graphics API*. Use **Vulkan** and **OpenGLES3**. If the camera background is black or flickers, move **OpenGLES3** to the top.
-   - Package Name: `com.<yourname>.monarkx`.
-   - Resolution: Default Orientation = **Portrait**.
-4. Connect the phone by USB, allow debugging, then **Build And Run**. The first build takes several minutes.
-5. Logs: `adb logcat -s Unity` (adb is inside the Unity Android module: `...\Editor\Data\PlaybackEngines\AndroidPlayer\SDK\platform-tools`).
+## 5. Build and test on an Android phone
+1. Phone: *Settings → About phone → tap Build number 7×* → *Developer options → USB debugging ON*.
+2. *File → Build Profiles* → **Android** → **Switch Platform**.
+3. Menu **MonarkX → Build Android APK**. It applies the phone settings (also available alone as **MonarkX → Apply Android Phone Settings**: IL2CPP, ARM64, Android 7.0+ / API 24, landscape left and right with autorotation) and writes `Builds/MonarkX.apk`. The first build takes several minutes.
+4. Install it: `adb install -r Builds/MonarkX.apk`, or copy the APK to the phone and open it. The package id stays `com.monarkx.ar` so an existing save on the phone is kept.
+5. Logs: `adb logcat -s Unity`.
 
-## 5. Test checklist (run on the phone)
+### Phone checklist
 | # | Check | Expected |
 |---|---|---|
-| 1 | Launch | Black screen, breathing audio, two dream lines |
-| 2 | Wake | Eyelids blink twice, blurry camera feed sharpens. The System says "…You are awake. Good." |
-| 3 | Scan | Cyan plane overlay on the floor. "Floor confirmed" within about 10 s in a well-lit room |
-| 4 | Safety | Modal with the 2×2 m rules. Nothing proceeds until "MY AREA IS CLEAR" |
-| 5 | Portal | Vertical crack 2 m ahead, tears wide (about 2.2 m tall), stands on the floor, stays put when you walk around |
-| 6 | Quest | Danger warning, then the quest with ACCEPT. The HUD appears (Lv 1, HP 100/100, MP 60/60, XP 0/100) |
-| 7 | Spawn | Shardling emerges from the portal and walks to about 1.2 m from you |
-| 8 | Punch | Tap: fist jab, damage number, HP bar above the monster drops. About 3 punches kill a Shardling |
-| 9 | Telegraph | The monster pulls back and glows faster, "STEP ASIDE!" shows. Stepping about 0.5–0.6 m sideways → "DODGED" |
-| 10 | Block | Hold your finger down: "BLOCKING", hits show "BLOCKED −4" instead of about −8 |
-| 11 | Swipe | "Skill: [LOCKED]" |
-| 12 | Kill #2 | "New functions unlocked", POTION x1 and BAG buttons appear. Potion heals 40% |
-| 13 | Kill #3 | LEVEL UP. Time freezes. Status window with 3 points. +/− preview updates HP / crit / cooldown. CONFIRM |
-| 14 | Results | GATE CLEARED, title "Gate Survivor", Enter Again opens a new portal |
-| 15 | Death | Let monsters hit you → "YOU HAVE FALLEN", progress kept |
-| 16 | Persistence | Kill the app and relaunch: level, stats and potions are kept |
-| 17 | Safety | Walk more than 1.5 m from start → warning. Cover the camera → "Tracking lost", game pauses |
-| 18 | Perf | Stays smooth (about 60 fps). Phone not hot after 5 min |
+| 1 | Launch | Landscape; turning the phone over flips the view; no camera permission prompt |
+| 2 | Wake | Fade, heartbeat, red lids, two half-blinks, blur, then sharp: inside the hall |
+| 3 | Tutorial | First run only: card with icon + ≤ 6 words and a gold arrow at the real control; each step waits until you do it; it never mentions the portal |
+| 4 | Stick | Thumb in the lower left: the base appears under it, speed rises smoothly; looking with the other thumb at the same time works |
+| 5 | Look | Dragging on the right turns smoothly; up/down stops at ±70°; pressing a button never turns the camera |
+| 6 | Buttons | ATTACK (hold repeats), BLOCK (hold), DODGE (short dash, cooldown wedge), POTION (count); all reachable with the right thumb; nothing overlaps the bars, quest or messages |
+| 7 | Walls | Walking or dodging into a wall or pillar stops you; you slide along it |
+| 8 | Monsters | Idle at their lairs; fight only when you come close or hit one; only one at a time; a dodge through a swipe avoids the hit |
+| 9 | Kill | Weapon and shards drop, "+1 <weapon>", the weapon is in your right hand; BAG shows it; 5 of one → MERGE |
+| 10 | Portal / boss | Portal at the far end → boss realm; boss fights at 8 m; retreat 14 m and it goes home |
+| 11 | Victory / death | Rewards → exit portal → back in the hall, monsters "Tier II". Death in the boss realm → in front of the same Gate |
+| 12 | Persistence | Kill the app and relaunch: level, stats, bag, held weapon, cleared Gates kept |
+| 13 | Perf | Smooth (about 60 fps), phone not hot after 5 min |
 
 ## 6. iOS build from Windows
 Unity on Windows can **export** the Xcode project but cannot sign or compile it. Pick one option (details in `docs/02_TechPlan.md` §8):
-1. **Unity Build Automation** (recommended): connect the repo, add an iOS target (Unity 6000.0.x), upload your Apple **distribution certificate (.p12)** and **provisioning profile**, build, then download the `.ipa` or send it to TestFlight.
+1. **Unity Build Automation**: connect the repo, add an iOS target (Unity 6000.0.x), upload your Apple distribution certificate (.p12) and provisioning profile, build, then download the `.ipa` or send it to TestFlight.
 2. **Codemagic**: Unity workflow plus automatic signing with an App Store Connect API key, then TestFlight.
-3. **Cloud Mac** (MacinCloud / AWS EC2 Mac): on Windows, *Switch Platform → iOS → Build* (exports a folder). Copy it to the Mac, open `Unity-iPhone.xcodeproj`, *Signing & Capabilities → Team*, plug in the iPhone, Run. Or *Product → Archive → TestFlight*.
+3. **Cloud Mac** (MacinCloud / AWS EC2 Mac): on Windows, *Switch Platform → iOS → Build* (exports a folder). Copy it to the Mac, open `Unity-iPhone.xcodeproj`, set the signing Team, plug in the iPhone, Run.
 
-iOS Player Settings: **Camera Usage Description** = "MONARK X uses the camera to place Gates in your room." (required, or the app crashes), **Target minimum iOS Version = 15.0**, Architecture = ARM64, *XR Plug-in Management → iOS → Apple ARKit* ticked, ARKit Requirement = Required. You need an Apple Developer account ($99/yr) for TestFlight. A free account can sideload to your own device for 7 days through Xcode.
+iOS Player Settings: Target minimum iOS Version = 15.0, Architecture = ARM64, orientation landscape left and right. No camera permission is needed. TestFlight needs an Apple Developer account ($99/yr); a free account can sideload to your own device for 7 days through Xcode.
 
 ## 7. Known caveats
-- Package versions in `manifest.json` (AR Foundation 6.0.3, URP 17.0.3, Input System 1.11.2, XR Management 4.5.0, Test Framework 1.4.5) are best-known values for Unity 6000.0. Unity may upgrade them.
-- The TrackedPoseDriver bindings are `<HandheldARInputDevice>/devicePosition|deviceRotation` plus `<XRHMD>/centerEye*`. If the camera does not move on device, delete the camera's TrackedPoseDriver and re-create the XR Origin through *GameObject → XR → XR Origin (Mobile AR)*, then re-assign it on the bootstrap.
-- The intro blur relies on URP Gaussian Depth of Field over the AR background. If it does not blur on your device, the dark haze overlay still sells the effect.
+- Package versions in `manifest.json` are best-known values for Unity 6000.0. Unity may upgrade them.
+- Look sensitivity is stored in PlayerPrefs (`monarkx_look_sensitivity`, default 0.15); there is no settings screen for it yet.
+- The intro blur relies on URP Gaussian Depth of Field. If it does not blur on your device, the dark haze overlay still sells the effect.
 - Bloom (`enableBloom`) needs post-processing on the camera. Turn it off if the frame rate drops.
-- Death effect is a scale-out placeholder. A Shader Graph dissolve comes with the art pass.
+- Boss death is a crumble into the floor. A Shader Graph dissolve comes later.
+- Small monsters are scaled up at runtime (×1.8–2.3) so their heads reach eye level; their reach and speed scale with them.
+- If an old `VerticalSlice.unity` misbehaves, run **MonarkX → Create Vertical Slice Scene** again.
 
-## Next stage (awaiting your approval)
-Feedback on the slice's feel, then replace the placeholders with Blender models (Shardling + FP arms), and add the E-rank boss **Obsidian Maw**.
+## Debug POV switcher (development builds only)
+A **POV** button sits at the top right in the Editor and in Development Builds (`GameBootstrap.showDebugPov`). Each tap moves to the next view: **First Person** (default), **Shoulder** (a placeholder hero 1.1 m ahead mirrors your movement; the boss targets the hero), **Chase Cam**, **Top Down**.
+
+## Monster art: Obsidian Shardmaw (first pass)
+`Art/Blender/shardmaw.py` builds the monster procedurally. Run `blender -b -P Art/Blender/shardmaw.py -- Art/Blender`, or pip `bpy` 5.0 with Python 3.11. It outputs `Shardmaw.blend` (not committed), `Shardmaw_LOD0.fbx` and `Shardmaw_preview.png`. This is a blockout, not the final model. Sculpting, retopology, bakes, rigging and LODs come next (see docs/03_BlenderAssets.md).
+
+## Opening sequence
+1. The view fades in from black and you wake up once (heartbeat, red eyelid glow, heavy blinks, double vision) **inside a sealed dungeon hall**.
+2. The System speaks for the first time (two short lines). First run: the tutorial card teaches move, look, attack, block, dodge, potion, then "beat monsters, get their weapons".
+3. Train on the hall monsters (their weapons go into your bag), then walk to the portal at the far end when ready: whiteout, the boss realm, the Gatekeeper waiting at its far end.
+
+On a returning run the System welcomes you back instead.

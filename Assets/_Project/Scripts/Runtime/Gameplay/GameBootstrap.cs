@@ -1,23 +1,22 @@
 using System.Collections;
-using MonarkX.AR;
 using MonarkX.Audio;
 using MonarkX.Core;
 using MonarkX.Data;
 using MonarkX.Logic;
 using MonarkX.UI;
-using Unity.XR.CoreUtils;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
-using UnityEngine.XR.ARFoundation;
+using UnityEngine.Serialization;
 
 namespace MonarkX.Gameplay
 {
     /// <summary>
-    /// Scene entry point. Resolves AR components (or builds the no-AR fallback), creates services and the
-    /// runtime UI, then starts the GameDirector. The only component the scene needs besides AR Foundation.
+    /// Scene entry point: finds (or makes) the camera and turns it into the first-person PlayerRig, creates services, the
+    /// runtime UI and the touch controls, then starts the GameDirector. The only component the scene needs. Components an
+    /// older AR scene still carries (XR Origin, AR Session…) show up as missing scripts and are ignored.
     /// </summary>
     [DefaultExecutionOrder(-100)]
     public class GameBootstrap : MonoBehaviour
@@ -25,23 +24,17 @@ namespace MonarkX.Gameplay
         [Header("Data (optional – runtime defaults are used if empty)")]
         public GameContent content;
 
-        [Header("AR (auto-found if empty)")]
-        public ARSession arSession;
-        public XROrigin xrOrigin;
-        public ARRaycastManager raycastManager;
-        public ARPlaneManager planeManager;
-        public ARAnchorManager anchorManager;
-        public Camera arCamera;
+        [Tooltip("The player's eyes (Camera.main or a new camera if empty).")]
+        [FormerlySerializedAs("arCamera")]
+        public Camera playerCamera;
 
         [Header("Options")]
-        [Tooltip("Skip AR entirely (Editor testing without XR Simulation).")]
-        public bool forceNoAR;
-        [Tooltip("Allow the no-AR fallback in player builds (development only).")]
-        public bool allowFallbackInBuilds;
         [Tooltip("Global bloom so emissive cracks glow. Costs some GPU on mobile.")]
         public bool enableBloom = true;
         [Tooltip("Delete the save file on start (repeatable first-run testing).")]
         public bool resetSaveOnStart;
+        [Tooltip("Show the debug POV button (first person / shoulder / chase / top-down).")]
+        public bool showDebugPov = true;
 
         private IEnumerator Start()
         {
@@ -52,128 +45,113 @@ namespace MonarkX.Gameplay
             if (!content) content = GameContent.CreateRuntimeDefaults();
             else content.EnsureComplete();
 
-            ResolveReferences();
+            var cam = SetupCamera();
+            var rig = PlayerRig.Create(cam);
             EnsureEventSystem();
             EnsureDirectionalLight();
 
-            bool arMode = false;
-            yield return DetermineArMode(result => arMode = result);
-
-            if (!arMode && !Application.isEditor && !allowFallbackInBuilds)
-            {
-                ShowFatal("AR is not supported on this device (ARCore / ARKit required).");
-                yield break;
-            }
-            if (!arMode) SetupFallback();
-
-            bool bloom = enableBloom && SetupBloom(arCamera);
+            bool bloom = enableBloom && SetupBloom(cam);
 
             // Services
             var save = SaveService.CreateDefault();
-            if (resetSaveOnStart) save.Delete();
+            if (resetSaveOnStart)
+            {
+                Debug.LogWarning("[MonarkX] Reset Save On Start is ON: the save was moved to save_backups. Turn it off to keep progress.");
+                save.Delete();
+            }
             var progression = new PlayerProgression(content.player.startingStats, content.player.ToRules(content.xpCurve),
                 content.player.startingTitle);
             var inventory = new Inventory();
             var audio = new GameObject("AudioHub").AddComponent<AudioHub>();
             audio.Init(content);
-            var safety = gameObject.AddComponent<SessionSafety>();
-            safety.Init(arCamera, arMode);
 
-            // UI: separate canvases so draw order is fixed: HUD < modals < System window < intro.
+            // UI: separate canvases so draw order is fixed: HUD < tutorial card < System messages < modals < screen fx < intro.
             var hudCanvas = UIFactory.CreateCanvas("HUDCanvas", 10);
-            var modalCanvas = UIFactory.CreateCanvas("ModalCanvas", 20);
+            var modalCanvas = UIFactory.CreateCanvas("ModalCanvas", 33); // above the System window (30) so it never hides the stat rows
             var systemCanvas = UIFactory.CreateCanvas("SystemCanvas", 30);
             var introCanvas = UIFactory.CreateCanvas("IntroCanvas", 40);
+            var tutorial = TutorialCard.Build(UIFactory.CreateCanvas("TutorialCanvas", 29).transform); // above the HUD, below the System messages
             var hud = HudView.Build(hudCanvas.transform);
             var stats = StatAllocationPanel.Build(modalCanvas.transform);
             var inventoryPrompt = PromptPanel.Build(modalCanvas.transform, "InventoryPrompt");
+            var bag = BagPanel.Build(modalCanvas.transform);
             var prompt = PromptPanel.Build(modalCanvas.transform, "Prompt");
             var system = SystemWindow.Build(systemCanvas.transform, audio);
-            var intro = IntroSequence.Build(introCanvas.transform, audio, arCamera);
+            var intro = IntroSequence.Build(introCanvas.transform, audio, cam);
+            var fxCanvas = UIFactory.CreateCanvas("ScreenFxCanvas", 35);
+            var fx = ScreenFx.Build(fxCanvas.transform);
 
             // Player
-            var input = gameObject.AddComponent<GestureInput>();
-            input.enabled = false;
             var player = gameObject.AddComponent<PlayerCombat>();
-            player.Init(content.player, progression, inventory, content.potion, audio, arCamera, input, content.materials.fist);
+            player.GripHand = content.art ? content.art.gripHand : null;
+            player.HandsPrefab = content.art ? content.art.hands : null;
+            player.PotionPrefab = content.art ? content.art.potion : null;
+            player.Init(content.player, progression, inventory, content.potion, audio, cam, content.materials.fist);
 
-            var placement = new ARPlacement(raycastManager, planeManager, arCamera, !arMode, 0f);
+            if (showDebugPov && (Application.isEditor || Debug.isDebugBuild))
+                DebugPovSwitcher.Create(hudCanvas.transform, cam, player, content.materials.fist);
+
+            // Touch controls: stick (or WASD) walks, a drag on free screen looks, the buttons fight.
+            System.Func<Vector2> move = () => Vector2.ClampMagnitude(hud.Stick.Value + PlayerRig.KeyboardMove, 1f);
+            var locomotion = PlayerLocomotion.Create(gameObject, cam, move);
+            player.Locomotion = locomotion;
+            hud.Look.Dragged += rig.Look;
+            rig.Threat = hud.SetThreat;
+            hud.Look.Clicked += () => { player.SetAttackHeld(true); player.SetAttackHeld(false); }; // laptop: click = attack
+            hud.Attack.Pressed += () => player.SetAttackHeld(true);
+            hud.Attack.Released += () => player.SetAttackHeld(false);
+            hud.Block.Pressed += () => player.SetBlockHeld(true);
+            hud.Block.Released += () => player.SetBlockHeld(false);
+            hud.Dodge.Pressed += () => player.TryDodge(move());
+            hud.Attack.Cooldown = () => player.AttackCooldown01;
+            hud.Dodge.Cooldown = () => player.DodgeCooldown01;
+            player.CombatEnabledChanged += hud.SetActionsVisible;
 
             var director = gameObject.AddComponent<GameDirector>();
             director.Init(new GameServices
             {
                 Content = content,
-                Camera = arCamera,
-                ArMode = arMode,
+                Camera = cam,
                 KeepPostProcessing = bloom,
-                Placement = placement,
-                AnchorManager = anchorManager,
                 Save = save,
                 Progression = progression,
                 Inventory = inventory,
                 Audio = audio,
-                Safety = safety,
                 Player = player,
+                Locomotion = locomotion,
                 Hud = hud,
                 System = system,
                 Intro = intro,
+                Fx = fx,
                 Prompt = prompt,
                 InventoryPrompt = inventoryPrompt,
-                Stats = stats
+                Bag = bag,
+                Stats = stats,
+                Tutorial = tutorial
             });
-            Debug.Log($"[MonarkX] Bootstrap complete. AR mode: {arMode}. Save: {save.FilePath}");
+            Debug.Log($"[MonarkX] Bootstrap complete. Save: {save.FilePath}. Laptop: WASD walk, right-drag look, click attack, Space block, Shift dodge, F potion, B bag.");
             yield return director.Run();
         }
 
-        private void ResolveReferences()
+        /// <summary>
+        /// The scene's camera (or a new one), standing free at the scene root: an old AR scene parents it under an XR
+        /// Origin and may drive it with a TrackedPoseDriver, both of which are switched off here.
+        /// </summary>
+        private Camera SetupCamera()
         {
-            if (!arSession) arSession = FindAnyObjectByType<ARSession>();
-            if (!xrOrigin) xrOrigin = FindAnyObjectByType<XROrigin>();
-            if (xrOrigin)
-            {
-                if (!raycastManager) raycastManager = xrOrigin.GetComponent<ARRaycastManager>();
-                if (!planeManager) planeManager = xrOrigin.GetComponent<ARPlaneManager>();
-                if (!anchorManager) anchorManager = xrOrigin.GetComponent<ARAnchorManager>();
-                if (!arCamera) arCamera = xrOrigin.Camera;
-            }
-            if (!arCamera) arCamera = Camera.main;
-            if (!arCamera)
+            if (!playerCamera) playerCamera = Camera.main;
+            if (!playerCamera)
             {
                 var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
-                arCamera = camGo.AddComponent<Camera>();
-                camGo.AddComponent<AudioListener>();
+                playerCamera = camGo.AddComponent<Camera>();
             }
-            arCamera.nearClipPlane = 0.05f;
-            arCamera.farClipPlane = 30f;
-        }
-
-        private IEnumerator DetermineArMode(System.Action<bool> result)
-        {
-            if (forceNoAR || !arSession || !xrOrigin || !raycastManager || !planeManager)
-            {
-                result(false);
-                yield break;
-            }
-            if (ARSession.state == ARSessionState.None || ARSession.state == ARSessionState.CheckingAvailability)
-                yield return ARSession.CheckAvailability();
-            if (ARSession.state == ARSessionState.NeedsInstall)
-                yield return ARSession.Install();
-            result(ARSession.state != ARSessionState.Unsupported && ARSession.state != ARSessionState.NeedsInstall &&
-                   ARSession.state != ARSessionState.None);
-        }
-
-        private void SetupFallback()
-        {
-            Debug.Log("[MonarkX] Running without AR (Editor fallback rig). WASD = step, RMB = look, LMB = touch.");
-            if (arSession) arSession.enabled = false;
-            if (planeManager) planeManager.enabled = false;
-            var background = arCamera.GetComponent<ARCameraBackground>();
-            if (background) background.enabled = false;
-            var manager = arCamera.GetComponent<ARCameraManager>();
-            if (manager) manager.enabled = false;
-            var tpd = arCamera.GetComponent<UnityEngine.InputSystem.XR.TrackedPoseDriver>();
-            if (tpd) tpd.enabled = false;
-            EditorFallbackRig.Create(arCamera, content.materials.ground);
+            if (!playerCamera.GetComponent<AudioListener>()) playerCamera.gameObject.AddComponent<AudioListener>();
+            foreach (var b in playerCamera.GetComponents<Behaviour>())
+                if (b && b.GetType().Name == "TrackedPoseDriver") b.enabled = false; // by name: no XR assembly needed
+            playerCamera.transform.SetParent(null, true);
+            playerCamera.nearClipPlane = 0.05f;
+            playerCamera.farClipPlane = 45f;
+            return playerCamera;
         }
 
         private static bool SetupBloom(Camera cam)
@@ -210,16 +188,6 @@ namespace MonarkX.Gameplay
             light.intensity = 1.1f;
             light.shadows = LightShadows.None;
             go.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
-        }
-
-        private static void ShowFatal(string message)
-        {
-            var canvas = UIFactory.CreateCanvas("FatalCanvas", 100);
-            var bg = UIFactory.CreateImage(canvas.transform, "Bg", Color.black, true);
-            UIFactory.Stretch(bg.rectTransform);
-            var t = UIFactory.Label(canvas.transform, "Msg", "[ SYSTEM ]\n\n" + message, 44, TextAnchor.MiddleCenter, UIFactory.SystemBlue);
-            UIFactory.Stretch(t.rectTransform, 80);
-            Debug.LogError("[MonarkX] " + message);
         }
     }
 }

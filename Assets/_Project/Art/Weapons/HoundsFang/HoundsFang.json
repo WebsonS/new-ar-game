@@ -1,0 +1,7 @@
+{
+  "id": "HoundsFang",
+  "name": "Hound's Fang",
+  "monster": "Vesk",
+  "damageBonus": 6,
+  "description": "A fang from Vesk's mask, still cold and still sharp."
+}

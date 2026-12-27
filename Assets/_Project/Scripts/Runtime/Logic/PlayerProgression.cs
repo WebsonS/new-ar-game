@@ -80,14 +80,18 @@ namespace MonarkX.Logic
         public KillResult RegisterKill()
         {
             TotalKills++;
-            bool unlockNow = !PotionsUnlocked && TotalKills >= _rules.KillsToUnlockPotions;
-            if (unlockNow)
-            {
-                PotionsUnlocked = true;
-                SkillPointsUnlocked = true;
-                SkillPoints += _rules.SkillPointsGrantedOnUnlock;
-            }
+            bool unlockNow = TotalKills >= _rules.KillsToUnlockPotions && UnlockPotionsAndSkillPoints();
             return new KillResult { TotalKills = TotalKills, UnlockedPotionsAndSkillPoints = unlockNow };
+        }
+
+        /// <summary>Unlocks Inventory, potions and skill points (a boss kill does this at once). True only the first time.</summary>
+        public bool UnlockPotionsAndSkillPoints()
+        {
+            if (PotionsUnlocked) return false;
+            PotionsUnlocked = true;
+            SkillPointsUnlocked = true;
+            SkillPoints += _rules.SkillPointsGrantedOnUnlock;
+            return true;
         }
 
         /// <summary>Applies a batch allocation (all values ≥ 0). Fails without changes if it costs more than available.</summary>

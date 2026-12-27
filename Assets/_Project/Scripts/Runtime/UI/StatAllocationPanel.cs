@@ -125,7 +125,7 @@ namespace MonarkX.UI
             }
             _summary.text =
                 $"HP {preview.MaxHp}   MP {preview.MaxMana}   Power {preview.PhysicalPower}   Def {preview.Defense}\n" +
-                $"Crit {preview.CritChance:P1}   Cooldown {preview.AttackCooldown:0.00}s   Dodge step {preview.DodgeDistance:0.00} m";
+                $"Crit {preview.CritChance:P1}   Cooldown {preview.AttackCooldown:0.00}s   Read +{preview.TelegraphBonus:0.00}s";
             _confirm.interactable = true;
         }
     }

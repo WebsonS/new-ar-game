@@ -18,6 +18,7 @@ namespace MonarkX.Data
         public Material unlitBar;
         public Material ground;
         public Material planeFill;
+        public Material portalParticle;
 
         public void FillMissing()
         {
@@ -29,6 +30,7 @@ namespace MonarkX.Data
             if (!unlitBar) unlitBar = CreateUnlit("MX_UnlitBar", Color.white);
             if (!ground) ground = CreateLit("MX_Ground", new Color(0.18f, 0.18f, 0.2f), 0f, 0.2f, Color.black);
             if (!planeFill) planeFill = CreateTransparent("MX_PlaneFill", new Color(0.5f, 0.89f, 1f, 0.15f));
+            if (!portalParticle) portalParticle = CreateParticle("MX_PortalParticle");
         }
 
         private static bool UrpActive => GraphicsSettings.currentRenderPipeline != null;
@@ -71,6 +73,27 @@ namespace MonarkX.Data
                 m.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
                 if (m.HasProperty("_SrcBlendAlpha")) m.SetFloat("_SrcBlendAlpha", (float)BlendMode.One);
                 if (m.HasProperty("_DstBlendAlpha")) m.SetFloat("_DstBlendAlpha", (float)BlendMode.OneMinusSrcAlpha);
+                m.SetFloat("_ZWrite", 0f);
+                m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                m.SetOverrideTag("RenderType", "Transparent");
+            }
+            m.renderQueue = (int)RenderQueue.Transparent;
+            return m;
+        }
+
+        /// <summary>Additive particle material (URP Particles/Unlit, else Sprites/Default which every build includes).</summary>
+        public static Material CreateParticle(string name)
+        {
+            var shader = (UrpActive ? Shader.Find("Universal Render Pipeline/Particles/Unlit") : null) ??
+                         Shader.Find("Sprites/Default");
+            var m = new Material(shader) { name = name };
+            SetColor(m, Color.white);
+            if (m.HasProperty("_Surface"))
+            {
+                m.SetFloat("_Surface", 1f);
+                m.SetFloat("_Blend", 2f); // additive
+                m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+                m.SetFloat("_DstBlend", (float)BlendMode.One);
                 m.SetFloat("_ZWrite", 0f);
                 m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
                 m.SetOverrideTag("RenderType", "Transparent");

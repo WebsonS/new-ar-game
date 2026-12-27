@@ -13,17 +13,13 @@ namespace MonarkX.Data
         [TextArea] public string dangerWarning = "Threat level: LOW. Survival probable.";
         public int recommendedLevel = 1;
 
-        [Header("Multipliers")]
+        [Header("Multipliers (applied on top of the boss's own stats)")]
         public float hpMultiplier = 1f;
         public float attackMultiplier = 1f;
         public float xpMultiplier = 1f;
 
         [Header("Encounter")]
-        [Tooltip("Spawned in order, one entry = one monster.")]
-        public MonsterDefinition[] spawnSequence;
-        public MonsterDefinition boss;
-        public int maxSimultaneous = 1;
-        public float spawnInterval = 1.5f;
-        public float portalHeight = 2.2f;
+        [Tooltip("The single boss waiting behind this Gate.")]
+        public BossDefinition boss;
     }
 }

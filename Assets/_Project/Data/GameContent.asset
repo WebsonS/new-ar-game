@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2b38020ede56f0c4d9ba3aee868bfec5, type: 3}
+  m_Name: GameContent
+  m_EditorClassIdentifier: 
+  player: {fileID: 11400000, guid: 1b38d8fecd292494f8f56c210c4b2497, type: 2}
+  xpCurve: {fileID: 11400000, guid: 296e100a91fc6c8409d24af2cdecc475, type: 2}
+  startingGate: {fileID: 11400000, guid: acb12a31493ada943bc7b31d10796da3, type: 2}
+  potion: {fileID: 11400000, guid: 8fd6e708d046fd14c9c562f5c97a86b7, type: 2}
+  materials: {fileID: 11400000, guid: 4f74a38aa5d6fe14fb8d58a94d8a19b9, type: 2}
+  breathing: {fileID: 0}
+  portalTear: {fileID: 0}
+  punchHit: {fileID: 0}
+  punchWhiff: {fileID: 0}
+  telegraph: {fileID: 0}
+  playerHurt: {fileID: 0}
+  levelUp: {fileID: 0}
+  systemChime: {fileID: 0}

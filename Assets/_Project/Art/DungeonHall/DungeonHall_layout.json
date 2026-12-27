@@ -1,0 +1,1144 @@
+{
+ "units": "metres, Unity world axes (Y up, +Z forward); FBX imported at scale 1 with the hall origin at (0,0,0)",
+ "playerStart": {
+  "position": [
+   0,
+   0,
+   0
+  ],
+  "forward": [
+   0,
+   0,
+   1
+  ],
+  "eyeHeight": 1.6
+ },
+ "portal": {
+  "centre": [
+   -0.0,
+   2.0,
+   4.5
+  ],
+  "ringInnerRadius": 1.35,
+  "facing": [
+   0,
+   0,
+   -1
+  ],
+  "daisCentre": [
+   0.0,
+   0.0,
+   4.5
+  ],
+  "daisTopY": 0.3,
+  "daisRadius": 2.75
+ },
+ "lairs": [
+  {
+   "id": 0,
+   "centre": [
+    -7.5,
+    0,
+    14.0
+   ],
+   "clearRadius": 2.0,
+   "tier": 1
+  },
+  {
+   "id": 1,
+   "centre": [
+    7.5,
+    0,
+    20.0
+   ],
+   "clearRadius": 2.0,
+   "tier": 2
+  },
+  {
+   "id": 2,
+   "centre": [
+    0.0,
+    0,
+    24.5
+   ],
+   "clearRadius": 2.0,
+   "tier": 3
+  }
+ ],
+ "throne": {
+  "position": [
+   -0.0,
+   0.9,
+   30.3
+  ],
+  "daisTopY": 0.9
+ },
+ "bounds": {
+  "min": [
+   -12.5,
+   0,
+   -5.5
+  ],
+  "max": [
+   12.5,
+   9.6,
+   31.5
+  ],
+  "walkable": {
+   "min": [
+    -11.9,
+    0,
+    -4.9
+   ],
+   "max": [
+    11.9,
+    0,
+    30.9
+   ]
+  },
+  "floorY": 0,
+  "wallHeight": 6.2,
+  "vaultApexY": 9.6
+ },
+ "colliders": [
+  {
+   "name": "COL_Wall_R",
+   "centre": [
+    13.0,
+    4.0,
+    13.0
+   ],
+   "size": [
+    1.0,
+    8.0,
+    39.0
+   ],
+   "yawDeg": -0.0
+  },
+  {
+   "name": "COL_Wall_L",
+   "centre": [
+    -13.0,
+    4.0,
+    13.0
+   ],
+   "size": [
+    1.0,
+    8.0,
+    39.0
+   ],
+   "yawDeg": -0.0
+  },
+  {
+   "name": "COL_Wall_Far",
+   "centre": [
+    -0.0,
+    4.0,
+    32.0
+   ],
+   "size": [
+    27.0,
+    8.0,
+    1.0
+   ],
+   "yawDeg": -0.0
+  },
+  {
+   "name": "COL_Wall_Back",
+   "centre": [
+    -0.0,
+    4.0,
+    -6.0
+   ],
+   "size": [
+    27.0,
+    8.0,
+    1.0
+   ],
+   "yawDeg": -0.0
+  },
+  {
+   "name": "COL_BackRubble",
+   "centre": [
+    -0.0,
+    1.0,
+    -4.8
+   ],
+   "size": [
+    5.2,
+    2.0,
+    1.4
+   ],
+   "yawDeg": -0.0
+  },
+  {
+   "name": "COL_Pillar_0_R",
+   "centre": [
+    10.4,
+    4.0,
+    -1.0
+   ],
+   "size": [
+    1.3,
+    8.0,
+    1.3
+   ],
+   "yawDeg": -0.0
+  },
+  {
+   "name": "COL_Pillar_0_L",
+   "centre": [
+    -10.4,
+    4.0,
+    -1.0
+   ],
+   "size": [
+    1.3,
+    8.0,
+    1.3
+   ],
+   "yawDeg": -0.0
+  },
+  {
+   "name": "COL_Pillar_1_R",
+   "centre": [
+    10.4,
+    4.0,
+    5.5
+   ],
+   "size": [
+    1.3,
+    8.0,
+    1.3
+   ],
+   "yawDeg": -0.0
+  },
+  {
+   "name": "COL_Pillar_1_L",
+   "centre": [
+    -10.4,
+    4.0,
+    5.5
+   ],
+   "size": [
+    1.3,
+    8.0,
+    1.3
+   ],
+   "yawDeg": -0.0
+  },
+  {
+   "name": "COL_Pillar_2_R",
+   "centre": [
+    10.4,
+    1.44,
+    12.0
+   ],
+   "size": [
+    1.3,
+    2.8804813521805928,
+    1.3
+   ],
+   "yawDeg": -0.0
+  },
+  {
+   "name": "COL_Drum_2_R_0",
+   "centre": [
+    9.311,
+    0.45,
+    10.56
+   ],
+   "size": [
+    1.0,
+    0.9,
+    1.2
+   ],
+   "yawDeg": -0.0
+  },
+  {
+   "name": "COL_Drum_2_R_1",
+   "centre": [
+    8.659,
+    0.45,
+    11.924
+   ],
+   "size": [
+    1.0,
+    0.9,
+    1.2
+   ],
+   "yawDeg": -0.0
+  },
+  {
+   "name": "COL_Drum_2_R_2",
+   "centre": [
+    9.087,
+    0.45,
+    13.156
+   ],
+   "size": [
+    1.0,
+    0.9,
+    1.2
+   ],
+   "yawDeg": -0.0
+  },
+  {
+   "name": "COL_Pillar_2_L",
+   "centre": [
+    -10.4,
+    4.0,
+    12.0
+   ],
+   "size": [
+    1.3,
+    8.0,
+    1.3
+   ],
+   "yawDeg": -0.0
+  },
+  {
+   "name": "COL_FallenV_2_0",
+   "centre": [
+    8.931,
+    0.3,
+    11.378
+   ],
+   "size": [
+    0.9,
+    0.6,
+    0.9
+   ],
+   "yawDeg": -174.98
+  },
+  {
+   "name": "COL_FallenV_2_1",
+   "centre": [
+    4.786,
+    0.3,
+    11.364
+   ],
+   "size": [
+    0.9,
+    0.6,
+    0.9
+   ],
+   "yawDeg": -4.44
+  },
+  {
+   "name": "COL_FallenV_2_2",
+   "centre": [
+    7.809,
+    0.3,
+    11.279
+   ],
+   "size": [
+    0.9,
+    0.6,
+    0.9
+   ],
+   "yawDeg": -10.18
+  },
+  {
+   "name": "COL_FallenV_2_3",
+   "centre": [
+    5.842,
+    0.3,
+    13.145
+   ],
+   "size": [
+    0.9,
+    0.6,
+    0.9
+   ],
+   "yawDeg": -85.34
+  },
+  {
+   "name": "COL_Pillar_3_R",
+   "centre": [
+    10.4,
+    4.0,
+    18.5
+   ],
+   "size": [
+    1.3,
+    8.0,
+    1.3
+   ],
+   "yawDeg": -0.0
+  },
+  {
+   "name": "COL_Pillar_3_L",
+   "centre": [
+    -10.4,
+    4.0,
+    18.5
+   ],
+   "size": [
+    1.3,
+    8.0,
+    1.3
+   ],
+   "yawDeg": -0.0
+  },
+  {
+   "name": "COL_Pillar_4_R",
+   "centre": [
+    10.4,
+    4.0,
+    25.0
+   ],
+   "size": [
+    1.3,
+    8.0,
+    1.3
+   ],
+   "yawDeg": -0.0
+  },
+  {
+   "name": "COL_Pillar_4_L",
+   "centre": [
+    -10.4,
+    1.667,
+    25.0
+   ],
+   "size": [
+    1.3,
+    3.3330031491534746,
+    1.3
+   ],
+   "yawDeg": -0.0
+  },
+  {
+   "name": "COL_Drum_4_L_0",
+   "centre": [
+    -8.66,
+    0.45,
+    23.779
+   ],
+   "size": [
+    1.0,
+    0.9,
+    1.2
+   ],
+   "yawDeg": -0.0
+  },
+  {
+   "name": "COL_Drum_4_L_1",
+   "centre": [
+    -8.849,
+    0.45,
+    25.052
+   ],
+   "size": [
+    1.0,
+    0.9,
+    1.2
+   ],
+   "yawDeg": -0.0
+  },
+  {
+   "name": "COL_Drum_4_L_2",
+   "centre": [
+    -9.19,
+    0.45,
+    26.162
+   ],
+   "size": [
+    1.0,
+    0.9,
+    1.2
+   ],
+   "yawDeg": -0.0
+  },
+  {
+   "name": "COL_FallenV_4_0",
+   "centre": [
+    -6.823,
+    0.3,
+    26.714
+   ],
+   "size": [
+    0.9,
+    0.6,
+    0.9
+   ],
+   "yawDeg": -171.01
+  },
+  {
+   "name": "COL_FallenV_4_1",
+   "centre": [
+    -5.625,
+    0.3,
+    26.629
+   ],
+   "size": [
+    0.9,
+    0.6,
+    0.9
+   ],
+   "yawDeg": -81.12
+  },
+  {
+   "name": "COL_FallenV_4_2",
+   "centre": [
+    -6.933,
+    0.3,
+    25.8
+   ],
+   "size": [
+    0.9,
+    0.6,
+    0.9
+   ],
+   "yawDeg": -99.21
+  },
+  {
+   "name": "COL_FallenV_4_3",
+   "centre": [
+    -5.655,
+    0.3,
+    25.777
+   ],
+   "size": [
+    0.9,
+    0.6,
+    0.9
+   ],
+   "yawDeg": -76.7
+  },
+  {
+   "name": "COL_Obelisk_R",
+   "centre": [
+    2.95,
+    1.9,
+    4.3
+   ],
+   "size": [
+    0.85,
+    3.9,
+    0.85
+   ],
+   "yawDeg": -0.0
+  },
+  {
+   "name": "COL_Obelisk_L",
+   "centre": [
+    -2.95,
+    1.9,
+    4.3
+   ],
+   "size": [
+    0.85,
+    3.9,
+    0.85
+   ],
+   "yawDeg": -0.0
+  },
+  {
+   "name": "COL_PortalRing_R",
+   "centre": [
+    1.95,
+    1.0,
+    4.5
+   ],
+   "size": [
+    0.65,
+    2.6,
+    0.85
+   ],
+   "yawDeg": -0.0
+  },
+  {
+   "name": "COL_PortalRing_L",
+   "centre": [
+    -1.95,
+    1.0,
+    4.5
+   ],
+   "size": [
+    0.65,
+    2.6,
+    0.85
+   ],
+   "yawDeg": -0.0
+  },
+  {
+   "name": "COL_ThroneDais",
+   "centre": [
+    -0.0,
+    0.45,
+    29.5
+   ],
+   "size": [
+    8.4,
+    0.9,
+    4.0
+   ],
+   "yawDeg": -0.0
+  },
+  {
+   "name": "COL_Throne",
+   "centre": [
+    -0.0,
+    2.5,
+    30.5
+   ],
+   "size": [
+    2.6,
+    5.0,
+    1.8
+   ],
+   "yawDeg": -0.0
+  },
+  {
+   "name": "COL_Statue_0",
+   "centre": [
+    -7.4,
+    1.0,
+    29.2
+   ],
+   "size": [
+    2.4,
+    2.0,
+    2.4
+   ],
+   "yawDeg": -0.0
+  },
+  {
+   "name": "COL_Statue_1",
+   "centre": [
+    7.4,
+    1.0,
+    29.2
+   ],
+   "size": [
+    2.4,
+    2.0,
+    2.4
+   ],
+   "yawDeg": -0.0
+  },
+  {
+   "name": "COL_Brazier_0",
+   "centre": [
+    -3.6,
+    0.7,
+    1.6
+   ],
+   "size": [
+    0.6,
+    1.4,
+    0.6
+   ],
+   "yawDeg": -0.0
+  },
+  {
+   "name": "COL_Brazier_1",
+   "centre": [
+    3.6,
+    0.7,
+    1.6
+   ],
+   "size": [
+    0.6,
+    1.4,
+    0.6
+   ],
+   "yawDeg": -0.0
+  },
+  {
+   "name": "COL_Brazier_2",
+   "centre": [
+    -3.6,
+    0.7,
+    9.5
+   ],
+   "size": [
+    0.6,
+    1.4,
+    0.6
+   ],
+   "yawDeg": -0.0
+  },
+  {
+   "name": "COL_Brazier_3",
+   "centre": [
+    3.6,
+    0.7,
+    9.5
+   ],
+   "size": [
+    0.6,
+    1.4,
+    0.6
+   ],
+   "yawDeg": -0.0
+  },
+  {
+   "name": "COL_Brazier_4",
+   "centre": [
+    -3.6,
+    0.7,
+    17.0
+   ],
+   "size": [
+    0.6,
+    1.4,
+    0.6
+   ],
+   "yawDeg": -0.0
+  },
+  {
+   "name": "COL_Brazier_5",
+   "centre": [
+    3.6,
+    0.7,
+    17.0
+   ],
+   "size": [
+    0.6,
+    1.4,
+    0.6
+   ],
+   "yawDeg": -0.0
+  },
+  {
+   "name": "COL_Brazier_6",
+   "centre": [
+    -4.6,
+    0.7,
+    27.2
+   ],
+   "size": [
+    0.6,
+    1.4,
+    0.6
+   ],
+   "yawDeg": -0.0
+  },
+  {
+   "name": "COL_Brazier_7",
+   "centre": [
+    4.6,
+    0.7,
+    27.2
+   ],
+   "size": [
+    0.6,
+    1.4,
+    0.6
+   ],
+   "yawDeg": -0.0
+  }
+ ],
+ "lights": [
+  {
+   "name": "Light_Brazier_0",
+   "position": [
+    -3.6,
+    1.75,
+    1.6
+   ],
+   "color": [
+    1.0,
+    0.42,
+    0.15
+   ],
+   "range": 7.0,
+   "intensity": 2.2
+  },
+  {
+   "name": "Light_Brazier_1",
+   "position": [
+    3.6,
+    1.75,
+    1.6
+   ],
+   "color": [
+    1.0,
+    0.42,
+    0.15
+   ],
+   "range": 7.0,
+   "intensity": 2.2
+  },
+  {
+   "name": "Light_Brazier_2",
+   "position": [
+    -3.6,
+    1.75,
+    9.5
+   ],
+   "color": [
+    1.0,
+    0.42,
+    0.15
+   ],
+   "range": 7.0,
+   "intensity": 2.2
+  },
+  {
+   "name": "Light_Brazier_3",
+   "position": [
+    3.6,
+    1.75,
+    9.5
+   ],
+   "color": [
+    1.0,
+    0.42,
+    0.15
+   ],
+   "range": 7.0,
+   "intensity": 2.2
+  },
+  {
+   "name": "Light_Brazier_4",
+   "position": [
+    -3.6,
+    1.75,
+    17.0
+   ],
+   "color": [
+    1.0,
+    0.42,
+    0.15
+   ],
+   "range": 7.0,
+   "intensity": 2.2
+  },
+  {
+   "name": "Light_Brazier_5",
+   "position": [
+    3.6,
+    1.75,
+    17.0
+   ],
+   "color": [
+    1.0,
+    0.42,
+    0.15
+   ],
+   "range": 7.0,
+   "intensity": 2.2
+  },
+  {
+   "name": "Light_Brazier_6",
+   "position": [
+    -4.6,
+    1.75,
+    27.2
+   ],
+   "color": [
+    1.0,
+    0.42,
+    0.15
+   ],
+   "range": 7.0,
+   "intensity": 2.2
+  },
+  {
+   "name": "Light_Brazier_7",
+   "position": [
+    4.6,
+    1.75,
+    27.2
+   ],
+   "color": [
+    1.0,
+    0.42,
+    0.15
+   ],
+   "range": 7.0,
+   "intensity": 2.2
+  },
+  {
+   "name": "Light_Crystal_0",
+   "position": [
+    -11.3,
+    0.6,
+    2.5
+   ],
+   "color": [
+    1.0,
+    0.08,
+    0.03
+   ],
+   "range": 4.0,
+   "intensity": 1.2
+  },
+  {
+   "name": "Light_Crystal_1",
+   "position": [
+    11.3,
+    0.6,
+    8.5
+   ],
+   "color": [
+    1.0,
+    0.08,
+    0.03
+   ],
+   "range": 4.0,
+   "intensity": 1.2
+  },
+  {
+   "name": "Light_Crystal_2",
+   "position": [
+    -11.3,
+    0.6,
+    21.5
+   ],
+   "color": [
+    1.0,
+    0.08,
+    0.03
+   ],
+   "range": 4.0,
+   "intensity": 1.2
+  },
+  {
+   "name": "Light_Crystal_3",
+   "position": [
+    11.3,
+    0.6,
+    27.5
+   ],
+   "color": [
+    1.0,
+    0.08,
+    0.03
+   ],
+   "range": 4.0,
+   "intensity": 1.2
+  },
+  {
+   "name": "Light_Crystal_4",
+   "position": [
+    -11.3,
+    4.2,
+    9.0
+   ],
+   "color": [
+    1.0,
+    0.08,
+    0.03
+   ],
+   "range": 4.0,
+   "intensity": 1.2
+  },
+  {
+   "name": "Light_Crystal_5",
+   "position": [
+    11.3,
+    4.8,
+    15.0
+   ],
+   "color": [
+    1.0,
+    0.08,
+    0.03
+   ],
+   "range": 4.0,
+   "intensity": 1.2
+  },
+  {
+   "name": "Light_Crystal_6",
+   "position": [
+    -11.3,
+    3.4,
+    28.0
+   ],
+   "color": [
+    1.0,
+    0.08,
+    0.03
+   ],
+   "range": 4.0,
+   "intensity": 1.2
+  },
+  {
+   "name": "Light_Crystal_7",
+   "position": [
+    11.3,
+    0.6,
+    -3.5
+   ],
+   "color": [
+    1.0,
+    0.08,
+    0.03
+   ],
+   "range": 4.0,
+   "intensity": 1.2
+  },
+  {
+   "name": "Light_Crystal_8",
+   "position": [
+    -11.3,
+    0.6,
+    -2.8
+   ],
+   "color": [
+    1.0,
+    0.08,
+    0.03
+   ],
+   "range": 4.0,
+   "intensity": 1.2
+  },
+  {
+   "name": "Light_PortalDais",
+   "position": [
+    -0.0,
+    1.2,
+    4.5
+   ],
+   "color": [
+    1.0,
+    0.12,
+    0.05
+   ],
+   "range": 6.0,
+   "intensity": 1.5
+  },
+  {
+   "name": "Light_ThroneBreach",
+   "position": [
+    -0.0,
+    3.0,
+    29.5
+   ],
+   "color": [
+    1.0,
+    0.07,
+    0.03
+   ],
+   "range": 14.0,
+   "intensity": 3.0
+  }
+ ],
+ "meshes": {
+  "DH_FloorA": 950,
+  "DH_FloorB": 950,
+  "DH_WallsSide": 21921,
+  "DH_WallsEnd": 15149,
+  "DH_Ceiling": 16808,
+  "DH_Props": 8694,
+  "DH_Clutter": 11766,
+  "DH_Emissive": 4886
+ },
+ "totalTris": 81124,
+ "materials": {
+  "FloorA": {
+   "textures": [
+    "T_DungeonHall_FloorA_BaseColor.png",
+    "T_DungeonHall_FloorA_Normal.png",
+    "T_DungeonHall_FloorA_MetallicSmoothness.png",
+    "T_DungeonHall_FloorA_Emission.png",
+    "T_DungeonHall_FloorA_AO.png"
+   ],
+   "emissionIntensity": 5,
+   "detail": true
+  },
+  "FloorB": {
+   "textures": [
+    "T_DungeonHall_FloorB_BaseColor.png",
+    "T_DungeonHall_FloorB_Normal.png",
+    "T_DungeonHall_FloorB_MetallicSmoothness.png",
+    "T_DungeonHall_FloorB_Emission.png",
+    "T_DungeonHall_FloorB_AO.png"
+   ],
+   "emissionIntensity": 5,
+   "detail": true
+  },
+  "WallsSide": {
+   "textures": [
+    "T_DungeonHall_WallsSide_BaseColor.png",
+    "T_DungeonHall_WallsSide_Normal.png",
+    "T_DungeonHall_WallsSide_MetallicSmoothness.png",
+    "T_DungeonHall_WallsSide_Emission.png",
+    "T_DungeonHall_WallsSide_AO.png"
+   ],
+   "emissionIntensity": 8,
+   "detail": true
+  },
+  "WallsEnd": {
+   "textures": [
+    "T_DungeonHall_WallsEnd_BaseColor.png",
+    "T_DungeonHall_WallsEnd_Normal.png",
+    "T_DungeonHall_WallsEnd_MetallicSmoothness.png",
+    "T_DungeonHall_WallsEnd_Emission.png",
+    "T_DungeonHall_WallsEnd_AO.png"
+   ],
+   "emissionIntensity": 8,
+   "detail": true
+  },
+  "Ceiling": {
+   "textures": [
+    "T_DungeonHall_Ceiling_BaseColor.png",
+    "T_DungeonHall_Ceiling_Normal.png",
+    "T_DungeonHall_Ceiling_MetallicSmoothness.png",
+    "T_DungeonHall_Ceiling_Emission.png",
+    "T_DungeonHall_Ceiling_AO.png"
+   ],
+   "emissionIntensity": 8,
+   "detail": true
+  },
+  "Props": {
+   "textures": [
+    "T_DungeonHall_Props_BaseColor.png",
+    "T_DungeonHall_Props_Normal.png",
+    "T_DungeonHall_Props_MetallicSmoothness.png",
+    "T_DungeonHall_Props_Emission.png",
+    "T_DungeonHall_Props_AO.png"
+   ],
+   "emissionIntensity": 6,
+   "detail": true
+  },
+  "Clutter": {
+   "textures": [
+    "T_DungeonHall_Clutter_BaseColor.png",
+    "T_DungeonHall_Clutter_Normal.png",
+    "T_DungeonHall_Clutter_MetallicSmoothness.png",
+    "T_DungeonHall_Clutter_Emission.png",
+    "T_DungeonHall_Clutter_AO.png"
+   ],
+   "emissionIntensity": 6,
+   "detail": true
+  },
+  "Emissive": {
+   "textures": [
+    "T_DungeonHall_Emissive_BaseColor.png",
+    "T_DungeonHall_Emissive_Normal.png",
+    "T_DungeonHall_Emissive_MetallicSmoothness.png",
+    "T_DungeonHall_Emissive_Emission.png",
+    "T_DungeonHall_Emissive_AO.png"
+   ],
+   "emissionIntensity": 9,
+   "detail": false
+  }
+ },
+ "detailMaps": {
+  "normal": "T_DungeonHall_Detail_Normal.png",
+  "albedo": "T_DungeonHall_Detail_Albedo.png",
+  "uvSet": 1,
+  "tilingPerMetre": 1
+ },
+ "fog": {
+  "color": [
+   0.05,
+   0.035,
+   0.035
+  ],
+  "mode": "ExponentialSquared",
+  "density": 0.045
+ },
+ "ambient": [
+  0.09,
+  0.1,
+  0.14
+ ],
+ "notes": "COL_* meshes are box colliders: add MeshCollider/BoxCollider and disable their renderers. Light_* empties mark light spots."
+}
